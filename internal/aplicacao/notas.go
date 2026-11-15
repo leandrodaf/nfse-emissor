@@ -207,7 +207,7 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 		ClienteID: cli.ID, RazaoSocial: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ),
 		Pronto: len(pend) == 0, Pendencias: orVazio(pend), Servicos: opcoesServico(servicos),
 		Rascunhos: make([]NotaLinha, 0, len(rascunhos)), NovaLinha: a.linhaNova(),
-		Ambiente: infoAmbiente(cli.Ambiente),
+		Ambiente: a.infoAmbiente(cli.Ambiente),
 	}
 	var total int64
 	for _, n := range rascunhos {
@@ -471,7 +471,7 @@ func (a *App) Revisao(clienteID int64) (*TelaRevisao, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &TelaRevisao{ClienteID: clienteID, RazaoSocial: cli.RazaoSocial, Ambiente: infoAmbiente(cli.Ambiente),
+	t := &TelaRevisao{ClienteID: clienteID, RazaoSocial: cli.RazaoSocial, Ambiente: a.infoAmbiente(cli.Ambiente),
 		Itens: make([]ItemRevisao, 0, len(itens)), ExigeDigitar: cli.Ambiente == ambiente.Producao}
 	var total, totalProntas int64
 	for _, it := range itens {
@@ -491,7 +491,7 @@ func (a *App) Revisao(clienteID int64) (*TelaRevisao, error) {
 	t.Total = formato.Reais(total)
 	t.TotalProntas = formato.Reais(totalProntas)
 	t.Confirmacao = fmt.Sprintf("Emitir %d notas de %s, total %s, em %s?", t.Prontas, cli.RazaoSocial,
-		t.TotalProntas, cli.Ambiente.Rotulo())
+		t.TotalProntas, a.infoAmbiente(cli.Ambiente).Rotulo)
 	return t, nil
 }
 

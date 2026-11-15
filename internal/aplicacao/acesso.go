@@ -14,8 +14,12 @@ type InfoAmbiente struct {
 	Producao bool   `json:"producao"`
 }
 
-func infoAmbiente(a ambiente.Ambiente) InfoAmbiente {
-	return InfoAmbiente{Codigo: a.Codigo(), Rotulo: a.Rotulo(), Producao: a == ambiente.Producao}
+func (a *App) infoAmbiente(amb ambiente.Ambiente) InfoAmbiente {
+	rotulo := amb.Rotulo()
+	if a.cfg.RotuloAmbiente != "" {
+		rotulo = a.cfg.RotuloAmbiente
+	}
+	return InfoAmbiente{Codigo: amb.Codigo(), Rotulo: rotulo, Producao: amb == ambiente.Producao && a.cfg.RotuloAmbiente == ""}
 }
 
 // Estado diz à tela o que mostrar ao abrir: criar cofre, pedir senha ou o app.
@@ -30,7 +34,7 @@ type Estado struct {
 
 // Estado atual do app.
 func (a *App) Estado() Estado {
-	e := Estado{Versao: a.cfg.Versao, Ambiente: infoAmbiente(ambiente.Padrao)}
+	e := Estado{Versao: a.cfg.Versao, Ambiente: a.infoAmbiente(ambiente.Padrao)}
 	if a.erroBanco != nil {
 		e.Erro = "O banco de dados não abriu: " + a.erroBanco.Error()
 		return e

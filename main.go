@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"embed"
 	"os"
+	"slices"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -11,6 +13,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/leandrodaf/nfse-emissor/internal/aplicacao"
+	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
+	"github.com/leandrodaf/nfse-emissor/internal/certdev"
+	"github.com/leandrodaf/nfse-emissor/internal/simulador"
 )
 
 // Versao do aplicativo; também vai no campo verAplic da DPS.
@@ -27,7 +32,7 @@ func main() {
 		os.Exit(2)
 	}
 	var ctxJanela context.Context
-	app := aplicacao.Nova(aplicacao.Config{
+	cfg := aplicacao.Config{
 		Versao: Versao,
 		Perfil: perfil,
 		// Avisos em tempo real para a tela (ex.: andamento da fila).
@@ -44,7 +49,17 @@ func main() {
 			}
 			return caminho, os.WriteFile(caminho, conteudo, 0o644)
 		},
-	})
+	}
+	if perfil == "dev" {
+		if err := configurarDesenvolvimento(&cfg); err != nil {
+			println("Erro no perfil dev:", err.Error())
+			os.Exit(2)
+		}
+	} else if os.Getenv("NFSE_EMISSOR_SIMULAR") != "" {
+		println("NFSE_EMISSOR_SIMULAR só vale com NFSE_EMISSOR_PERFIL=dev")
+		os.Exit(2)
+	}
+	app := aplicacao.Nova(cfg)
 
 	err := wails.Run(&options.App{
 		Title:     "Emissor NFS-e",
@@ -79,4 +94,26 @@ func main() {
 	if err != nil {
 		println("Erro:", err.Error())
 	}
+}
+
+// configurarDesenvolvimento: no perfil dev o app confia também na AC de teste
+// (certificados de cmd/gerarcertdev) e, com NFSE_EMISSOR_SIMULAR=1, fala com
+// um governo simulado dentro do próprio app em vez da produção restrita.
+func configurarDesenvolvimento(cfg *aplicacao.Config) error {
+	pasta, err := aplicacao.PastaDados("dev")
+	if err != nil {
+		return err
+	}
+	ac, err := certdev.CarregarOuCriar(pasta)
+	if err != nil {
+		return err
+	}
+	oficial := icpbrasil.Oficial()
+	cfg.ICP = icpbrasil.NovoConjunto(slices.Concat(oficial.Raizes(), []*x509.Certificate{ac.Cert}), oficial.Intermediarias())
+	if os.Getenv("NFSE_EMISSOR_SIMULAR") == "1" {
+		gov := simulador.Novo()
+		cfg.OpcoesSefin = gov.Opcoes
+		cfg.RotuloAmbiente = "SIMULADOR LOCAL — nada vai para o governo"
+	}
+	return nil
 }

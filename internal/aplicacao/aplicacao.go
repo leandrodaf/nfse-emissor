@@ -35,6 +35,8 @@ type Config struct {
 	Agora        func() time.Time
 	ICP          *icpbrasil.Conjunto                  // nil = ACs reais da ICP-Brasil
 	OpcoesSefin  func(ambiente.Ambiente) sefin.Opcoes // nil = URLs reais do ambiente
+	// RotuloAmbiente substitui o texto da faixa de ambiente (ex.: simulador local).
+	RotuloAmbiente string
 	// Eventos manda avisos para a tela em tempo real (no app: runtime.EventsEmit).
 	Eventos func(nome string, dados any)
 	// SalvarArquivo abre o "salvar como" e grava o conteúdo; devolve o caminho
