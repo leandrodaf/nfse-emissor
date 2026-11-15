@@ -167,6 +167,9 @@ jobs:
           echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
           # O runner traz o pkg-config.bat do Strawberry Perl na frente: usa o do MSYS2.
           echo "PKG_CONFIG=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/pkg-config.exe" >> "$GITHUB_ENV"
+          # E o compilador do MSYS2 (o runner também traz um MinGW em C:\mingw64, que não combina com as bibliotecas do MSYS2).
+          echo "CC=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/gcc.exe" >> "$GITHUB_ENV"
+          echo "CXX=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/g++.exe" >> "$GITHUB_ENV"
 
       - name: Wails (binário em cache)
         id: wails
