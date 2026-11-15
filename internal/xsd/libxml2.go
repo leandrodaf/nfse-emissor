@@ -12,10 +12,12 @@ package xsd
 #cgo darwin LDFLAGS: -lxml2
 
 // Windows: libxml2 do MSYS2 (MINGW64) ligada estaticamente, para o app
-// continuar sendo um .exe único. As DLLs de sistema (bcrypt, ws2_32) ficam dinâmicas.
-// Dependências conferidas com: pkg-config --static --libs libxml-2.0 (MSYS2).
+// continuar sendo um .exe único. O pkg-config (--static) dá os headers e as
+// dependências; o -Wl,-Bstatic, que o Go põe antes delas, faz o gcc preferir
+// as bibliotecas .a. DLLs do próprio Windows (bcrypt) seguem dinâmicas.
 #cgo windows CFLAGS: -DLIBXML_STATIC
-#cgo windows LDFLAGS: -Wl,-Bstatic -lxml2 -liconv -lz -Wl,-Bdynamic -lbcrypt -lws2_32
+#cgo windows LDFLAGS: -Wl,-Bstatic
+#cgo windows pkg-config: --static libxml-2.0
 #include <stdlib.h>
 #include <libxml/parser.h>
 #include <libxml/xmlschemas.h>

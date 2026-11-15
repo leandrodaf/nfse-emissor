@@ -1,142 +1,181 @@
 name: CI
 
+# Feito para gastar o mínimo de minutos (repositório privado: macOS custa 10x e
+# Windows 2x o minuto do Linux):
+#   - só roda em PR (o merge é testado no próprio PR; não repete no push da main)
+#   - não roda em rascunho, nem quando o PR só mexe em documentação
+#   - um push novo cancela a rodada anterior do mesmo PR
+#   - o Linux (barato) vai primeiro e é o único com go vet completo e -race;
+#     macOS e Windows só começam se o Linux passar
+#   - cache de módulos e build do Go, npm, apt, MSYS2 e do binário do Wails
+#   - limite de tempo por job, para nada travado queimar minutos
+
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".claude/**"
+      - "LICENSE"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  WAILS_VERSAO: v2.12.0
+  CGO_ENABLED: "1"
+
 jobs:
-  testes-e-build:
+  linux:
+    name: Linux
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Pacotes do sistema (com cache)
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        with:
+          packages: libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1
+          version: "1"
+
+      - name: Wails (binário em cache)
+        id: wails
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails
+          key: wails-${{ env.WAILS_VERSAO }}-${{ runner.os }}-${{ runner.arch }}
+
+      - if: steps.wails.outputs.cache-hit != 'true'
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSAO}
+
+      - name: go vet
+        run: go vet -tags webkit2_41 ./...
+
+      - name: Testes com detector de corrida
+        run: go test -race -tags webkit2_41 ./...
+
+      - name: Build do app
+        run: wails build -tags webkit2_41
+
+      - name: Build e smoke test do provadps
+        run: |
+          go build -tags webkit2_41 -o build/bin/provadps ./cmd/provadps
+          set +e; ./build/bin/provadps -h > ajuda.txt 2>&1; code=$?; set -e
+          grep -q -- "--enviar" ajuda.txt && [ "$code" = "2" ]
+          ldd build/bin/nfse-emissor | grep -E "libxml2|webkit"
+
+  # Só depois do Linux passar, para não gastar minuto caro com erro comum.
+  outros:
     name: ${{ matrix.nome }}
+    needs: linux
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
-          - nome: Linux
-            os: ubuntu-24.04
-            tags: webkit2_41
           - nome: macOS
             os: macos-latest
-            tags: ""
           - nome: Windows
             os: windows-latest
-            tags: ""
     defaults:
       run:
         shell: bash
-    env:
-      CGO_ENABLED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: go.sum
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Dependências (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1 pkg-config
-
-      - name: MSYS2 com gcc e libxml2 (Windows)
+      # Usa o MSYS2 que já vem no runner (sem baixar outro) e guarda os pacotes em cache.
+      - name: gcc e libxml2 do MSYS2 (Windows)
         if: runner.os == 'Windows'
         id: msys2
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
         with:
           msystem: MINGW64
+          release: false
           update: false
+          cache: true
           install: >-
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-libxml2
             mingw-w64-x86_64-pkgconf
 
-      - name: Coloca o MINGW64 no PATH (Windows)
+      - name: MINGW64 no PATH (Windows)
         if: runner.os == 'Windows'
+        run: echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
+
+      - name: Wails (binário em cache)
+        id: wails
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/bin/wails
+            ~/go/bin/wails.exe
+          key: wails-${{ env.WAILS_VERSAO }}-${{ runner.os }}-${{ runner.arch }}
+
+      - if: steps.wails.outputs.cache-hit != 'true'
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSAO}
+
+      # Sem -race e sem go vet completo: isso já rodou no Linux. Aqui o que
+      # importa é compilar, ligar a libxml2 e passar os testes no sistema.
+      - name: Testes
+        run: go test ./...
+
+      - name: Build do app e do provadps
         run: |
-          echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
-
-      - name: Diagnóstico da libxml2
-        run: |
-          go version
-          gcc --version | head -1 || true
-          if [ "$RUNNER_OS" = "Windows" ]; then pkg-config --static --libs libxml-2.0 || true; fi
-          if [ "$RUNNER_OS" = "macOS" ]; then ls "$(xcrun --show-sdk-path)/usr/include/libxml2/libxml/parser.h"; fi
-
-      - name: go vet
-        run: go vet -tags "${{ matrix.tags }}" ./...
-
-      - name: Testes (com detector de corrida)
-        run: go test -race -count=1 -tags "${{ matrix.tags }}" ./...
-
-      - name: Instala o Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
-
-      - name: Build do app
-        run: |
-          if [ -n "${{ matrix.tags }}" ]; then
-            wails build -tags "${{ matrix.tags }}"
-          else
-            wails build
-          fi
-          ls -la build/bin
-
-      - name: Build do provadps
-        run: |
-          mkdir -p build/bin
-          go build -tags "${{ matrix.tags }}" -o "build/bin/provadps$( [ "$RUNNER_OS" = "Windows" ] && echo .exe )" ./cmd/provadps
+          wails build
+          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          go build -o "build/bin/provadps$ext" ./cmd/provadps
+          set +e; "./build/bin/provadps$ext" -h > ajuda.txt 2>&1; code=$?; set -e
+          grep -q -- "--enviar" ajuda.txt && [ "$code" = "2" ]
 
       - name: Confere as bibliotecas ligadas
         run: |
-          case "$RUNNER_OS" in
-            Windows)
-              for exe in build/bin/nfse-emissor.exe build/bin/provadps.exe; do
-                echo "== $exe"
-                objdump -p "$exe" | grep "DLL Name" | tee /tmp/dlls.txt
-                if grep -i -E "libxml2|libiconv|liblzma|zlib1|libgcc|libwinpthread|libstdc" /tmp/dlls.txt; then
-                  echo "::error::$exe depende de DLL que não vem com o Windows"
-                  exit 1
-                fi
-              done
-              ;;
-            macOS)
-              bin=build/bin/nfse-emissor.app/Contents/MacOS/nfse-emissor
-              otool -L "$bin" | tee /tmp/libs.txt
-              grep -q "/usr/lib/libxml2" /tmp/libs.txt || { echo "::error::não ligou na libxml2 do sistema"; exit 1; }
-              if grep -E "/opt/homebrew|/usr/local/opt" /tmp/libs.txt; then
-                echo "::error::o app depende do Homebrew"
-                exit 1
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            for exe in build/bin/nfse-emissor.exe build/bin/provadps.exe; do
+              objdump -p "$exe" | grep "DLL Name" | tee dlls.txt
+              if grep -i -E "libxml2|libiconv|liblzma|zlib1|libgcc|libwinpthread|libstdc" dlls.txt; then
+                echo "::error::$exe depende de DLL que não vem com o Windows"; exit 1
               fi
-              ;;
-            Linux)
-              ldd build/bin/nfse-emissor | grep -E "libxml2|webkit"
-              ;;
-          esac
+            done
+          else
+            otool -L build/bin/nfse-emissor.app/Contents/MacOS/nfse-emissor | tee libs.txt
+            grep -q "/usr/lib/libxml2" libs.txt || { echo "::error::não ligou na libxml2 do sistema"; exit 1; }
+            if grep -E "/opt/homebrew|/usr/local/opt" libs.txt; then echo "::error::depende do Homebrew"; exit 1; fi
+          fi
 
-      - name: Smoke test do provadps
-        run: |
-          set +e
-          ./build/bin/provadps* -h > /tmp/ajuda.txt 2>&1
-          code=$?
-          set -e
-          cat /tmp/ajuda.txt
-          grep -q -- "--enviar" /tmp/ajuda.txt
-          [ "$code" = "2" ]
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nfse-emissor-${{ runner.os }}
           path: build/bin/
-          retention-days: 14
+          retention-days: 3
+          compression-level: 9
