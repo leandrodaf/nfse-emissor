@@ -317,11 +317,14 @@ type leiaute struct {
 	// finNFSe = 0 (NFS-e regular) é obrigatório em infDPS no pacote
 	// PRODREST-v1.01-20261020 e não existe no pacote de produção v1.01-20260209.
 	finNFSe string
+	// nbsAntesDaDescricao: no pacote PRODREST-20261020 o cNBS vem antes do
+	// xDescServ em TCCServ; no de produção, depois.
+	nbsAntesDaDescricao bool
 }
 
 func leiautePara(amb ambiente.Ambiente) leiaute {
 	if amb == ambiente.ProducaoRestrita {
-		return leiaute{finNFSe: "0"}
+		return leiaute{finNFSe: "0", nbsAntesDaDescricao: true}
 	}
 	return leiaute{}
 }
@@ -380,10 +383,19 @@ type locPrestXML struct {
 	CLocPrestacao string `xml:"cLocPrestacao"`
 }
 
+// cServXML: a posição do cNBS muda conforme o leiaute (antes ou depois do
+// xDescServ). O encoding/xml não aceita dois campos com o mesmo nome, então
+// cada posição é um elemento opcional cujo nome vem do valor (XMLName).
 type cServXML struct {
 	CTribNac  string `xml:"cTribNac"`
+	NBSAntes  *elemento
 	XDescServ string `xml:"xDescServ"`
-	CNBS      string `xml:"cNBS,omitempty"`
+	NBSDepois *elemento
+}
+
+type elemento struct {
+	XMLName xml.Name
+	Valor   string `xml:",chardata"`
 }
 
 type valoresXML struct {
@@ -439,7 +451,6 @@ func (d DPS) paraXML(id string) dpsXML {
 			CServ: cServXML{
 				CTribNac:  d.Servico.CodigoTributacaoNacional,
 				XDescServ: d.Servico.Descricao,
-				CNBS:      d.Servico.CodigoNBS,
 			},
 		},
 		Valores: valoresXML{
@@ -448,6 +459,14 @@ func (d DPS) paraXML(id string) dpsXML {
 				TribMun: tribMunXML{TribISSQN: "1", TpRetISSQN: "1"},
 			},
 		},
+	}
+	if nbs := d.Servico.CodigoNBS; nbs != "" {
+		e := &elemento{XMLName: xml.Name{Local: "cNBS"}, Valor: nbs}
+		if leiautePara(d.Ambiente).nbsAntesDaDescricao {
+			inf.Serv.CServ.NBSAntes = e
+		} else {
+			inf.Serv.CServ.NBSDepois = e
+		}
 	}
 	if d.Prestador.Regime == MEEPP {
 		inf.Prest.RegTrib.RegApTribSN = fmt.Sprintf("%d", int(d.Prestador.Apuracao))
