@@ -108,7 +108,7 @@ export default function App() {
       </div>
     )
   } else if (!estado.cofreAberto) {
-    conteudo = <TelaCofre criado={estado.cofreCriado} aoAbrir={atualizar} />
+    conteudo = <TelaCofre criado={estado.cofreCriado} touchId={estado.touchId} aoAbrir={atualizar} />
   } else if (estado.primeirosPassos) {
     conteudo = <PrimeirosPassos aoConcluir={atualizar} />
   } else {

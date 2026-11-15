@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/biometria"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
 )
 
@@ -33,6 +34,10 @@ type Estado struct {
 	Plataforma string `json:"plataforma"`
 	// Aviso geral (ex.: conferindo a numeração depois de restaurar um backup).
 	Aviso string `json:"aviso,omitempty"`
+	// TouchID: destravar com digital está ligado neste Mac (a tela de bloqueio oferece).
+	TouchID bool `json:"touchId"`
+	// TouchIDDisponivel: o computador tem Touch ID (Configurações oferece ligar).
+	TouchIDDisponivel bool `json:"touchIdDisponivel"`
 	// PrimeirosPassos: mostrar o guia de configuração inicial (e-mail, backup).
 	PrimeirosPassos bool `json:"primeirosPassos"`
 	// Erro impede o uso do app (banco não abriu, cofre do sistema indisponível).
@@ -53,6 +58,8 @@ func (a *App) Estado() Estado {
 	}
 	e.CofreCriado = criado
 	e.CofreAberto = a.cfg.Cofre.Aberto()
+	e.TouchIDDisponivel = a.cfg.Biometria.Disponivel()
+	e.TouchID = criado && e.TouchIDDisponivel && a.cfg.Cofre.SenhaBiometria() != ""
 	if e.CofreAberto {
 		e.Aviso = a.reconciliacaoPendente(a.ctx)
 		if t, err := a.PrimeirosPassos(); err == nil {
@@ -130,5 +137,53 @@ func (a *App) TrocarSenhaMestra(atual, nova, confirmacao string) Resultado {
 		}
 		return falha(err)
 	}
+	// Touch ID ligado: a senha guardada passa a ser a nova.
+	if a.cfg.Cofre.SenhaBiometria() != "" {
+		_ = a.cfg.Cofre.GuardarSenhaBiometria(nova)
+	}
 	return Resultado{OK: true}
+}
+
+// AtivarTouchID liga o destravar com digital (pede a senha mestra uma vez e a digital).
+func (a *App) AtivarTouchID(senha string) Resultado {
+	if !a.cfg.Biometria.Disponivel() {
+		return falha(biometria.ErrIndisponivel)
+	}
+	if err := a.cfg.Cofre.ConferirSenha(senha); err != nil {
+		if errors.Is(err, cofre.ErrSenhaErrada) {
+			return errosCampo(map[string]string{"senha": err.Error()})
+		}
+		return falha(err)
+	}
+	if err := a.cfg.Biometria.Autenticar("ligar o destravar com Touch ID no " + NomeApp); err != nil {
+		return falha(err)
+	}
+	if err := a.cfg.Cofre.GuardarSenhaBiometria(senha); err != nil {
+		return falha(err)
+	}
+	return Resultado{OK: true}
+}
+
+// DesativarTouchID desliga o destravar com digital.
+func (a *App) DesativarTouchID() Resultado {
+	a.cfg.Cofre.ApagarSenhaBiometria()
+	return Resultado{OK: true}
+}
+
+// DestravarComTouchID abre o app com a digital.
+func (a *App) DestravarComTouchID() Resultado {
+	senha := a.cfg.Cofre.SenhaBiometria()
+	if senha == "" || !a.cfg.Biometria.Disponivel() {
+		return falha(errors.New("Touch ID não está ligado: use a senha mestra"))
+	}
+	if err := a.cfg.Biometria.Autenticar("destravar o " + NomeApp); err != nil {
+		return falha(err)
+	}
+	r := a.AbrirCofre(senha)
+	if !r.OK && len(r.Erros) > 0 {
+		// A senha mudou em outro lugar: desliga e pede a senha mestra.
+		a.cfg.Cofre.ApagarSenhaBiometria()
+		return falha(errors.New("a senha mestra mudou: entre com ela e ligue o Touch ID de novo nas Configurações"))
+	}
+	return r
 }

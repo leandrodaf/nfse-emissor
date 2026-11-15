@@ -45,6 +45,7 @@ internal/documentos    PDF da nota (DANFSe com QR code), demonstrativo do honor�
 internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
+internal/biometria     Touch ID no macOS (LocalAuthentication); nos outros sistemas não existe
 internal/conexao       percebe quando cai a internet (as filas esperam e retomam sozinhas)
 internal/backup        cópia cifrada (Argon2id + AES-GCM) do banco e da chave do cofre, retenção e destinos
 internal/google        "Entrar com Google" (OAuth com PKCE), envio pela Gmail API e backup no Drive (drive.file)
@@ -209,5 +210,7 @@ Em desenvolvimento.
 - Etapa 13: design de app nativo — fonte, cores e controles no padrão do
   macOS, barra lateral translúcida, barra de ferramentas arrastável, modo
   escuro automático, janela com vidro no Mac e Mica no Windows.
-- Etapa 14: nome Notefy, ícone e créditos.
+- Etapa 14: nome Notefy, ícone e créditos; menus nativos e atalhos;
+  instaladores (dmg, NSIS, deb); "Entrar com Google" no início; destravar
+  com Touch ID no Mac.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

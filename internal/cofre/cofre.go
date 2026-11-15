@@ -359,3 +359,31 @@ func (c *Cofre) ConferirSenha(senha string) error {
 	}
 	return nil
 }
+
+const contaSenhaBiometria = "senha-touchid"
+
+// GuardarSenhaBiometria guarda a senha mestra no cofre do sistema para o
+// destravar com digital (Touch ID). Só é usada depois que o sistema confirma a digital.
+func (c *Cofre) GuardarSenhaBiometria(senha string) error {
+	if err := c.ConferirSenha(senha); err != nil {
+		return err
+	}
+	if err := keyring.Set(c.servico, contaSenhaBiometria, senha); err != nil {
+		return fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
+	}
+	return nil
+}
+
+// SenhaBiometria lê a senha guardada para o Touch ID ("" se não há).
+func (c *Cofre) SenhaBiometria() string {
+	s, err := keyring.Get(c.servico, contaSenhaBiometria)
+	if err != nil {
+		return ""
+	}
+	return s
+}
+
+// ApagarSenhaBiometria desliga o destravar com digital.
+func (c *Cofre) ApagarSenhaBiometria() {
+	_ = keyring.Delete(c.servico, contaSenhaBiometria)
+}

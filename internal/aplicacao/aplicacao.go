@@ -21,6 +21,7 @@ import (
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/backup"
+	"github.com/leandrodaf/nfse-emissor/internal/biometria"
 	"github.com/leandrodaf/nfse-emissor/internal/carteiro"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
@@ -74,6 +75,8 @@ type Config struct {
 	GoogleEndpoints google.Endpoints
 	// AbrirNavegador abre um endereço no navegador do sistema (login do Google).
 	AbrirNavegador func(url string) error
+	// Biometria (Touch ID). nil = a do sistema (só existe no macOS); os testes usam uma falsa.
+	Biometria Biometria
 	// SondarConexao confere se há internet (no app: conexao.SondarTCP). nil =
 	// sem monitor (sempre "com internet"; os testes usam assim ou um falso).
 	SondarConexao func(ctx context.Context) error
@@ -87,6 +90,17 @@ type Config struct {
 	IntervaloIncerta  time.Duration
 	OciosoFila        time.Duration
 }
+
+// Biometria pede a digital ao sistema.
+type Biometria interface {
+	Disponivel() bool
+	Autenticar(motivo string) error
+}
+
+type biometriaDoSistema struct{}
+
+func (biometriaDoSistema) Disponivel() bool               { return biometria.Disponivel() }
+func (biometriaDoSistema) Autenticar(motivo string) error { return biometria.Autenticar(motivo) }
 
 // App é o serviço exposto ao frontend. Seguro para várias goroutines (o
 // Wails chama cada método numa goroutine própria).
@@ -131,6 +145,9 @@ func Nova(cfg Config) *App {
 	}
 	if cfg.Cofre == nil {
 		cfg.Cofre = cofre.Novo(cfg.Perfil)
+	}
+	if cfg.Biometria == nil {
+		cfg.Biometria = biometriaDoSistema{}
 	}
 	if cfg.EnviarEmail == nil {
 		cfg.EnviarEmail = func(ctx context.Context, c email.Conta, m email.Mensagem) error {

@@ -1,4 +1,4 @@
-import { CheckCircle2, DatabaseBackup, ExternalLink, KeyRound, Mail, Send, Users, Wand2 } from 'lucide-react'
+import { CheckCircle2, DatabaseBackup, ExternalLink, Fingerprint, KeyRound, Mail, Send, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -278,6 +278,60 @@ function SecaoEmail({ tela, aoMudar }: { tela: aplicacao.TelaConfiguracoes; aoMu
   )
 }
 
+function SecaoTouchID() {
+  const [estado, setEstado] = useState<aplicacao.Estado | null>(null)
+  const [senha, setSenha] = useState('')
+  const [erro, setErro] = useState('')
+  const carregar = useCallback(() => {
+    api
+      .Estado()
+      .then(setEstado)
+      .catch(() => {})
+  }, [])
+  useEffect(carregar, [carregar])
+  if (!estado?.touchIdDisponivel) return null
+
+  async function ligar() {
+    const r = await api.AtivarTouchID(senha)
+    setErro(r.erros?.senha ?? r.erro ?? '')
+    if (r.ok) {
+      toast.success('Touch ID ligado')
+      setSenha('')
+      carregar()
+    }
+  }
+  async function desligar() {
+    await api.DesativarTouchID()
+    toast.success('Touch ID desligado')
+    carregar()
+  }
+
+  return (
+    <div className="grid gap-3 border-t pt-4">
+      <div className="flex items-center gap-2 text-[13px] font-medium">
+        <Fingerprint className="size-4" /> Destravar com Touch ID
+      </div>
+      {estado.touchId ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-muted-foreground text-[13px]">Ligado: o Notefy abre com a sua digital (a senha mestra continua valendo).</p>
+          <Button variant="outline" onClick={desligar}>
+            Desligar
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-56 flex-1">
+            <Campo id="senha-touchid" rotulo="Senha mestra" tipo="password" valor={senha} aoMudar={setSenha} erro={erro} dica="digite uma vez para ligar" />
+          </div>
+          <Button onClick={ligar} disabled={!senha}>
+            <Fingerprint /> Ligar Touch ID
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function SecaoSenha() {
   const [f, setF] = useState({ atual: '', nova: '', confirmacao: '' })
   const [erros, setErros] = useState<Record<string, string>>({})
@@ -329,6 +383,7 @@ function SecaoSenha() {
             Trocar senha
           </Button>
         </div>
+        <SecaoTouchID />
       </CardContent>
     </Card>
   )

@@ -1,7 +1,7 @@
-import { ArchiveRestore } from 'lucide-react'
+import { ArchiveRestore, Fingerprint } from 'lucide-react'
 
 import icone from '@/assets/icone.png'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { Campo } from '@/components/Campo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -12,17 +12,34 @@ import { lerComoDataURL } from '@/lib/arquivo'
 
 type Props = {
   criado: boolean
+  // Destravar com digital ligado (Mac com Touch ID).
+  touchId?: boolean
   aoAbrir: () => void
 }
 
 // Primeiro uso: cria a senha mestra. Depois: pede a senha para destravar.
-export function TelaCofre({ criado, aoAbrir }: Props) {
+export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
   const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
   const [erros, setErros] = useState<Record<string, string>>({})
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [restaurando, setRestaurando] = useState(false)
+
+  // Touch ID: pede a digital assim que a tela abre (uma vez); o botão tenta de novo.
+  const pediu = useRef(false)
+  const comDigital = useCallback(async () => {
+    setErro('')
+    const r = await api.DestravarComTouchID()
+    if (r.ok) aoAbrir()
+    else if (r.erro && !r.erro.includes('não foi confirmada')) setErro(r.erro)
+  }, [aoAbrir])
+  useEffect(() => {
+    if (criado && touchId && !pediu.current) {
+      pediu.current = true
+      void comDigital()
+    }
+  }, [criado, touchId, comDigital])
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -73,6 +90,11 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
             <Button type="submit" disabled={enviando}>
               {criado ? 'Abrir' : 'Criar e abrir'}
             </Button>
+            {criado && touchId && (
+              <Button type="button" variant="outline" onClick={comDigital}>
+                <Fingerprint /> Destravar com Touch ID
+              </Button>
+            )}
             {!criado && (
               <Button type="button" variant="ghost" onClick={() => setRestaurando(true)}>
                 <ArchiveRestore /> Já usava em outro computador? Restaurar um backup
