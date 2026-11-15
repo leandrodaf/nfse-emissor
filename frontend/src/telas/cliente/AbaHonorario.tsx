@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { completarDinheiro, mascaraDinheiro } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
 
 // Aba Honorário do cadastro: plano por faixa (com vigência) e o que o cliente pagou mês a mês.
@@ -246,7 +247,9 @@ function Dinheiro({ valor, aoMudar, invalido, rotulo }: { valor: string; aoMudar
         className="border-input aria-invalid:border-destructive w-28 rounded-md border bg-transparent py-1 pr-2 pl-8 text-right tabular-nums"
         value={valor}
         placeholder="0,00"
-        onChange={(e) => aoMudar(e.target.value)}
+        inputMode="decimal"
+        onChange={(e) => aoMudar(mascaraDinheiro(e.target.value, valor))}
+        onBlur={() => valor && completarDinheiro(valor) !== valor && aoMudar(completarDinheiro(valor))}
       />
     </span>
   )

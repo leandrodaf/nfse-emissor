@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { completarDinheiro, mascaraData, mascaraDinheiro, mascaraDocumento } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
@@ -189,13 +190,19 @@ function LinhaNota({
     if (nova) primeiro.current?.focus()
   }, [nova])
 
+  // Máscaras por coluna (só formatam; quem valida é o backend).
+  const mascaras: Partial<Record<Campo, (v: string, anterior: string) => string>> = { dataServico: mascaraData, valor: mascaraDinheiro, tomadorDoc: mascaraDocumento }
+  const modos: Partial<Record<Campo, 'numeric' | 'decimal'>> = { dataServico: 'numeric', valor: 'decimal' }
+
   const celula = (campo: Campo, props: { placeholder?: string; className?: string; ref?: typeof primeiro } = {}) => (
     <div className="grid gap-0.5">
       <Input
         ref={props.ref}
         value={String(linha[campo] ?? '')}
         placeholder={props.placeholder}
-        onChange={(e) => mudar(campo, e.target.value)}
+        inputMode={modos[campo]}
+        onChange={(e) => mudar(campo, mascaras[campo] ? mascaras[campo](e.target.value, String(linha[campo] ?? '')) : e.target.value)}
+        onBlur={campo === 'valor' && linha.valor ? () => completarDinheiro(linha.valor) !== linha.valor && mudar('valor', completarDinheiro(linha.valor)) : undefined}
         onKeyDown={teclar}
         aria-invalid={erros[campo] ? true : undefined}
         className={cn('h-8', props.className)}

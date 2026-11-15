@@ -10,25 +10,128 @@ import (
 	"time"
 )
 
-// LerCentesimos lê "85", "85,5", "85,50", "85.50" ou "R$ 85,00" como inteiro
-// em centésimos (8550). Não aceita separador de milhar, para não haver
-// ambiguidade entre "1.200" (mil e duzentos) e "1,200".
+// LerCentesimos lê um valor escrito do jeito brasileiro e devolve inteiro em
+// centésimos (centavos ou centésimos de ponto percentual). Nunca passa por
+// ponto flutuante. Aceita "85", "85,5", "85,50", "R$ 1.234,56", "6,00%" e
+// "1.200" (mil e duzentos). Como nunca há mais de 2 casas decimais, o ponto
+// só é separador de milhar quando vem seguido de grupos de 3 dígitos; "85.50"
+// (2 casas) é decimal. Formas ambíguas ("1,234.56", "0.500", "12.34,56") são
+// recusadas em vez de adivinhadas.
 func LerCentesimos(s string) (int64, error) {
-	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "R$"))
-	s = strings.TrimSuffix(s, "%")
-	s = strings.TrimSpace(strings.ReplaceAll(s, ",", "."))
-	inteiro, frac, temFrac := strings.Cut(s, ".")
-	if inteiro == "" || strings.Contains(frac, ".") || len(frac) > 2 || (temFrac && frac == "") {
-		return 0, fmt.Errorf("valor inválido %q (use 85,00, sem separador de milhar)", s)
+	orig := s
+	s = strings.NewReplacer(" ", "", "\u00a0", "", "\t", "").Replace(s)
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "R$"), "%")
+	invalido := func(motivo string) (int64, error) {
+		return 0, fmt.Errorf("valor inválido %q: %s (exemplo: 1.234,56)", strings.TrimSpace(orig), motivo)
+	}
+	if s == "" {
+		return invalido("vazio")
+	}
+	if strings.HasPrefix(s, "-") {
+		return invalido("não pode ser negativo")
+	}
+	var inteiro, frac string
+	temVirgula := false
+	switch virgulas, pontos := strings.Count(s, ","), strings.Count(s, "."); {
+	case virgulas > 1:
+		return invalido("mais de uma vírgula")
+	case virgulas == 1:
+		temVirgula = true
+		inteiro, frac, _ = strings.Cut(s, ",")
+		if strings.Contains(frac, ".") {
+			return invalido("ponto depois da vírgula")
+		}
+		if pontos > 0 {
+			sem, ok := semMilhar(inteiro)
+			if !ok {
+				return invalido("separador de milhar fora do lugar")
+			}
+			inteiro = sem
+		}
+	case pontos == 1:
+		a, b, _ := strings.Cut(s, ".")
+		switch {
+		case len(b) == 3:
+			sem, ok := semMilhar(s)
+			if !ok {
+				return invalido("ambíguo")
+			}
+			inteiro = sem
+		case len(b) == 1 || len(b) == 2:
+			inteiro, frac, temVirgula = a, b, true
+		default:
+			return invalido("mais de 2 casas decimais")
+		}
+	case pontos > 1:
+		sem, ok := semMilhar(s)
+		if !ok {
+			return invalido("separador de milhar fora do lugar")
+		}
+		inteiro = sem
+	default:
+		inteiro = s
+	}
+	if inteiro == "" || !soDigitos(inteiro) || !soDigitos(frac) {
+		return invalido("use só números")
+	}
+	if temVirgula && frac == "" {
+		return invalido("faltam os centavos depois da vírgula")
+	}
+	if len(frac) > 2 {
+		return invalido("mais de 2 casas decimais")
+	}
+	inteiro = strings.TrimLeft(inteiro, "0")
+	if len(inteiro) > 13 {
+		return invalido("grande demais")
 	}
 	for len(frac) < 2 {
 		frac += "0"
 	}
 	n, err := strconv.ParseInt(inteiro+frac, 10, 64)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("valor inválido %q", s)
+	if err != nil {
+		return invalido("use só números")
 	}
 	return n, nil
+}
+
+// semMilhar tira os pontos de milhar ("1.234.567" → "1234567") conferindo
+// os grupos: o primeiro com 1 a 3 dígitos (sem zero à esquerda) e os demais
+// com exatamente 3.
+func semMilhar(s string) (string, bool) {
+	grupos := strings.Split(s, ".")
+	if len(grupos[0]) < 1 || len(grupos[0]) > 3 || grupos[0][0] == '0' {
+		return "", false
+	}
+	for _, g := range grupos[1:] {
+		if len(g) != 3 {
+			return "", false
+		}
+	}
+	return strings.Join(grupos, ""), true
+}
+
+func soDigitos(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// DividirArredondado divide inteiros arredondando para o mais próximo (meio
+// para cima), sem ponto flutuante: média de centavos, valor por nota etc.
+func DividirArredondado(a, b int64) int64 {
+	if b == 0 {
+		return 0
+	}
+	if (a < 0) != (b < 0) {
+		return -DividirArredondado(-a, b)
+	}
+	if b < 0 {
+		a, b = -a, -b
+	}
+	return (a + b/2) / b
 }
 
 // Decimal escreve centésimos com vírgula: 8550 → "85,50".

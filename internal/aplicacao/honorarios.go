@@ -864,7 +864,7 @@ func (a *App) SimularPlano(f PlanoForm, notas int) SimulacaoPlano {
 		s.Linhas = append(s.Linhas, LinhaSimulacao{"Complemento até o mínimo de " + formato.Reais(p.Minimo), formato.Reais(c.ComplementoMinimo)})
 	}
 	if notas > 0 {
-		s.PorNota = formato.Reais(c.Total/int64(notas)) + " por nota, em média"
+		s.PorNota = formato.Reais(formato.DividirArredondado(c.Total, int64(notas))) + " por nota, em média"
 	}
 	return s
 }

@@ -181,4 +181,10 @@ Em desenvolvimento.
 - Etapa 9: "Entrar com Google" (e-mail sem senha de app e backup no Google
   Drive, só com os arquivos do app), restauração direto do Drive e aba
   Honorário refeita (frase, faixas com controle deslizante, barra e simulação).
+- Etapa 10: valores sem ambiguidade — leitura de dinheiro com milhar e
+  decimal pelas mesmas regras no backend e nas máscaras ("1.200" é mil e
+  duzentos, "85.50" é oitenta e cinco e cinquenta, formas ambíguas são
+  recusadas, nada de dígito descartado em silêncio), médias em inteiros com
+  arredondamento, e máscaras em todos os campos (dinheiro, CPF/CNPJ inclusive
+  alfanumérico, data, telefone, percentual, códigos numéricos).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
