@@ -141,6 +141,11 @@ func TestSimularPlano(t *testing.T) {
 	if s.Total != "R$ 100,00" || s.Faixa != "faixa1" || !strings.Contains(s.Frase, "nunca menos que R$ 100,00") {
 		t.Fatalf("mínimo: %+v", s)
 	}
+	// Sem faixas: o valor por nota vale para todas (mesmo com o "valor acima" vazio).
+	s = c.app.SimularPlano(PlanoForm{ValorAte: "4,00", Limite: "0", ValorAcima: "0,00"}, 30)
+	if !s.OK || s.Total != "R$ 120,00" || len(s.Linhas) != 1 || s.Linhas[0].Descricao != "30 notas × R$ 4,00" || s.Frase != "R$ 4,00 por nota." {
+		t.Fatalf("sem faixas: %+v", s)
+	}
 	if s := c.app.SimularPlano(PlanoForm{ValorAte: "abc", Limite: "30"}, 10); s.OK || s.Erros["valorAte"] == "" {
 		t.Fatalf("erro: %+v", s)
 	}

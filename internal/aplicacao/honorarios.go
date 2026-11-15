@@ -717,6 +717,10 @@ func planoDoForm(f PlanoForm) (honorario.Plano, map[string]string) {
 			p.Limite = n
 		}
 	}
+	// Sem faixas: o valor por nota vale para todas as notas (é o que a tela diz).
+	if p.Limite == 0 {
+		p.ValorAcima = p.ValorAte
+	}
 	return p, erros
 }
 
@@ -881,10 +885,12 @@ func (a *App) SimularPlano(f PlanoForm, notas int) SimulacaoPlano {
 	if c.Faixa2 > 0 {
 		s.Faixa = "faixa2"
 	}
-	if p.Limite > 0 || c.Faixa1 > 0 {
+	if p.Limite == 0 {
+		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s", plural(notas, "nota", "notas"), formato.Reais(p.ValorAcima)), formato.Reais(c.ValorFaixa2)})
+	} else {
 		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s", plural(c.Faixa1, "nota", "notas"), formato.Reais(p.ValorAte)), formato.Reais(c.ValorFaixa1)})
 	}
-	if c.Faixa2 > 0 {
+	if c.Faixa2 > 0 && p.Limite > 0 {
 		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s (acima de %d)", plural(c.Faixa2, "nota", "notas"), formato.Reais(p.ValorAcima), p.Limite), formato.Reais(c.ValorFaixa2)})
 	}
 	if c.Mensalidade > 0 {
