@@ -32,6 +32,15 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
 
+// Nome do app na tela. Os nomes internos (pasta de dados, cofre do sistema,
+// binário) continuam "nfse-emissor": trocá-los faria o app perder o cofre e
+// os dados de quem já usa.
+const (
+	NomeApp  = "Notável"
+	Autor    = "Leandro Ferreira"
+	AutorURL = "https://github.com/leandrodaf"
+)
+
 // Config da aplicação. Os campos opcionais existem para os testes.
 type Config struct {
 	Versao string

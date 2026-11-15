@@ -16,7 +16,7 @@ import (
 )
 
 // PastaDrive é o nome da pasta que o app cria no Drive para os backups.
-const PastaDrive = "Emissor NFS-e — backups"
+const PastaDrive = "Notável — backups"
 
 // Drive é o destino de backup no Google Drive (só arquivos criados pelo app).
 type Drive struct {

@@ -96,7 +96,7 @@ func main() {
 	app := aplicacao.Nova(cfg)
 
 	err := wails.Run(&options.App{
-		Title:     "Emissor NFS-e",
+		Title:     aplicacao.NomeApp,
 		Width:     1180,
 		Height:    780,
 		MinWidth:  900,
@@ -115,8 +115,8 @@ func main() {
 			WebviewIsTransparent: true,
 			WindowIsTranslucent:  true,
 			About: &mac.AboutInfo{
-				Title:   "Emissor NFS-e",
-				Message: "Versão " + Versao + "\nEmissão de NFS-e pelo Sistema Nacional.",
+				Title:   aplicacao.NomeApp,
+				Message: "Versão " + Versao + "\nEmissão de NFS-e pelo Sistema Nacional.\n\nCriado por " + aplicacao.Autor + "\n" + aplicacao.AutorURL,
 			},
 		},
 		// Windows 11: material Mica (o equivalente ao vidro do Mac) e tema do sistema.

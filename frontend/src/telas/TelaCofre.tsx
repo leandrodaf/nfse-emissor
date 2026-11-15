@@ -1,4 +1,6 @@
-import { ArchiveRestore, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { ArchiveRestore } from 'lucide-react'
+
+import icone from '@/assets/icone.png'
 import { useEffect, useState, type FormEvent } from 'react'
 
 import { Campo } from '@/components/Campo'
@@ -42,10 +44,8 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
       <Card className="w-full max-w-sm rounded-2xl py-6 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.25),0_0_0_0.5px_rgb(0_0_0/0.08)]">
         <CardHeader className="items-center text-center">
           {/* Ícone do app no estilo dos ícones do macOS. */}
-          <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-[18px] bg-gradient-to-b from-[#3b9bff] to-[#0062e6] text-white shadow-[0_6px_16px_-4px_rgb(0_98_230/0.55),inset_0_1px_0_rgb(255_255_255/0.35)]">
-            {criado ? <LockKeyhole className="size-8" strokeWidth={1.8} /> : <ShieldCheck className="size-8" strokeWidth={1.8} />}
-          </div>
-          <CardTitle className="text-[17px]">{criado ? 'Emissor NFS-e bloqueado' : 'Crie a senha mestra'}</CardTitle>
+          <img src={icone} alt="" className="mx-auto mb-2 size-20" draggable={false} />
+          <CardTitle className="text-[17px]">{criado ? 'Notável está bloqueado' : 'Crie a senha mestra'}</CardTitle>
           <CardDescription>
             {criado
               ? 'Digite a senha mestra para abrir os clientes e certificados.'

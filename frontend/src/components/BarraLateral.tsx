@@ -1,6 +1,7 @@
 import { History, Lock, Send, Settings, Users, Wallet } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import icone from '@/assets/icone.png'
 import { FilaStatus } from '@/components/FilaStatus'
 import { RodapeBackup } from '@/components/RodapeBackup'
 import type { Navegar, Tela } from '@/lib/navegacao'
@@ -23,8 +24,9 @@ export function BarraLateral({ tela, navegar, bloquear, versao, mac }: Props) {
       {/* Topo arrastável: no Mac fica ao lado dos botões da janela. */}
       <div className={cn('arrastavel flex h-[52px] shrink-0 items-end px-4 pb-2', mac && 'pl-[84px]')}>
         {!mac && (
-          <span className="text-[13px] font-semibold">
-            Emissor NFS-e <span className="text-muted-foreground text-[11px] font-normal">{versao}</span>
+          <span className="flex items-center gap-2 text-[13px] font-semibold">
+            <img src={icone} alt="" className="size-5" draggable={false} />
+            Notável <span className="text-muted-foreground text-[11px] font-normal">{versao}</span>
           </span>
         )}
       </div>

@@ -1,7 +1,8 @@
-import { CheckCircle2, DatabaseBackup, ExternalLink, KeyRound, Mail, Send, ShieldCheck, Users, Wand2 } from 'lucide-react'
+import { CheckCircle2, DatabaseBackup, ExternalLink, KeyRound, Mail, Send, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
+import icone from '@/assets/icone.png'
 import { Campo } from '@/components/Campo'
 import { EntrarComGoogle } from '@/components/EntrarComGoogle'
 import { SecaoBackup } from '@/components/SecaoBackup'
@@ -66,14 +67,20 @@ export function Configuracoes() {
       </Card>
       <SecaoSenha />
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheck className="size-4" /> Sobre
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-muted-foreground grid gap-1 text-sm">
-          <span>Versão {tela.versao}</span>
-          <span className="break-all">Dados em {tela.pastaDados}</span>
+        <CardContent className="flex items-center gap-4">
+          <img src={icone} alt="" className="size-14" draggable={false} />
+          <div className="grid gap-0.5">
+            <span className="text-[15px] font-semibold">
+              {tela.nome} <span className="text-muted-foreground text-[12px] font-normal">versão {tela.versao}</span>
+            </span>
+            <span className="text-[13px]">
+              Criado por <strong>{tela.autor}</strong> ·{' '}
+              <button className="text-primary hover:underline" onClick={() => BrowserOpenURL(tela.autorUrl)}>
+                {tela.autorUrl.replace('https://', '')}
+              </button>
+            </span>
+            <span className="text-muted-foreground text-[11px] break-all">Dados em {tela.pastaDados}</span>
+          </div>
         </CardContent>
       </Card>
     </div>

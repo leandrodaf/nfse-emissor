@@ -125,7 +125,7 @@ export default function App() {
               )}
             </>
           ) : (
-            <span className="text-[13px] font-semibold">Emissor NFS-e</span>
+            <span className="text-[13px] font-semibold">Notável</span>
           )}
         </header>
         {estado?.cofreAberto && <AvisoConexao />}
