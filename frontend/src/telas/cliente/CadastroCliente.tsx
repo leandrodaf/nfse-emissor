@@ -1,0 +1,141 @@
+import { ArrowLeft, Save, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { api, type aplicacao } from '@/lib/backend'
+
+import { AbaCertificado } from './AbaCertificado'
+import { AbaDados } from './AbaDados'
+import { AbaServicos } from './AbaServicos'
+import { AbaTributacao } from './AbaTributacao'
+
+type Props = {
+  id: number | null
+  aoVoltar: () => void
+}
+
+// Cadastro do cliente em abas. Dados e Tributação são salvos juntos;
+// Certificado e Serviços só ficam disponíveis depois do primeiro salvamento.
+export function CadastroCliente({ id: idInicial, aoVoltar }: Props) {
+  const [id, setId] = useState(idInicial)
+  const [detalhe, setDetalhe] = useState<aplicacao.ClienteDetalhe | null>(null)
+  const [form, setForm] = useState<aplicacao.ClienteForm | null>(null)
+  const [opcoes, setOpcoes] = useState<aplicacao.OpcoesCadastro | null>(null)
+  const [erros, setErros] = useState<Record<string, string>>({})
+  const [salvando, setSalvando] = useState(false)
+  const [aba, setAba] = useState('dados')
+
+  const carregar = useCallback(async () => {
+    setOpcoes(await api.Opcoes())
+    if (id) {
+      const d = await api.ObterCliente(id)
+      setDetalhe(d)
+      setForm(d.form)
+    } else {
+      setForm(await api.NovoCliente())
+    }
+  }, [id])
+
+  useEffect(() => {
+    carregar().catch((e) => toast.error(String(e)))
+  }, [carregar])
+
+  const mudar = (campo: keyof aplicacao.ClienteForm, valor: string) =>
+    setForm((f) => (f ? ({ ...f, [campo]: valor } as aplicacao.ClienteForm) : f))
+
+  async function salvar() {
+    if (!form) return
+    setSalvando(true)
+    try {
+      const r = await api.SalvarCliente(form)
+      setErros(r.erros ?? {})
+      if (r.erro) toast.error(r.erro)
+      if (r.ok) {
+        toast.success('Cliente salvo')
+        if (!id) setId(r.id)
+        else await carregar()
+      } else if (r.erros) {
+        // Leva para a aba onde está o primeiro campo com erro.
+        const abaTributacao = ['regime', 'apuracao', 'percentualTributosSN', 'serie', 'proximoNumero']
+        const primeiro = Object.keys(r.erros)[0]
+        setAba(abaTributacao.includes(primeiro) ? 'tributacao' : 'dados')
+      }
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  if (!form || !opcoes) {
+    return (
+      <div className="mx-auto grid w-full max-w-4xl gap-3 p-6">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  const salvo = Boolean(id)
+
+  return (
+    <div className="mx-auto grid w-full max-w-4xl gap-4 p-6">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={aoVoltar} aria-label="Voltar">
+            <ArrowLeft />
+          </Button>
+          <div>
+            <h1 className="text-xl font-semibold">{form.razaoSocial || 'Novo cliente'}</h1>
+            {form.cnpj && <p className="text-muted-foreground text-sm">{form.cnpj}</p>}
+          </div>
+        </div>
+        <Button onClick={salvar} disabled={salvando}>
+          <Save /> {salvando ? 'Salvando…' : 'Salvar'}
+        </Button>
+      </div>
+
+      {detalhe && detalhe.pendencias.length > 0 && (
+        <Alert>
+          <TriangleAlert />
+          <AlertTitle>Ainda não está pronto para emitir</AlertTitle>
+          <AlertDescription>{detalhe.pendencias.join(' · ')}</AlertDescription>
+        </Alert>
+      )}
+
+      <Tabs value={aba} onValueChange={setAba}>
+        <TabsList>
+          <TabsTrigger value="dados">Dados</TabsTrigger>
+          <TabsTrigger value="tributacao">Tributação</TabsTrigger>
+          <TabsTrigger value="certificado" disabled={!salvo}>
+            Certificado
+          </TabsTrigger>
+          <TabsTrigger value="servicos" disabled={!salvo}>
+            Serviços
+          </TabsTrigger>
+        </TabsList>
+        <div className="mt-4 rounded-lg border p-5">
+          <TabsContent value="dados">
+            <AbaDados form={form} erros={erros} mudar={mudar} />
+          </TabsContent>
+          <TabsContent value="tributacao">
+            <AbaTributacao form={form} erros={erros} opcoes={opcoes} mudar={mudar} />
+          </TabsContent>
+          {id && (
+            <>
+              <TabsContent value="certificado">
+                <AbaCertificado clienteID={id} certificado={detalhe?.certificado ?? null} aoMudar={carregar} />
+              </TabsContent>
+              <TabsContent value="servicos">
+                <AbaServicos clienteID={id} servicos={detalhe?.servicos ?? []} aoMudar={carregar} />
+              </TabsContent>
+            </>
+          )}
+        </div>
+      </Tabs>
+      {!salvo && <p className="text-muted-foreground text-sm">Salve os dados para importar o certificado e cadastrar serviços.</p>}
+    </div>
+  )
+}
