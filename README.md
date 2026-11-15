@@ -65,6 +65,14 @@ internal/sefin         cliente mTLS da API Sefin Nacional
 internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
 ```
 
+## Instalar
+
+Os pacotes saem do CI a cada release (tag `v*`):
+
+- **macOS**: `Notefy-macos.dmg` — abra e arraste o Notefy para a pasta Aplicativos (binário universal: Apple Silicon e Intel). Sem assinatura da Apple, na primeira vez abra com clique direito → Abrir.
+- **Windows**: `Notefy-instalador-windows.exe` — instala em Arquivos de Programas\Notefy, com atalho no menu Iniciar e na área de trabalho, e desinstalador no Painel de Controle.
+- **Linux (Ubuntu/Debian)**: `notefy_<versão>_amd64.deb` — `sudo apt install ./notefy_*.deb`; o Notefy aparece no menu de aplicativos.
+
 ## Login do Google (opcional)
 
 O botão "Entrar com Google" só aparece quando o build tem um ID de cliente
