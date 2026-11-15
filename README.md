@@ -42,6 +42,7 @@ internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); cai
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
 internal/backup        cópia cifrada (Argon2id + AES-GCM) do banco e da chave do cofre, retenção e destinos
+internal/google        "Entrar com Google" (OAuth com PKCE), envio pela Gmail API e backup no Drive (drive.file)
 internal/honorario     cálculo do honorário por faixa (plano com vigência, quem conta, ajustes)
 internal/fila          envio em segundo plano (goroutines), idempotente e com novas tentativas
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
@@ -58,6 +59,17 @@ internal/xsd           validação nos esquemas oficiais embutidos (libxml2 via 
 internal/sefin         cliente mTLS da API Sefin Nacional
 internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
 ```
+
+## Login do Google (opcional)
+
+O botão "Entrar com Google" só aparece quando o build tem um ID de cliente
+OAuth do tipo "App para computador" (Google Cloud, com Gmail API e Google
+Drive API ativadas e os escopos `gmail.send` e `drive.file`):
+
+- no CI: segredos `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` (entram por `-ldflags`);
+- no desenvolvimento: variáveis `NFSE_EMISSOR_GOOGLE_CLIENT_ID` e `NFSE_EMISSOR_GOOGLE_CLIENT_SECRET`.
+
+Sem isso, o e-mail usa senha de app e o backup vai para uma pasta.
 
 ## Preparar o ambiente
 
@@ -166,4 +178,7 @@ Em desenvolvimento.
   lote em produção ou fechamento, retenção 30 dias + 1 por mês, teste mensal
   de restauração, status no rodapé, restauração num computador novo com
   conferência da numeração no governo antes de liberar a emissão.
+- Etapa 9: "Entrar com Google" (e-mail sem senha de app e backup no Google
+  Drive, só com os arquivos do app), restauração direto do Drive e aba
+  Honorário refeita (frase, faixas com controle deslizante, barra e simulação).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

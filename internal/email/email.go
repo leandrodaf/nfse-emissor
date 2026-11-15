@@ -47,10 +47,20 @@ type Conta struct {
 	Senha     string `json:"-"`
 	Remetente string `json:"remetente"` // e-mail que aparece no "De"
 	Nome      string `json:"nome"`      // nome que aparece no "De"
+	// Via: "" = SMTP; "google" = Gmail API com o login do Google (sem senha de app).
+	Via string `json:"via,omitempty"`
 }
 
+// ViaGoogle é o envio pela Gmail API.
+const ViaGoogle = "google"
+
 // Configurada diz se a conta tem o mínimo para enviar.
-func (c Conta) Configurada() bool { return c.Servidor != "" && c.Remetente != "" }
+func (c Conta) Configurada() bool {
+	if c.Via == ViaGoogle {
+		return c.Remetente != ""
+	}
+	return c.Servidor != "" && c.Remetente != ""
+}
 
 // Validar devolve os erros por campo (nome do campo na tela).
 func (c Conta) Validar() map[string]string {

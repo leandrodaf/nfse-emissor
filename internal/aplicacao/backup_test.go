@@ -52,17 +52,17 @@ func TestBackupERestauracao(t *testing.T) {
 	if s := c.app.StatusBackup(); s.Configurado || !s.Alerta {
 		t.Fatalf("sem backup: %+v", s)
 	}
-	r := c.app.ConfigurarBackup("curta", "curta", "/nao/existe")
+	r := c.app.ConfigurarBackup("curta", "curta", "pasta", "/nao/existe")
 	if r.OK || r.Erros["senha"] == "" || r.Erros["pasta"] == "" {
 		t.Fatalf("erros: %+v", r)
 	}
-	if r := c.app.ConfigurarBackup("senha mestra boa", "senha mestra boa", pasta); r.OK || !strings.Contains(r.Erros["senha"], "diferente da senha mestra") {
+	if r := c.app.ConfigurarBackup("senha mestra boa", "senha mestra boa", "pasta", pasta); r.OK || !strings.Contains(r.Erros["senha"], "diferente da senha mestra") {
 		t.Fatalf("igual à mestra: %+v", r)
 	}
-	if r := c.app.ConfigurarBackup("senha de backup boa", "outra coisa!!", pasta); r.OK || r.Erros["confirmacao"] == "" {
+	if r := c.app.ConfigurarBackup("senha de backup boa", "outra coisa!!", "pasta", pasta); r.OK || r.Erros["confirmacao"] == "" {
 		t.Fatalf("confirmação: %+v", r)
 	}
-	if r := c.app.ConfigurarBackup("senha de backup boa", "senha de backup boa", pasta); !r.OK {
+	if r := c.app.ConfigurarBackup("senha de backup boa", "senha de backup boa", "pasta", pasta); !r.OK {
 		t.Fatalf("configurar: %+v", r)
 	}
 	if l := copiasNa(t, pasta); len(l) != 1 {

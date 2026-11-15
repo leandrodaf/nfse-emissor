@@ -47,6 +47,8 @@ type EmailForm struct {
 	Remetente string `json:"remetente"`
 	Nome      string `json:"nome"`
 	TemSenha  bool   `json:"temSenha"`
+	// Via: "" (SMTP) ou "google" (Gmail API com o login do Google).
+	Via string `json:"via"`
 }
 
 // TelaConfiguracoes é a tela única da engrenagem.
@@ -88,7 +90,7 @@ func (a *App) Configuracoes() (*TelaConfiguracoes, error) {
 		return nil, err
 	}
 	t.Email = EmailForm{Servidor: conta.Servidor, Seguranca: conta.Seguranca, Usuario: conta.Usuario,
-		Remetente: conta.Remetente, Nome: conta.Nome, TemSenha: temSenha}
+		Remetente: conta.Remetente, Nome: conta.Nome, TemSenha: temSenha, Via: conta.Via}
 	if conta.Porta != 0 {
 		t.Email.Porta = strconv.Itoa(conta.Porta)
 	}
@@ -296,14 +298,10 @@ func (a *App) TestarEmail() ResultadoConexao {
 	}
 	m := email.Mensagem{Para: []string{c.Remetente}, Assunto: "Teste do Emissor NFS-e",
 		Texto: "Este é um e-mail de teste enviado pelo Emissor NFS-e.\n\nSe chegou, a conta está pronta para mandar os resumos aos clientes.\n"}
-	enviar := a.cfg.EnviarEmail
-	if a.cfg.EnviarEmailTeste != nil {
-		enviar = a.cfg.EnviarEmailTeste
-	}
-	if err := enviar(ctx, c, m); err != nil {
+	if err := a.despachar(ctx, c, m, true); err != nil {
 		return ResultadoConexao{Titulo: "O e-mail não foi enviado", Detalhes: []string{err.Error()}}
 	}
-	if a.cfg.RotuloAmbiente != "" && a.cfg.EnviarEmailTeste == nil {
+	if a.cfg.RotuloAmbiente != "" && a.cfg.EnviarEmailTeste == nil && c.Via != email.ViaGoogle {
 		return ResultadoConexao{OK: true, Titulo: "E-mail de teste gravado (simulador)",
 			Detalhes: []string{"Nada saiu pela internet: o e-mail está em " + filepath.Join(a.pasta, "emails-simulados") + "."}}
 	}

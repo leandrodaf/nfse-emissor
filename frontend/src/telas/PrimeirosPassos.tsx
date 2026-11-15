@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { EntrarComGoogle } from '@/components/EntrarComGoogle'
 import { SecaoBackup } from '@/components/SecaoBackup'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type aplicacao } from '@/lib/backend'
@@ -66,7 +67,12 @@ export function PrimeirosPassos({ aoConcluir }: { aoConcluir: () => void }) {
               </p>
             ) : (
               <>
-                {passo.chave === 'email' && <AssistenteEmail nomeAtual="" aoConfigurar={carregar} />}
+                {passo.chave === 'email' && (
+                  <div className="grid gap-3">
+                    <EntrarComGoogle aoConectar={carregar} />
+                    <AssistenteEmail nomeAtual="" aoConfigurar={carregar} />
+                  </div>
+                )}
                 {passo.chave === 'backup' && <SecaoBackup aoConfigurar={carregar} />}
               </>
             )}

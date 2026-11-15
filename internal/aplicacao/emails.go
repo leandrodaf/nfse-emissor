@@ -39,7 +39,7 @@ func (a *App) iniciarCarteiro() {
 	a.carteiro = carteiro.Novo(carteiro.Config{
 		Banco:  a.banco,
 		Montar: a.montarEmail,
-		Enviar: a.cfg.EnviarEmail,
+		Enviar: a.despacharResumo,
 		Agora:  a.cfg.Agora,
 		Notificar: func(e carteiro.Evento) {
 			if a.cfg.Eventos != nil {

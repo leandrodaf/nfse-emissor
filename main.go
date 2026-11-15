@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"embed"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,11 +18,19 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/certdev"
 	"github.com/leandrodaf/nfse-emissor/internal/email"
+	"github.com/leandrodaf/nfse-emissor/internal/google"
 	"github.com/leandrodaf/nfse-emissor/internal/simulador"
 )
 
 // Versao do aplicativo; também vai no campo verAplic da DPS.
 const Versao = "0.2.0"
+
+// Credenciais do "Entrar com Google" (app de computador no Google Cloud). Vêm
+// do build (-ldflags "-X main.googleClientID=… -X main.googleClientSecret=…",
+// segredos do GitHub no CI) ou, no desenvolvimento, das variáveis
+// NFSE_EMISSOR_GOOGLE_CLIENT_ID e NFSE_EMISSOR_GOOGLE_CLIENT_SECRET. Nunca no
+// repositório. Sem elas o botão some e valem a senha de app e a pasta.
+var googleClientID, googleClientSecret string
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -42,6 +51,18 @@ func main() {
 			if ctxJanela != nil {
 				runtime.EventsEmit(ctxJanela, nome, dados)
 			}
+		},
+		Google: google.Credenciais{
+			ClientID:     primeiroNaoVazio(os.Getenv("NFSE_EMISSOR_GOOGLE_CLIENT_ID"), googleClientID),
+			ClientSecret: primeiroNaoVazio(os.Getenv("NFSE_EMISSOR_GOOGLE_CLIENT_SECRET"), googleClientSecret),
+		},
+		// Login do Google no navegador padrão do sistema.
+		AbrirNavegador: func(url string) error {
+			if ctxJanela == nil {
+				return errors.New("janela ainda não abriu")
+			}
+			runtime.BrowserOpenURL(ctxJanela, url)
+			return nil
 		},
 		// Seletor de pasta nativo (backup).
 		EscolherPasta: func(titulo string) (string, error) {
@@ -127,4 +148,13 @@ func configurarDesenvolvimento(cfg *aplicacao.Config) error {
 		}
 	}
 	return nil
+}
+
+func primeiroNaoVazio(v ...string) string {
+	for _, x := range v {
+		if x != "" {
+			return x
+		}
+	}
+	return ""
 }

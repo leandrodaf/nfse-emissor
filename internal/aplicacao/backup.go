@@ -14,6 +14,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/backup"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/google"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
 
@@ -84,6 +85,12 @@ func (a *App) chaveBackup(ctx context.Context) (*backup.Chave, error) {
 
 // destinoBackup devolve onde as cópias ficam (nil se não configurado).
 func (a *App) destinoBackup(ctx context.Context) (backup.Destino, error) {
+	if via, _ := a.banco.Configuracao(ctx, cfgBackupVia); via == "drive" {
+		if a.google == nil || a.google.ContaAtual() == nil {
+			return nil, errors.New("entre com o Google nas Configurações para o backup ir ao Drive")
+		}
+		return &google.Drive{G: a.google}, nil
+	}
 	p, err := a.banco.Configuracao(ctx, cfgBackupPasta)
 	if err != nil || p == "" {
 		return nil, err
@@ -102,12 +109,15 @@ type CopiaLinha struct {
 
 // TelaBackup é a seção de backup das Configurações.
 type TelaBackup struct {
-	Configurado bool         `json:"configurado"`
-	Pasta       string       `json:"pasta"`
-	Status      InfoBackup   `json:"status"`
-	Teste       string       `json:"teste"`
-	Copias      []CopiaLinha `json:"copias"`
-	Aviso       string       `json:"aviso"`
+	Configurado bool   `json:"configurado"`
+	Pasta       string `json:"pasta"`
+	// Destino: "pasta" ou "drive"; DriveConta: e-mail da conta Google ("" = não conectada).
+	Destino    string       `json:"destino"`
+	DriveConta string       `json:"driveConta"`
+	Status     InfoBackup   `json:"status"`
+	Teste      string       `json:"teste"`
+	Copias     []CopiaLinha `json:"copias"`
+	Aviso      string       `json:"aviso"`
 }
 
 // InfoBackup é a linha de status ("Último backup: hoje 18:02").
@@ -156,6 +166,15 @@ func (a *App) Backup() (*TelaBackup, error) {
 		Aviso: "Guarde a senha de backup num lugar seguro (um gerenciador de senhas): sem ela ninguém abre as cópias, nem nós."}
 	t.Configurado = t.Status.Configurado
 	t.Pasta, _ = a.banco.Configuracao(ctx, cfgBackupPasta)
+	t.Destino, _ = a.banco.Configuracao(ctx, cfgBackupVia)
+	if t.Destino == "" {
+		t.Destino = "pasta"
+	}
+	if a.google != nil {
+		if c := a.google.ContaAtual(); c != nil {
+			t.DriveConta = c.Email
+		}
+	}
 	if r, _ := a.lerRegistro(ctx, cfgBackupTeste); r != nil {
 		if r.OK {
 			t.Teste = "Teste de restauração: ok em " + dataHora(r.Quando)
@@ -187,7 +206,8 @@ func (a *App) EscolherPastaBackup() string {
 
 // ConfigurarBackup grava a senha de backup e a pasta, e já faz a primeira cópia.
 // Senha em branco mantém a atual (troca só da pasta).
-func (a *App) ConfigurarBackup(senha, confirmacao, pasta string) Resultado {
+// destino: "pasta" ou "drive" (Google Drive da conta conectada).
+func (a *App) ConfigurarBackup(senha, confirmacao, destino, pasta string) Resultado {
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -209,7 +229,11 @@ func (a *App) ConfigurarBackup(senha, confirmacao, pasta string) Resultado {
 		}
 	}
 	p := backup.Pasta{Caminho: strings.TrimSpace(pasta)}
-	if err := p.Conferir(); err != nil {
+	if destino == "drive" {
+		if a.google == nil || a.google.ContaAtual() == nil {
+			erros["destino"] = "entre com o Google primeiro (cartão Conta Google)"
+		}
+	} else if err := p.Conferir(); err != nil {
 		erros["pasta"] = err.Error()
 	}
 	if len(erros) > 0 {
@@ -229,10 +253,18 @@ func (a *App) ConfigurarBackup(senha, confirmacao, pasta string) Resultado {
 			return falha(err)
 		}
 	}
-	if err := a.banco.DefinirConfiguracao(ctx, cfgBackupPasta, p.Caminho); err != nil {
+	via := "pasta"
+	if destino == "drive" {
+		via = "drive"
+	} else if err := a.banco.DefinirConfiguracao(ctx, cfgBackupPasta, p.Caminho); err != nil {
 		return falha(err)
 	}
-	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Backup configurado", 0, 0, p.Nome())
+	if err := a.banco.DefinirConfiguracao(ctx, cfgBackupVia, via); err != nil {
+		return falha(err)
+	}
+	if d, err := a.destinoBackup(ctx); err == nil && d != nil {
+		_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Backup configurado", 0, 0, d.Nome())
+	}
 	if err := a.fazerBackup(ctx); err != nil {
 		return falha(fmt.Errorf("configurado, mas a primeira cópia falhou: %w", err))
 	}
