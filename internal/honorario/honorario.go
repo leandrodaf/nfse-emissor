@@ -28,6 +28,10 @@ type Plano struct {
 	Mensalidade      int64  `json:"mensalidade"`
 	Minimo           int64  `json:"minimo"`
 	CanceladasContam bool   `json:"canceladasContam"`
+	// UsaPadrao (só no cliente): a partir desta vigência, segue o plano padrão do escritório.
+	UsaPadrao bool `json:"usaPadrao,omitempty"`
+	// DoPadrao: o plano aplicado veio do padrão do escritório (informativo).
+	DoPadrao bool `json:"doPadrao,omitempty"`
 }
 
 // Validar devolve os erros por campo (nome do campo na tela).
@@ -35,6 +39,12 @@ func (p Plano) Validar() map[string]string {
 	e := map[string]string{}
 	if _, err := time.Parse("2006-01", p.Vigencia); err != nil {
 		e["vigencia"] = "escolha o mês em que o plano começa a valer"
+	}
+	if p.UsaPadrao {
+		if len(e) == 0 {
+			return nil
+		}
+		return e
 	}
 	if p.ValorAte < 0 {
 		e["valorAte"] = "o valor não pode ser negativo"
@@ -71,6 +81,22 @@ func PlanoDoMes(planos []Plano, mes string) *Plano {
 		}
 	}
 	return melhor
+}
+
+// PlanoEfetivo resolve o plano que vale no mês para um cliente: o próprio
+// (vigência mais recente que já começou) ou, se não houver ou se ele disser
+// "usar o padrão", o plano padrão do escritório. nil = sem plano.
+func PlanoEfetivo(doCliente, padrao []Plano, mes string) *Plano {
+	if p := PlanoDoMes(doCliente, mes); p != nil && !p.UsaPadrao {
+		c := *p
+		return &c
+	}
+	if p := PlanoDoMes(padrao, mes); p != nil {
+		c := *p
+		c.DoPadrao = true
+		return &c
+	}
+	return nil
 }
 
 // Origem de um cancelamento.

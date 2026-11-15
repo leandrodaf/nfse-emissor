@@ -145,3 +145,58 @@ func TestSimularPlano(t *testing.T) {
 		t.Fatalf("erro: %+v", s)
 	}
 }
+
+func TestPlanoPadraoESobrescrita(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	id := c.clientePronto(t)
+	mes := time.Now().In(dps.FusoBrasilia).Format("2006-01")
+	if err := c.app.banco.DefinirAmbiente(context.Background(), id, ambiente.Producao); err != nil {
+		t.Fatal(err)
+	}
+	// Sem padrão nem plano próprio: sem honorário.
+	if h, _ := c.app.Honorarios(mes); !h.Linhas[0].SemPlano || h.PadraoFrase != "" {
+		t.Fatalf("sem plano: %+v", h.Linhas[0])
+	}
+	tp, err := c.app.PlanoPadrao()
+	if err != nil || len(tp.Vigencias) == 0 || tp.Form.Vigencia != mes {
+		t.Fatalf("editor do padrão: %+v %v", tp, err)
+	}
+	if r := c.app.SalvarPlanoPadrao(PlanoForm{Vigencia: mes, ValorAte: "4,00", Limite: "0", ValorAcima: "4,00", Mensalidade: "50,00"}); !r.OK {
+		t.Fatalf("salvar padrão: %+v", r)
+	}
+	if tp, _ := c.app.PlanoPadrao(); tp.Clientes != 1 || len(tp.Planos) != 1 || !tp.Planos[0].Vigente {
+		t.Fatalf("padrão salvo: %+v", tp)
+	}
+	// Cliente sem plano próprio segue o padrão.
+	h, _ := c.app.Honorarios(mes)
+	if l := h.Linhas[0]; l.SemPlano || l.Honorario != "R$ 50,00" || !strings.HasPrefix(l.Detalhe, "plano padrão") || h.PadraoFrase == "" {
+		t.Fatalf("segue o padrão: %+v", l)
+	}
+	tela, _ := c.app.HonorarioDoCliente(id)
+	if !tela.Form.UsaPadrao || tela.PadraoFrase == "" || tela.Form.Mensalidade != "50,00" {
+		t.Fatalf("aba do cliente: %+v", tela.Form)
+	}
+	// Plano próprio sobrescreve o padrão.
+	if r := c.app.SalvarPlano(id, PlanoForm{Vigencia: mes, ValorAte: "5,00", Limite: "30", ValorAcima: "3,00"}); !r.OK {
+		t.Fatal(r)
+	}
+	if h, _ := c.app.Honorarios(mes); h.Linhas[0].Honorario != "R$ 0,00" || strings.Contains(h.Linhas[0].Detalhe, "plano padrão") {
+		t.Fatalf("plano próprio: %+v", h.Linhas[0])
+	}
+	if tela, _ := c.app.HonorarioDoCliente(id); tela.Form.UsaPadrao {
+		t.Fatal("o form mostra o plano próprio")
+	}
+	// Voltar ao padrão (mesma vigência: troca a linha).
+	if r := c.app.SalvarPlano(id, PlanoForm{Vigencia: mes, UsaPadrao: true}); !r.OK {
+		t.Fatal(r)
+	}
+	if h, _ := c.app.Honorarios(mes); h.Linhas[0].Honorario != "R$ 50,00" {
+		t.Fatalf("de volta ao padrão: %+v", h.Linhas[0])
+	}
+	if tela, _ := c.app.HonorarioDoCliente(id); !tela.Form.UsaPadrao || tela.Planos[0].Descricao != "segue o plano padrão do escritório" {
+		t.Fatalf("aba: %+v", tela)
+	}
+	if r := c.app.SalvarPlanoPadrao(PlanoForm{Vigencia: mes, ValorAte: "abc"}); r.OK || r.Erros["valorAte"] == "" {
+		t.Fatalf("padrão inválido: %+v", r)
+	}
+}

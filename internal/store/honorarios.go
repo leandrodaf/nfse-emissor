@@ -35,13 +35,13 @@ func (s *Store) SalvarPlano(ctx context.Context, clienteID int64, p honorario.Pl
 	}
 	agora := agoraTexto(s)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO planos_honorario
-		(cliente_id, vigencia, valor_ate, limite, valor_acima, mensalidade, minimo, canceladas_contam, criado_em, atualizado_em)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(cliente_id, vigencia, valor_ate, limite, valor_acima, mensalidade, minimo, canceladas_contam, usa_padrao, criado_em, atualizado_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (cliente_id, vigencia) DO UPDATE SET valor_ate = excluded.valor_ate, limite = excluded.limite,
 			valor_acima = excluded.valor_acima, mensalidade = excluded.mensalidade, minimo = excluded.minimo,
-			canceladas_contam = excluded.canceladas_contam, atualizado_em = excluded.atualizado_em`,
+			canceladas_contam = excluded.canceladas_contam, usa_padrao = excluded.usa_padrao, atualizado_em = excluded.atualizado_em`,
 		clienteID, p.Vigencia, p.ValorAte, p.Limite, p.ValorAcima, p.Mensalidade, p.Minimo, boolInt(p.CanceladasContam),
-		agora, agora); err != nil {
+		boolInt(p.UsaPadrao), agora, agora); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -67,8 +67,12 @@ func (s *Store) RemoverPlano(ctx context.Context, clienteID int64, vigencia stri
 
 // PlanosDoCliente lista os planos do cliente, da vigência mais recente à mais antiga.
 func (s *Store) PlanosDoCliente(ctx context.Context, clienteID int64) ([]honorario.Plano, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT vigencia, valor_ate, limite, valor_acima, mensalidade, minimo, canceladas_contam
+	return s.lerPlanos(ctx, `SELECT vigencia, valor_ate, limite, valor_acima, mensalidade, minimo, canceladas_contam, usa_padrao
 		FROM planos_honorario WHERE cliente_id = ? ORDER BY vigencia DESC`, clienteID)
+}
+
+func (s *Store) lerPlanos(ctx context.Context, q string, args ...any) ([]honorario.Plano, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -76,14 +80,57 @@ func (s *Store) PlanosDoCliente(ctx context.Context, clienteID int64) ([]honorar
 	var l []honorario.Plano
 	for rows.Next() {
 		var p honorario.Plano
-		var cc int
-		if err := rows.Scan(&p.Vigencia, &p.ValorAte, &p.Limite, &p.ValorAcima, &p.Mensalidade, &p.Minimo, &cc); err != nil {
+		var cc, up int
+		if err := rows.Scan(&p.Vigencia, &p.ValorAte, &p.Limite, &p.ValorAcima, &p.Mensalidade, &p.Minimo, &cc, &up); err != nil {
 			return nil, err
 		}
-		p.CanceladasContam = cc == 1
+		p.CanceladasContam, p.UsaPadrao = cc == 1, up == 1
 		l = append(l, p)
 	}
 	return l, rows.Err()
+}
+
+// PlanosPadrao lista os planos padrão do escritório (vigência mais recente primeiro).
+func (s *Store) PlanosPadrao(ctx context.Context) ([]honorario.Plano, error) {
+	return s.lerPlanos(ctx, `SELECT vigencia, valor_ate, limite, valor_acima, mensalidade, minimo, canceladas_contam, 0
+		FROM planos_padrao ORDER BY vigencia DESC`)
+}
+
+// UltimoMesFechadoGeral é o mês fechado mais recente de qualquer cliente.
+func (s *Store) UltimoMesFechadoGeral(ctx context.Context) (string, error) {
+	var m string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(mes), '') FROM fechamentos`).Scan(&m)
+	return m, err
+}
+
+// SalvarPlanoPadrao grava (ou troca) o plano padrão que vale a partir de
+// p.Vigencia. Recusa vigência num mês já fechado para algum cliente.
+func (s *Store) SalvarPlanoPadrao(ctx context.Context, p honorario.Plano) error {
+	if ultimo, err := s.UltimoMesFechadoGeral(ctx); err != nil {
+		return err
+	} else if ultimo != "" && p.Vigencia <= ultimo {
+		return ErrVigenciaFechada
+	}
+	agora := agoraTexto(s)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO planos_padrao
+		(vigencia, valor_ate, limite, valor_acima, mensalidade, minimo, canceladas_contam, criado_em, atualizado_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (vigencia) DO UPDATE SET valor_ate = excluded.valor_ate, limite = excluded.limite,
+			valor_acima = excluded.valor_acima, mensalidade = excluded.mensalidade, minimo = excluded.minimo,
+			canceladas_contam = excluded.canceladas_contam, atualizado_em = excluded.atualizado_em`,
+		p.Vigencia, p.ValorAte, p.Limite, p.ValorAcima, p.Mensalidade, p.Minimo, boolInt(p.CanceladasContam), agora, agora)
+	return err
+}
+
+// RemoverPlanoPadrao apaga um plano padrão que ainda não valeu em mês fechado.
+func (s *Store) RemoverPlanoPadrao(ctx context.Context, vigencia string) error {
+	if ultimo, err := s.UltimoMesFechadoGeral(ctx); err != nil {
+		return err
+	} else if ultimo != "" && vigencia <= ultimo {
+		return ErrVigenciaFechada
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM planos_padrao WHERE vigencia = ?`, vigencia)
+	return err
 }
 
 // NotasDoMes lista as notas emitidas do cliente no mês do honorário (data de

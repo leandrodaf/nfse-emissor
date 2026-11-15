@@ -132,3 +132,27 @@ func TestValidarPlano(t *testing.T) {
 		t.Fatalf("plano zerado deveria falhar: %v", e)
 	}
 }
+
+func TestPlanoEfetivo(t *testing.T) {
+	padrao := []Plano{{Vigencia: "2026-01", ValorAte: 500}, {Vigencia: "2026-07", ValorAte: 600}}
+	cliente := []Plano{{Vigencia: "2026-03", ValorAte: 900}, {Vigencia: "2026-09", UsaPadrao: true}}
+	casos := map[string]struct {
+		valor  int64
+		padrao bool
+	}{"2026-02": {500, true}, "2026-03": {900, false}, "2026-08": {900, false}, "2026-09": {600, true}, "2027-01": {600, true}}
+	for mes, q := range casos {
+		p := PlanoEfetivo(cliente, padrao, mes)
+		if p == nil || p.ValorAte != q.valor || p.DoPadrao != q.padrao {
+			t.Errorf("%s: %+v", mes, p)
+		}
+	}
+	if p := PlanoEfetivo(nil, nil, "2026-01"); p != nil {
+		t.Fatal("sem plano nenhum")
+	}
+	if p := PlanoEfetivo(nil, padrao, "2025-12"); p != nil {
+		t.Fatal("antes de qualquer vigência")
+	}
+	if e := (Plano{Vigencia: "2026-01", UsaPadrao: true}).Validar(); e != nil {
+		t.Fatalf("usar o padrão não precisa de valores: %v", e)
+	}
+}
