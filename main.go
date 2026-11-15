@@ -97,10 +97,14 @@ func main() {
 
 	err := wails.Run(&options.App{
 		Title:     aplicacao.NomeApp,
-		Width:     1180,
-		Height:    780,
-		MinWidth:  900,
-		MinHeight: 600,
+		Width:     1240,
+		Height:    820,
+		MinWidth:  980,
+		MinHeight: 640,
+		// Menus nativos no Mac (app, Editar, Ir, Janela) com atalhos.
+		Menu: menuDoApp(&ctxJanela),
+		// Fechar com notas na fila pergunta antes (caixa de diálogo do sistema).
+		OnBeforeClose: confirmarFechar(app),
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
@@ -111,7 +115,10 @@ func main() {
 		// no conteúdo (como Finder, Mail e Notas), janela translúcida e tema do
 		// sistema (claro/escuro).
 		Mac: &mac.Options{
-			TitleBar:             mac.TitleBarHiddenInset(),
+			TitleBar: mac.TitleBarHiddenInset(),
+			Preferences: &mac.Preferences{
+				FullscreenEnabled: mac.Enabled,
+			},
 			WebviewIsTransparent: true,
 			WindowIsTranslucent:  true,
 			About: &mac.AboutInfo{
@@ -127,7 +134,8 @@ func main() {
 			Theme:                windows.SystemDefault,
 		},
 		Linux: &linux.Options{
-			ProgramName: "nfse-emissor",
+			ProgramName:      "nfse-emissor",
+			WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand,
 		},
 		// Uma janela só: duas instâncias teriam duas filas e poderiam duplicar
 		// numeração (risco nº 1 da spec). A segunda só traz a primeira para frente.
