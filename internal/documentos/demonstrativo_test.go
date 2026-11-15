@@ -34,7 +34,7 @@ func TestDemonstrativoPDF(t *testing.T) {
 		}
 		arq := filepath.Join(t.TempDir(), "d.pdf")
 		_ = os.WriteFile(arq, pdf, 0o600)
-		out, _ := exec.Command(bin, "-raw", arq, "-").Output()
+		out, _ := exec.Command(bin, "-enc", "UTF-8", "-raw", arq, "-").Output()
 		texto := string(out)
 		for _, s := range []string{"Demonstrativo de honorário — outubro/2026", "Salão da Ana", "R$ 180,00", "José Conceição", "Faixa 2: 10 notas"} {
 			if !strings.Contains(texto, s) {

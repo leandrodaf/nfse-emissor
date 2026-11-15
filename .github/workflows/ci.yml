@@ -163,7 +163,10 @@ jobs:
 
       - name: MINGW64 no PATH (Windows)
         if: runner.os == 'Windows'
-        run: echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
+        run: |
+          echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
+          # O runner traz o pkg-config.bat do Strawberry Perl na frente: usa o do MSYS2.
+          echo "PKG_CONFIG=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/pkg-config.exe" >> "$GITHUB_ENV"
 
       - name: Wails (binário em cache)
         id: wails

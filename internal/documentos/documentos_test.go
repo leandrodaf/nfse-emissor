@@ -41,11 +41,11 @@ func TestDANFSe(t *testing.T) {
 			}
 			arq := filepath.Join(t.TempDir(), "n.pdf")
 			_ = os.WriteFile(arq, pdf, 0o600)
-			out, err := exec.Command(bin, "-layout", arq, "-").Output()
+			out, err := exec.Command(bin, "-enc", "UTF-8", "-layout", arq, "-").Output()
 			if err != nil {
 				t.Fatal(err)
 			}
-			cru, _ := exec.Command(bin, "-raw", arq, "-").Output() // texto girado (marca d'água)
+			cru, _ := exec.Command(bin, "-enc", "UTF-8", "-raw", arq, "-").Output() // texto girado (marca d'água)
 			texto := string(out) + string(cru)
 			semEspaco := strings.Join(strings.Fields(string(cru)), "")
 			for _, trecho := range []string{"DANFSe", "Salão da Ana", "11.222.333/0001-81", "R$ 85,00", "060101", "3513 8012"} {
