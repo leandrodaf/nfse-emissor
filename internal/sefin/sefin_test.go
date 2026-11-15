@@ -386,7 +386,10 @@ func TestCertificadoRecusadoNoHandshake(t *testing.T) {
 	aceitas := x509.NewCertPool()
 	aceitas.AddCert(outraAC.Raiz)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
-	srv.TLS = &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: aceitas}
+	// TLS 1.2: a recusa do certificado acontece dentro do handshake e o alerta
+	// chega sempre. No 1.3 ela vem depois e disputa com o fechamento da
+	// conexão ("connection reset"), o que deixava o teste instável.
+	srv.TLS = &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: aceitas, MaxVersion: tls.VersionTLS12}
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 
