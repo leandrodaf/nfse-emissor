@@ -48,6 +48,10 @@ type Config struct {
 	// Tempos da fila (zero = padrão da spec). Os testes usam tempos curtos.
 	// EnviarEmail substitui o envio SMTP (perfil dev: caixa de saída simulada).
 	EnviarEmail func(ctx context.Context, c email.Conta, m email.Mensagem) error
+	// EnviarEmailTeste: envio do "e-mail de teste" (vai só para o próprio
+	// remetente). nil = EnviarEmail. No simulador ele sai de verdade, para
+	// conferir a conta, enquanto os resumos aos clientes ficam simulados.
+	EnviarEmailTeste func(ctx context.Context, c email.Conta, m email.Mensagem) error
 	// TLSEmail: autoridades para o servidor de e-mail (nil = as do sistema; os testes passam a sua).
 	TLSEmail         *tls.Config
 	EsperasEmail     []time.Duration

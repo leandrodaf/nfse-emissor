@@ -116,6 +116,11 @@ func configurarDesenvolvimento(cfg *aplicacao.Config) error {
 		cfg.RotuloAmbiente = "SIMULADOR LOCAL — nada vai para o governo"
 		// E-mails também não saem: ficam como .eml na pasta de dados.
 		cfg.EnviarEmail = email.GravarEmPasta(filepath.Join(pasta, "emails-simulados"))
+		// O e-mail de teste vai só para o próprio remetente: sai de verdade,
+		// para dar para conferir a conta (Gmail com senha de app etc.).
+		cfg.EnviarEmailTeste = func(ctx context.Context, c email.Conta, m email.Mensagem) error {
+			return email.Enviar(ctx, c, m, nil)
+		}
 	}
 	return nil
 }

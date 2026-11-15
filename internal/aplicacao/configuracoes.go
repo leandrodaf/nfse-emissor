@@ -70,7 +70,7 @@ func (a *App) Configuracoes() (*TelaConfiguracoes, error) {
 	t := &TelaConfiguracoes{Clientes: []AmbienteCliente{}, Versao: a.cfg.Versao, PastaDados: a.pasta,
 		Segurancas: []Opcao{{Valor: email.SSL, Rotulo: "SSL (porta 465)"}, {Valor: email.STARTTLS, Rotulo: "STARTTLS (porta 587)"}}}
 	if a.cfg.RotuloAmbiente != "" {
-		t.Simulador = "Simulador ligado: a produção também é simulada e os e-mails ficam na pasta emails-simulados, dentro da pasta de dados."
+		t.Simulador = "Simulador ligado: a produção também é simulada e os resumos aos clientes ficam na pasta emails-simulados, dentro da pasta de dados. O e-mail de teste sai de verdade, só para você."
 	}
 	clis, err := a.banco.ListarClientes(ctx)
 	if err != nil {
@@ -296,10 +296,14 @@ func (a *App) TestarEmail() ResultadoConexao {
 	}
 	m := email.Mensagem{Para: []string{c.Remetente}, Assunto: "Teste do Emissor NFS-e",
 		Texto: "Este é um e-mail de teste enviado pelo Emissor NFS-e.\n\nSe chegou, a conta está pronta para mandar os resumos aos clientes.\n"}
-	if err := a.cfg.EnviarEmail(ctx, c, m); err != nil {
+	enviar := a.cfg.EnviarEmail
+	if a.cfg.EnviarEmailTeste != nil {
+		enviar = a.cfg.EnviarEmailTeste
+	}
+	if err := enviar(ctx, c, m); err != nil {
 		return ResultadoConexao{Titulo: "O e-mail não foi enviado", Detalhes: []string{err.Error()}}
 	}
-	if a.cfg.RotuloAmbiente != "" {
+	if a.cfg.RotuloAmbiente != "" && a.cfg.EnviarEmailTeste == nil {
 		return ResultadoConexao{OK: true, Titulo: "E-mail de teste gravado (simulador)",
 			Detalhes: []string{"Nada saiu pela internet: o e-mail está em " + filepath.Join(a.pasta, "emails-simulados") + "."}}
 	}

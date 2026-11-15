@@ -177,3 +177,16 @@ func TestPrimeirosPassos(t *testing.T) {
 		t.Fatal("depois de concluir não aparece mais")
 	}
 }
+
+func TestEmailDeTesteSaiDeVerdadeNoSimulador(t *testing.T) {
+	var simulados, reais int
+	c := novoCenarioEmissao(t, func(cfg *Config) {
+		cfg.RotuloAmbiente = "SIMULADOR"
+		cfg.EnviarEmail = func(context.Context, email.Conta, email.Mensagem) error { simulados++; return nil }
+		cfg.EnviarEmailTeste = func(context.Context, email.Conta, email.Mensagem) error { reais++; return nil }
+	})
+	r := c.app.ConfigurarEmailRapido("ana@gmail.com", "abcd efgh ijkl mnop", "Ana")
+	if !r.OK || reais != 1 || simulados != 0 || strings.Contains(r.Titulo, "simulador") {
+		t.Fatalf("teste: %+v reais=%d simulados=%d", r, reais, simulados)
+	}
+}
