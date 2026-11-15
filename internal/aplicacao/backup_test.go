@@ -1,0 +1,134 @@
+package aplicacao
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/backup"
+	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
+	"github.com/leandrodaf/nfse-emissor/internal/cofre"
+	"github.com/leandrodaf/nfse-emissor/internal/sefin"
+)
+
+var kdfLeve = backup.KDF{Memoria: 1024, Iteracoes: 1, Paralelo: 1}
+
+func esperar(t *testing.T, oque string, cond func() bool) {
+	t.Helper()
+	limite := time.Now().Add(10 * time.Second)
+	for time.Now().Before(limite) {
+		if cond() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("esperando: %s", oque)
+}
+
+func copiasNa(t *testing.T, pasta string) []string {
+	t.Helper()
+	l, _ := filepath.Glob(filepath.Join(pasta, "*"+backup.Extensao))
+	return l
+}
+
+func TestBackupERestauracao(t *testing.T) {
+	var deslocamento atomic.Int64
+	c := novoCenarioEmissao(t, func(cfg *Config) {
+		cfg.KDFBackup = &kdfLeve
+		cfg.IntervaloGuardiao = 20 * time.Millisecond
+		cfg.Agora = func() time.Time { return time.Now().Add(time.Duration(deslocamento.Load())) }
+	})
+	id := c.clientePronto(t)
+	c.emitir(t, id, "85,00")
+	pasta := t.TempDir()
+
+	if s := c.app.StatusBackup(); s.Configurado || !s.Alerta {
+		t.Fatalf("sem backup: %+v", s)
+	}
+	r := c.app.ConfigurarBackup("curta", "curta", "/nao/existe")
+	if r.OK || r.Erros["senha"] == "" || r.Erros["pasta"] == "" {
+		t.Fatalf("erros: %+v", r)
+	}
+	if r := c.app.ConfigurarBackup("senha mestra boa", "senha mestra boa", pasta); r.OK || !strings.Contains(r.Erros["senha"], "diferente da senha mestra") {
+		t.Fatalf("igual à mestra: %+v", r)
+	}
+	if r := c.app.ConfigurarBackup("senha de backup boa", "outra coisa!!", pasta); r.OK || r.Erros["confirmacao"] == "" {
+		t.Fatalf("confirmação: %+v", r)
+	}
+	if r := c.app.ConfigurarBackup("senha de backup boa", "senha de backup boa", pasta); !r.OK {
+		t.Fatalf("configurar: %+v", r)
+	}
+	if l := copiasNa(t, pasta); len(l) != 1 {
+		t.Fatalf("primeira cópia: %v", l)
+	}
+	s := c.app.StatusBackup()
+	if !s.Configurado || s.Alerta || !strings.HasPrefix(s.Texto, "Último backup: hoje ") {
+		t.Fatalf("status: %+v", s)
+	}
+	// Teste de restauração do mês e cópia guardada.
+	esperar(t, "teste de restauração", func() bool {
+		tb, _ := c.app.Backup()
+		return strings.HasPrefix(tb.Teste, "Teste de restauração: ok")
+	})
+	arquivoBackup, _ := os.ReadFile(copiasNa(t, pasta)[0])
+
+	// Nota emitida DEPOIS da cópia: a restauração precisa pular o número dela.
+	c.emitir(t, id, "85,00", "90,00")
+	// Um dia depois o guardião faz a cópia diária sozinho.
+	deslocamento.Store(int64(25 * time.Hour))
+	esperar(t, "cópia diária", func() bool { return len(copiasNa(t, pasta)) == 2 })
+	if s := c.app.StatusBackup(); s.Alerta {
+		t.Fatalf("depois da cópia diária: %+v", s)
+	}
+
+	// ---- Computador novo ----
+	cliID, _ := c.app.banco.BuscarCliente(context.Background(), id)
+	Encerrar(c.app)
+	_ = c.app.cfg.Cofre.Apagar() // cofre do sistema vazio, como num computador novo
+	novo := Nova(Config{
+		Versao: "teste", ArquivoBanco: filepath.Join(t.TempDir(), "nfse.db"),
+		Cofre:       cofre.NovoParaTeste("nfse-emissor-teste"),
+		ICP:         icpbrasil.NovoConjunto([]*x509.Certificate{c.cadeia.Raiz}, nil),
+		OpcoesSefin: func(a ambiente.Ambiente) sefin.Opcoes { return c.gov.Opcoes(a) },
+		KDFBackup:   &kdfLeve, IntervaloGuardiao: 20 * time.Millisecond, OciosoFila: 50 * time.Millisecond,
+		EsperasFila: []time.Duration{20 * time.Millisecond}, IntervaloIncerta: 20 * time.Millisecond,
+	})
+	Iniciar(novo, context.Background())
+	defer Encerrar(novo)
+	b64 := base64.StdEncoding.EncodeToString(arquivoBackup)
+	if info := novo.LerBackup(b64); !info.OK || info.Clientes != 1 || info.Notas != 1 {
+		t.Fatalf("cabeçalho: %+v", info)
+	}
+	if r := novo.RestaurarBackup(b64, "senha errada!!!", "senha mestra boa"); r.OK || r.Erros["senhaBackup"] == "" {
+		t.Fatalf("senha de backup errada: %+v", r)
+	}
+	if r := novo.RestaurarBackup(b64, "senha de backup boa", "mestra errada!!"); r.OK || r.Erros["senhaMestra"] == "" {
+		t.Fatalf("senha mestra errada: %+v", r)
+	}
+	if r := novo.RestaurarBackup(b64, "senha de backup boa", "senha mestra boa"); !r.OK {
+		t.Fatalf("restaurar: %+v", r)
+	}
+	if e := novo.Estado(); !e.CofreAberto {
+		t.Fatalf("depois de restaurar o app abre: %+v", e)
+	}
+	// O guardião confere a numeração com o governo e libera a emissão.
+	esperar(t, "reconciliação", func() bool { return novo.Estado().Aviso == "" })
+	prox, err := novo.banco.ProximoNumero(context.Background(), cliID.CNPJ, cliID.Municipio, cliID.Serie)
+	if err != nil || prox != 4 {
+		t.Fatalf("próximo número depois da reconciliação: %d %v (as notas 2 e 3 foram emitidas depois da cópia)", prox, err)
+	}
+	// O certificado restaurado funciona (a chave do cofre veio no backup).
+	if _, err := novo.abrirCertificado(context.Background(), id); err != nil {
+		t.Fatalf("certificado restaurado: %v", err)
+	}
+	if r := novo.RestaurarBackup(b64, "senha de backup boa", "senha mestra boa"); r.OK {
+		t.Fatal("com cofre já criado não restaura por cima")
+	}
+}

@@ -35,6 +35,11 @@ func (a *App) iniciarFila() {
 	if a.fila != nil || a.banco == nil {
 		return
 	}
+	// Depois de restaurar um backup a fila espera a numeração ser conferida
+	// (o guardião liga a fila quando terminar).
+	if a.reconciliacaoPendente(a.ctx) != "" {
+		return
+	}
 	a.fila = fila.Nova(fila.Config{
 		Banco:            a.banco,
 		Certificado:      a.abrirCertificado,
@@ -47,6 +52,9 @@ func (a *App) iniciarFila() {
 			}
 			// Nota mudou: um lote pode ter terminado e o resumo fica pronto.
 			a.avisarResumos()
+			if e.Estado == string(notas.Emitida) {
+				a.pedirBackup() // backup depois do lote (spec)
+			}
 		},
 		Esperas:          a.cfg.EsperasFila,
 		IntervaloIncerta: a.cfg.IntervaloIncerta,
@@ -596,6 +604,9 @@ type ResultadoEmissao struct {
 func (a *App) Emitir(clienteID int64, quantidadeDigitada int) ResultadoEmissao {
 	if err := a.pronto(); err != nil {
 		return ResultadoEmissao{Erro: err.Error()}
+	}
+	if aviso := a.reconciliacaoPendente(a.ctx); aviso != "" {
+		return ResultadoEmissao{Erro: aviso}
 	}
 	itens, cli, err := a.revisar(a.ctx, clienteID)
 	if err != nil {

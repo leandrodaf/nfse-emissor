@@ -409,6 +409,7 @@ func (a *App) FecharMes(mes string) ResultadoFechamento {
 	r.OK = true
 	if fechados > 0 {
 		a.avisarResumos() // e-mail de fechamento para quem tem destino
+		a.pedirBackup()
 	}
 	switch fechados {
 	case 0:
