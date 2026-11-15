@@ -1,4 +1,4 @@
-import { CheckCircle2, Plus, Search } from 'lucide-react'
+import { CheckCircle2, FilePlus2, History, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { SeloCertificado } from '@/components/SeloCertificado'
@@ -12,10 +12,12 @@ import { cn } from '@/lib/utils'
 
 type Props = {
   aoAbrir: (id: number | null) => void
+  aoLancar: (id: number) => void
+  aoResultado: (id: number) => void
 }
 
 // Tela 1: lista de clientes com o selo de "pronto para emitir".
-export function ListaClientes({ aoAbrir }: Props) {
+export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
   const [busca, setBusca] = useState('')
   const [clientes, setClientes] = useState<aplicacao.ClienteResumo[] | null>(null)
   const [erro, setErro] = useState('')
@@ -66,20 +68,21 @@ export function ListaClientes({ aoAbrir }: Props) {
               <TableHead className="text-right">Notas no mês</TableHead>
               <TableHead>Última emissão</TableHead>
               <TableHead>Situação</TableHead>
+              <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {clientes === null &&
               Array.from({ length: 3 }, (_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={6}>
+                  <TableCell colSpan={7}>
                     <Skeleton className="h-5 w-full" />
                   </TableCell>
                 </TableRow>
               ))}
             {clientes?.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground py-10 text-center">
+                <TableCell colSpan={7} className="text-muted-foreground py-10 text-center">
                   {busca ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Comece em “Novo cliente”.'}
                 </TableCell>
               </TableRow>
@@ -108,6 +111,14 @@ export function ListaClientes({ aoAbrir }: Props) {
                   ) : (
                     <span className="text-xs">{c.pendencias.join(' · ')}</span>
                   )}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  <Button variant="outline" size="sm" onClick={() => aoLancar(c.id)}>
+                    <FilePlus2 /> Lançar notas
+                  </Button>
+                  <Button variant="ghost" size="icon" className="ml-1" onClick={() => aoResultado(c.id)} aria-label="Resultado dos envios">
+                    <History />
+                  </Button>
                 </TableCell>
               </TableRow>
             ))}

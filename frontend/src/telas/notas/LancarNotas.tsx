@@ -1,0 +1,250 @@
+import { ClipboardPaste, Download, FileUp, ListChecks, Trash2, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { toast } from 'sonner'
+
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { api, type aplicacao } from '@/lib/backend'
+import { cn } from '@/lib/utils'
+
+import { DialogImportarCSV } from './DialogImportarCSV'
+
+type Props = {
+  clienteID: number
+  aoRevisar: () => void
+  aoAbrirCadastro: () => void
+}
+
+type Campo = 'dataServico' | 'valor' | 'servicoId' | 'descricao' | 'tomadorDoc' | 'tomadorNome' | 'tomadorEmail'
+
+// Tela 2: lançamento rápido tipo planilha. Enter salva a linha e vai para a
+// próxima; colar várias linhas do Excel cria várias notas (o backend interpreta).
+export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
+  const [tela, setTela] = useState<aplicacao.TelaLancamento | null>(null)
+  const [importando, setImportando] = useState(false)
+
+  const carregar = useCallback(async () => {
+    setTela(await api.Lancamento(clienteID))
+  }, [clienteID])
+
+  useEffect(() => {
+    carregar().catch((e) => toast.error(String(e)))
+  }, [carregar])
+
+  async function colar(e: ClipboardEvent) {
+    const texto = e.clipboardData.getData('text')
+    // Uma linha só: deixa o campo colar normalmente.
+    if (!texto.includes('\n') && !texto.includes('\t')) return
+    e.preventDefault()
+    const r = await api.ColarDoExcel(clienteID, texto, tela?.novaLinha.dataServico ?? '')
+    if (r.erro) return toast.error(r.erro)
+    if (r.erros.length > 0) return toast.error('Nada foi colado', { description: r.erros.slice(0, 5).join('\n') })
+    toast.success(`${r.importadas} notas coladas`)
+    carregar()
+  }
+
+  if (!tela) {
+    return (
+      <div className="mx-auto grid w-full max-w-6xl gap-3 p-6">
+        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto grid w-full max-w-7xl gap-4 p-6" onPaste={colar}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Lançar notas · {tela.razaoSocial}</h1>
+          <p className="text-muted-foreground text-sm">
+            {tela.cnpj} · {tela.total}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => api.ModeloCSV()}>
+            <Download /> Modelo CSV
+          </Button>
+          <Button variant="outline" onClick={() => setImportando(true)}>
+            <FileUp /> Importar CSV
+          </Button>
+          <Button onClick={aoRevisar} disabled={tela.rascunhos.length === 0}>
+            <ListChecks /> Revisar e emitir
+          </Button>
+        </div>
+      </div>
+
+      {!tela.pronto && (
+        <Alert>
+          <TriangleAlert />
+          <AlertTitle>O cadastro do cliente não está pronto para emitir</AlertTitle>
+          <AlertDescription>
+            <span>{tela.pendencias.join(' · ')}</span>
+            <Button variant="link" className="h-auto p-0" onClick={aoAbrirCadastro}>
+              Abrir cadastro
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+        <ClipboardPaste className="size-3.5" /> Dá para colar várias linhas copiadas do Excel em qualquer campo. Enter salva a linha e
+        abre a próxima.
+      </p>
+
+      <div className="rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-32">Data</TableHead>
+              <TableHead className="w-28">Valor</TableHead>
+              <TableHead className="w-36">Serviço</TableHead>
+              <TableHead>Descrição (vazio = padrão)</TableHead>
+              <TableHead className="w-40">CPF/CNPJ</TableHead>
+              <TableHead>Nome do tomador</TableHead>
+              <TableHead className="w-10" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {tela.rascunhos.map((n) => (
+              <LinhaNota key={n.id} clienteID={clienteID} inicial={n} servicos={tela.servicos} aoMudar={carregar} />
+            ))}
+            <LinhaNota
+              key={`nova-${tela.rascunhos.length}`}
+              clienteID={clienteID}
+              inicial={tela.novaLinha}
+              servicos={tela.servicos}
+              aoMudar={carregar}
+              nova
+            />
+          </TableBody>
+        </Table>
+      </div>
+
+      <DialogImportarCSV
+        clienteID={clienteID}
+        aberto={importando}
+        fechar={() => setImportando(false)}
+        aoImportar={() => {
+          setImportando(false)
+          carregar()
+        }}
+      />
+    </div>
+  )
+}
+
+function LinhaNota({
+  clienteID,
+  inicial,
+  servicos,
+  aoMudar,
+  nova = false,
+}: {
+  clienteID: number
+  inicial: aplicacao.NotaLinha
+  servicos: aplicacao.Opcao[]
+  aoMudar: () => void
+  nova?: boolean
+}) {
+  const [linha, setLinha] = useState(inicial)
+  const [erros, setErros] = useState<Record<string, string>>({})
+  const [sujo, setSujo] = useState(false)
+  const primeiro = useRef<HTMLInputElement>(null)
+
+  const mudar = (campo: Campo, valor: string) => {
+    setLinha((l) => ({ ...l, [campo]: valor }) as aplicacao.NotaLinha)
+    setSujo(true)
+  }
+
+  async function salvar() {
+    if (!sujo || (nova && !linha.valor)) return
+    const r = await api.SalvarNota(clienteID, linha)
+    setErros(r.erros ?? {})
+    if (r.erro) toast.error(r.erro)
+    if (r.ok) {
+      setSujo(false)
+      aoMudar()
+    }
+  }
+
+  async function teclar(e: KeyboardEvent) {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      await salvar()
+    }
+  }
+
+  async function remover() {
+    const r = await api.RemoverNota(clienteID, linha.id)
+    if (!r.ok) return toast.error(r.erro ?? 'Não foi possível apagar')
+    aoMudar()
+  }
+
+  useEffect(() => {
+    if (nova) primeiro.current?.focus()
+  }, [nova])
+
+  const celula = (campo: Campo, props: { placeholder?: string; className?: string; ref?: typeof primeiro } = {}) => (
+    <div className="grid gap-0.5">
+      <Input
+        ref={props.ref}
+        value={String(linha[campo] ?? '')}
+        placeholder={props.placeholder}
+        onChange={(e) => mudar(campo, e.target.value)}
+        onKeyDown={teclar}
+        aria-invalid={erros[campo] ? true : undefined}
+        className={cn('h-8', props.className)}
+      />
+      {erros[campo] && <span className="text-destructive text-xs leading-tight">{erros[campo]}</span>}
+    </div>
+  )
+
+  return (
+    <>
+      <TableRow
+        className={cn(nova && 'bg-muted/30', linha.mensagem && 'border-b-0')}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) salvar()
+        }}
+      >
+        <TableCell className="align-top">{celula('dataServico', { placeholder: 'dd/mm/aaaa' })}</TableCell>
+        <TableCell className="align-top">{celula('valor', { placeholder: '85,00', className: 'text-right', ref: nova ? primeiro : undefined })}</TableCell>
+        <TableCell className="align-top">
+          <select
+            className="border-input h-8 w-full rounded-md border bg-transparent px-2 text-sm"
+            value={linha.servicoId}
+            onChange={(e) => mudar('servicoId', e.target.value)}
+            onKeyDown={teclar}
+          >
+            {servicos.map((s) => (
+              <option key={s.valor} value={s.valor}>
+                {s.rotulo}
+              </option>
+            ))}
+          </select>
+        </TableCell>
+        <TableCell className="align-top">{celula('descricao')}</TableCell>
+        <TableCell className="align-top">{celula('tomadorDoc')}</TableCell>
+        <TableCell className="align-top">{celula('tomadorNome')}</TableCell>
+        <TableCell className="align-top">
+          {!nova && !linha.numerada && (
+            <Button variant="ghost" size="icon" className="size-8" onClick={remover} aria-label="Apagar">
+              <Trash2 />
+            </Button>
+          )}
+        </TableCell>
+      </TableRow>
+      {linha.mensagem && (
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={7} className="text-destructive pt-0 text-xs">
+            {linha.mensagem}
+          </TableCell>
+        </TableRow>
+      )}
+    </>
+  )
+}

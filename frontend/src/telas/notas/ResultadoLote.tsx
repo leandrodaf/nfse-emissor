@@ -1,0 +1,114 @@
+import { ArrowLeft, RotateCcw, Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+
+import { SeloCor } from '@/components/Cor'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { api, type aplicacao } from '@/lib/backend'
+import { useEventosDaFila } from '@/lib/eventos'
+
+type Props = {
+  clienteID: number
+  aoVoltar: () => void
+}
+
+// Tela 4: resultado do lote, atualizado em tempo real pelos eventos da fila.
+export function ResultadoLote({ clienteID, aoVoltar }: Props) {
+  const [tela, setTela] = useState<aplicacao.TelaResultado | null>(null)
+
+  const carregar = useCallback(() => {
+    api
+      .ResultadoLote(clienteID)
+      .then(setTela)
+      .catch((e) => toast.error(String(e)))
+  }, [clienteID])
+
+  useEffect(carregar, [carregar])
+  useEventosDaFila(carregar)
+
+  async function voltarParaFila(id: number) {
+    const r = await api.VoltarParaFila(clienteID, [id])
+    if (!r.ok) toast.error(r.erro ?? 'Não foi possível')
+    carregar()
+  }
+
+  async function tirarDaFila(id: number) {
+    const r = await api.TirarDaFila(clienteID, [id])
+    if (!r.ok || r.erro) toast.error(r.erro ?? 'Não foi possível')
+    carregar()
+  }
+
+  if (!tela) {
+    return (
+      <div className="mx-auto grid w-full max-w-6xl gap-3 p-6">
+        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto grid w-full max-w-6xl gap-4 p-6">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="icon" onClick={aoVoltar} aria-label="Voltar">
+          <ArrowLeft />
+        </Button>
+        <div>
+          <h1 className="text-xl font-semibold">Resultado · {tela.razaoSocial}</h1>
+          <p className="text-muted-foreground text-sm">{tela.resumo} (últimas 24 horas)</p>
+        </div>
+      </div>
+
+      <div className="rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Data</TableHead>
+              <TableHead>Tomador</TableHead>
+              <TableHead className="text-right">Valor</TableHead>
+              <TableHead className="text-right">Nº DPS</TableHead>
+              <TableHead>Situação</TableHead>
+              <TableHead>Detalhe</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {tela.itens.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
+                  Nenhuma nota enviada nas últimas 24 horas.
+                </TableCell>
+              </TableRow>
+            )}
+            {tela.itens.map((it) => (
+              <TableRow key={it.nota.id}>
+                <TableCell className="tabular-nums">{it.nota.dataServico}</TableCell>
+                <TableCell>{[it.nota.tomadorNome, it.nota.tomadorDoc].filter(Boolean).join(' · ') || '—'}</TableCell>
+                <TableCell className="text-right tabular-nums">{it.nota.valorExibicao}</TableCell>
+                <TableCell className="text-right tabular-nums">{it.numero || '—'}</TableCell>
+                <TableCell>
+                  <SeloCor cor={it.cor}>{it.estado}</SeloCor>
+                </TableCell>
+                <TableCell className="max-w-96 text-xs whitespace-normal">{it.nota.mensagem}</TableCell>
+                <TableCell className="text-right">
+                  {it.podeVoltar && (
+                    <Button size="sm" variant="outline" onClick={() => voltarParaFila(it.nota.id)}>
+                      <RotateCcw /> Tentar de novo
+                    </Button>
+                  )}
+                  {it.podeTirar && (
+                    <Button size="sm" variant="ghost" onClick={() => tirarDaFila(it.nota.id)}>
+                      <Undo2 /> Tirar da fila
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  )
+}

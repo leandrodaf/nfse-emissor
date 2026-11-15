@@ -1,0 +1,176 @@
+import { ArrowLeft, CircleAlert, CircleCheck, Info, Send } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+
+import { fundoPorCor, SeloCor } from '@/components/Cor'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api, type aplicacao } from '@/lib/backend'
+import { cn } from '@/lib/utils'
+
+type Props = {
+  clienteID: number
+  aoVoltar: () => void
+  aoEmitir: () => void
+}
+
+const rotuloSituacao: Record<string, string> = { pronta: 'Pronta', pendente: 'Responder', bloqueada: 'Bloqueada' }
+
+// Tela 3: revisão do lote. Só notas verdes saem; perguntas são respondidas uma a uma.
+export function Revisao({ clienteID, aoVoltar, aoEmitir }: Props) {
+  const [rev, setRev] = useState<aplicacao.TelaRevisao | null>(null)
+  const [confirmando, setConfirmando] = useState(false)
+
+  const carregar = useCallback(async () => setRev(await api.Revisao(clienteID)), [clienteID])
+  useEffect(() => {
+    carregar().catch((e) => toast.error(String(e)))
+  }, [carregar])
+
+  async function responder(notaID: number, chave: string) {
+    const r = await api.ResponderPergunta(clienteID, notaID, chave)
+    if (!r.ok) toast.error(r.erro ?? 'Não foi possível registrar')
+    carregar()
+  }
+
+  if (!rev) {
+    return (
+      <div className="mx-auto grid w-full max-w-5xl gap-3 p-6">
+        <Skeleton className="h-8 w-72" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto grid w-full max-w-5xl gap-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="icon" onClick={aoVoltar} aria-label="Voltar">
+            <ArrowLeft />
+          </Button>
+          <div>
+            <h1 className="text-xl font-semibold">Revisão · {rev.razaoSocial}</h1>
+            <p className="text-muted-foreground text-sm">
+              {rev.quantidade} notas · {rev.total} · {rev.prontas} prontas · {rev.pendentes} para responder · {rev.bloqueadas} bloqueadas
+            </p>
+          </div>
+        </div>
+        <Button onClick={() => setConfirmando(true)} disabled={rev.prontas === 0}>
+          <Send /> Emitir {rev.prontas} notas
+        </Button>
+      </div>
+
+      <div className="grid gap-2">
+        {rev.itens.map((it) => (
+          <div key={it.nota.id} className={cn('grid gap-2 rounded-lg border p-3 text-sm', fundoPorCor[it.cor])}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="tabular-nums">{it.nota.dataServico}</span>
+                <span className="font-medium tabular-nums">{it.nota.valorExibicao}</span>
+                <span>{it.nota.servico}</span>
+                <span className="text-muted-foreground">
+                  {[it.nota.tomadorNome, it.nota.tomadorDoc].filter(Boolean).join(' · ') || 'sem tomador'}
+                </span>
+              </div>
+              <SeloCor cor={it.cor}>{rotuloSituacao[it.situacao]}</SeloCor>
+            </div>
+            {it.bloqueios.map((b) => (
+              <p key={b} className="text-destructive flex items-start gap-1.5">
+                <CircleAlert className="mt-0.5 size-4 shrink-0" /> {b}
+              </p>
+            ))}
+            {it.perguntas.map((p) => (
+              <div key={p.chave} className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-start gap-1.5">
+                  {p.respondida ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />}
+                  {p.texto}
+                </p>
+                {!p.respondida && (
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={aoVoltar}>
+                      Corrigir
+                    </Button>
+                    <Button size="sm" onClick={() => responder(it.nota.id, p.chave)}>
+                      Sim, está certo
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+            {it.avisos.map((a) => (
+              <p key={a} className="text-muted-foreground flex items-start gap-1.5 text-xs">
+                <Info className="mt-0.5 size-3.5 shrink-0" /> {a}
+              </p>
+            ))}
+          </div>
+        ))}
+      </div>
+
+      {confirmando && (
+        <DialogConfirmar
+          rev={rev}
+          clienteID={clienteID}
+          fechar={() => setConfirmando(false)}
+          aoEmitir={() => {
+            setConfirmando(false)
+            aoEmitir()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function DialogConfirmar({
+  rev,
+  clienteID,
+  fechar,
+  aoEmitir,
+}: {
+  rev: aplicacao.TelaRevisao
+  clienteID: number
+  fechar: () => void
+  aoEmitir: () => void
+}) {
+  const [digitado, setDigitado] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  async function emitir() {
+    setEnviando(true) // o botão desativa no clique: nada de clique duplo
+    try {
+      const r = await api.Emitir(clienteID, Number(digitado) || 0)
+      if (!r.ok) return toast.error(r.erro ?? 'Não foi possível emitir')
+      toast.success(`${r.enfileiradas} notas na fila de envio`)
+      aoEmitir()
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(a) => !a && fechar()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Confirmar emissão</DialogTitle>
+          <DialogDescription className="text-foreground text-base">{rev.confirmacao}</DialogDescription>
+        </DialogHeader>
+        {rev.exigeDigitar && (
+          <div className="grid gap-1.5">
+            <p className="text-sm">Isto vale em PRODUÇÃO. Digite a quantidade de notas para confirmar:</p>
+            <Input value={digitado} onChange={(e) => setDigitado(e.target.value)} inputMode="numeric" autoFocus />
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={fechar}>
+            Cancelar
+          </Button>
+          <Button onClick={emitir} disabled={enviando}>
+            {enviando ? 'Enviando…' : `Emitir ${rev.prontas} notas`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
