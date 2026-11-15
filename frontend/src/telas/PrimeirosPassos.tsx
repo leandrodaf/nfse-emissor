@@ -23,7 +23,14 @@ export function PrimeirosPassos({ aoConcluir }: { aoConcluir: () => void }) {
       .then((t) => {
         setTela(t)
         // Abre no primeiro passo que ainda falta (só na primeira carga).
-        setAtual((i) => (i === -1 ? Math.max(0, t.passos.findIndex((p) => !p.feito)) : i))
+        // Abre no primeiro passo que falta; quando o passo atual fica pronto
+        // (ex.: entrou com o Google), avança sozinho para o próximo pendente.
+        setAtual((i) => {
+          const pendente = t.passos.findIndex((p) => !p.feito)
+          if (i === -1) return Math.max(0, pendente)
+          if (t.passos[i]?.feito && pendente >= 0) return pendente
+          return i
+        })
       })
       .catch((e) => toast.error(String(e)))
   }, [])
@@ -44,7 +51,7 @@ export function PrimeirosPassos({ aoConcluir }: { aoConcluir: () => void }) {
     <div className="mx-auto grid w-full max-w-2xl gap-5 p-6">
       <div>
         <h1 className="text-xl font-semibold">Primeiros passos</h1>
-        <p className="text-muted-foreground text-sm">Dois minutos para deixar e-mail e backup prontos. Dá para pular e fazer depois pela engrenagem.</p>
+        <p className="text-muted-foreground text-sm">Um minuto para deixar e-mail e backup prontos. Dá para pular e fazer depois pela engrenagem.</p>
       </div>
       <ol className="flex flex-wrap gap-4 text-sm">
         {tela.passos.map((p, i) => (
@@ -67,12 +74,8 @@ export function PrimeirosPassos({ aoConcluir }: { aoConcluir: () => void }) {
               </p>
             ) : (
               <>
-                {passo.chave === 'email' && (
-                  <div className="grid gap-3">
-                    <EntrarComGoogle aoConectar={carregar} />
-                    <AssistenteEmail nomeAtual="" aoConfigurar={carregar} />
-                  </div>
-                )}
+                {passo.chave === 'google' && <EntrarComGoogle aoConectar={carregar} />}
+                {passo.chave === 'email' && <AssistenteEmail nomeAtual="" aoConfigurar={carregar} />}
                 {passo.chave === 'backup' && <SecaoBackup aoConfigurar={carregar} />}
               </>
             )}

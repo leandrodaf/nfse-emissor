@@ -36,6 +36,13 @@ func (a *App) PrimeirosPassos() (*TelaPrimeirosPassos, error) {
 		{Chave: "backup", Titulo: "Backup", Feito: a.statusBackup(a.ctx).Configurado,
 			Descricao: "Uma cópia criptografada de tudo, todo dia, numa pasta que você escolhe (pode ser a do Google Drive no computador)."},
 	}}
+	// Com o login do Google no build, ele vem primeiro: um clique deixa o
+	// e-mail pronto e o backup apontando para o Drive.
+	if a.google != nil {
+		t.Passos = append([]PassoInicial{{Chave: "google", Titulo: "Conta Google", Feito: a.google.ContaAtual() != nil,
+			Descricao: "Um clique: os e-mails saem pela sua conta Google e o backup vai para o seu Google Drive. Se preferir, pule e configure e-mail e backup nos próximos passos."}},
+			t.Passos...)
+	}
 	for _, p := range t.Passos {
 		if !p.Feito {
 			t.Pendentes++
