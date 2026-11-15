@@ -2,15 +2,18 @@ name: CI
 
 # Feito para gastar o mínimo de minutos (repositório privado: macOS custa 10x e
 # Windows 2x o minuto do Linux):
-#   - só roda em PR (o merge é testado no próprio PR; não repete no push da main)
-#   - não roda em rascunho, nem quando o PR só mexe em documentação
-#   - um push novo cancela a rodada anterior do mesmo PR
-#   - o Linux (barato) vai primeiro e é o único com go vet completo e -race;
-#     macOS e Windows só começam se o Linux passar
-#   - cache de módulos e build do Go, npm, apt, MSYS2 e do binário do Wails
-#   - limite de tempo por job, para nada travado queimar minutos
+#   - PR: só Linux (barato, pega a maioria dos erros). Não roda em rascunho nem
+#     quando o PR só mexe em documentação; push novo cancela a rodada anterior.
+#   - Release (tag v*) ou disparo manual (Actions → CI → Run workflow): Linux e,
+#     se ele passar, macOS e Windows. Na tag, os binários dos três sistemas vão
+#     anexados à release do GitHub.
+#   - Linux é o único com go vet completo e -race; os outros não repetem.
+#   - Cache de módulos e build do Go, npm, apt, MSYS2 e do binário do Wails.
+#   - Limite de tempo por job, para nada travado queimar minutos.
 
 on:
+  push:
+    tags: ["v*"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
@@ -80,13 +83,31 @@ jobs:
         run: |
           go build -tags webkit2_41 -o build/bin/provadps ./cmd/provadps
           set +e; ./build/bin/provadps -h > ajuda.txt 2>&1; code=$?; set -e
-          grep -q -- "--enviar" ajuda.txt && [ "$code" = "2" ]
+          if ! grep -q -- "-enviar" ajuda.txt || [ "$code" != "2" ]; then
+            cat ajuda.txt; echo "::error::provadps -h não se comportou como esperado (saída $code)"; exit 1
+          fi
           ldd build/bin/nfse-emissor | grep -E "libxml2|webkit"
+          if ldd build/bin/nfse-emissor | grep -q "not found"; then echo "::error::biblioteca faltando"; exit 1; fi
 
-  # Só depois do Linux passar, para não gastar minuto caro com erro comum.
+      - name: Empacota (release ou manual)
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p pacote
+          tar -czf pacote/nfse-emissor-linux-amd64.tar.gz -C build/bin nfse-emissor provadps
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pacote-Linux
+          path: pacote/
+          retention-days: 3
+
+  # macOS e Windows: só em release (tag v*) ou disparo manual, e só depois do
+  # Linux passar, para não gastar minuto caro com erro comum aos três.
   outros:
     name: ${{ matrix.nome }}
     needs: linux
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -152,11 +173,15 @@ jobs:
 
       - name: Build do app e do provadps
         run: |
-          wails build
-          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          # No Mac, binário universal: roda em Apple Silicon e em Intel.
+          if [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal; else wails build; fi
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
           go build -o "build/bin/provadps$ext" ./cmd/provadps
           set +e; "./build/bin/provadps$ext" -h > ajuda.txt 2>&1; code=$?; set -e
-          grep -q -- "--enviar" ajuda.txt && [ "$code" = "2" ]
+          if ! grep -q -- "-enviar" ajuda.txt || [ "$code" != "2" ]; then
+            cat ajuda.txt; echo "::error::provadps -h não se comportou como esperado (saída $code)"; exit 1
+          fi
 
       - name: Confere as bibliotecas ligadas
         run: |
@@ -173,9 +198,46 @@ jobs:
             if grep -E "/opt/homebrew|/usr/local/opt" libs.txt; then echo "::error::depende do Homebrew"; exit 1; fi
           fi
 
+      # Compacta aqui: o artefato do GitHub perde a permissão de execução e o
+      # .app do Mac é uma pasta.
+      - name: Empacota
+        run: |
+          mkdir -p pacote
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            (cd build/bin && 7z a -tzip -mx=9 ../../pacote/nfse-emissor-windows-amd64.zip nfse-emissor.exe provadps.exe)
+          else
+            ditto -c -k --keepParent build/bin/nfse-emissor.app pacote/nfse-emissor-macos-universal.zip
+            (cd build/bin && zip -9 ../../pacote/provadps-macos.zip provadps)
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
-          name: nfse-emissor-${{ runner.os }}
-          path: build/bin/
+          name: pacote-${{ runner.os }}
+          path: pacote/
           retention-days: 3
-          compression-level: 9
+
+  # Na tag v*, anexa os pacotes dos três sistemas à release do GitHub.
+  publicar:
+    name: Anexa à release
+    needs: [linux, outros]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pacote-*
+          path: pacote
+          merge-multiple: true
+
+      - name: Cria a release (se ainda não existir) e anexa os pacotes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -la pacote
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --generate-notes
+          gh release upload "$TAG" pacote/* --clobber

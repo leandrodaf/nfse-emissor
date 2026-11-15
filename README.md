@@ -44,8 +44,12 @@ internal/store         SQLite: numeração, DPS e histórico, com travas de idem
 ## Preparar o ambiente
 
 O app roda em Linux, macOS e Windows. A validação XSD usa a libxml2 via cgo,
-então cada sistema precisa de um compilador C. O CI (`.github/workflows/ci.yml`)
-testa e gera o app nos três.
+então cada sistema precisa de um compilador C.
+
+O CI (`.github/workflows/ci.yml`) foi feito para gastar pouco: em todo PR roda só
+o Linux. macOS e Windows rodam quando sai uma release (tag `v*`), que também anexa
+os binários dos três sistemas à release do GitHub, ou quando alguém dispara na mão
+em Actions → CI → Run workflow.
 
 **Linux (Ubuntu/Debian)**
 
