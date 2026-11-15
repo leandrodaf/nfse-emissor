@@ -39,6 +39,8 @@ type PreferenciasEmail struct {
 	Automatico bool
 	Pix        string
 	AtivoDesde time.Time
+	// Salvas: false quando o cliente nunca configurou (valores padrão).
+	Salvas bool
 }
 
 // SalvarPreferenciasEmail grava as preferências. ativo_desde só é marcado
@@ -70,7 +72,7 @@ func (s *Store) PreferenciasDoCliente(ctx context.Context, clienteID int64) (*Pr
 	if err != nil {
 		return nil, err
 	}
-	p.Anexos, p.XMLs, p.Automatico = anexos == 1, xmls == 1, auto == 1
+	p.Anexos, p.XMLs, p.Automatico, p.Salvas = anexos == 1, xmls == 1, auto == 1, true
 	p.AtivoDesde, _ = time.Parse(time.RFC3339Nano, desde)
 	return p, nil
 }

@@ -237,7 +237,7 @@ func (a *App) criarResumo(ctx context.Context, cli *clientes.Cliente, p *store.P
 			mes = d
 		}
 		campos["mes"] = nomeMesAno(mes.In(dps.FusoBrasilia))
-		campos["quantidade"] = strconv.Itoa(len(emitidas))
+		campos["quantidade"] = plural(len(emitidas), "nota", "notas")
 		campos["total"] = formato.Reais(total)
 		campos["tabela"] = resumo.Tabela(emitidas)
 		campos["pendencias"] = resumo.Pendencias(pend)
@@ -335,8 +335,8 @@ func (a *App) camposFechamento(ctx context.Context, cli *clientes.Cliente, p *st
 		fmt.Fprintf(&dem, "  %s: %s\n", l.Descricao, l.Valor)
 	}
 	campos["mes"] = rotuloMes(mes)
-	campos["quantidade"] = strconv.Itoa(qtd)
-	campos["canceladas"] = strconv.Itoa(canceladas)
+	campos["quantidade"] = plural(qtd, "nota", "notas")
+	campos["canceladas"] = plural(canceladas, "cancelada", "canceladas")
 	campos["total"] = formato.Reais(total)
 	campos["acumulado"] = formato.Reais(acumulado)
 	campos["honorario"] = formato.Reais(f.Calculo.Total)
@@ -622,6 +622,12 @@ func (a *App) EmailsDoCliente(clienteID int64) (*TelaEmailsCliente, error) {
 		Quandos: []Opcao{{Valor: resumo.Lote, Rotulo: "A cada lote emitido"}, {Valor: resumo.Diario, Rotulo: "Uma vez por dia"},
 			{Valor: resumo.Fechamento, Rotulo: "Só no fechamento do mês"}},
 		ContaConfigurada: conta.Configurada(),
+	}
+	if !p.Salvas {
+		// Primeira vez: sugere o e-mail do dono que já está no cadastro.
+		if cli, err := a.banco.BuscarCliente(ctx, clienteID); err == nil {
+			t.Form.Destinos = cli.Email
+		}
 	}
 	t.Emails, err = a.linhasEmail(ctx, store.FiltroEmails{ClienteID: clienteID, Limite: 100})
 	return t, err

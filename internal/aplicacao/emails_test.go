@@ -81,6 +81,9 @@ func TestResumosParaODono(t *testing.T) {
 		t.Fatal(r)
 	}
 
+	if tela, _ := c.app.EmailsDoCliente(id); tela.Form.Destinos != "ana@example.com" {
+		t.Fatalf("sugere o e-mail do cadastro: %+v", tela.Form)
+	}
 	// Preferências: e-mail inválido é recusado.
 	if r := c.app.SalvarPreferenciasEmail(id, PreferenciasForm{Destinos: "dono@salao.com, nada", Quando: "lote"}); r.OK || r.Erros["destinos"] == "" {
 		t.Fatalf("destino inválido: %+v", r)
@@ -138,7 +141,7 @@ func TestResumosParaODono(t *testing.T) {
 	}
 	c.emitir(t, id, "70,00")
 	l = esperarEmails(t, c, id, func(l []LinhaEmail) bool { return len(l) == 2 && l[0].Estado == "enviado" })
-	if strings.Contains(l[0].Assunto, "TESTE") || !strings.Contains(l[0].Assunto, "(1 notas, R$ 70,00)") && !strings.Contains(l[0].Assunto, "(1 nota") {
+	if strings.Contains(l[0].Assunto, "TESTE") || !strings.Contains(l[0].Assunto, "(1 nota, R$ 70,00)") {
 		t.Fatalf("lote de produção: %+v", l[0])
 	}
 

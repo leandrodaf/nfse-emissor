@@ -7,7 +7,7 @@ import (
 
 func TestPreencherModeloDoLote(t *testing.T) {
 	m := Padrao(Lote)
-	v := map[string]string{"cliente": "Salão X", "mes": "novembro/2026", "quantidade": "30", "total": "R$ 4.250,00",
+	v := map[string]string{"cliente": "Salão X", "mes": "novembro/2026", "quantidade": "30 notas", "total": "R$ 4.250,00",
 		"tabela":     Tabela([]LinhaNota{{"1", "03/11/2026", "Maria Souza", "Corte", "R$ 85,00"}, {"12", "04/11/2026", "José da Conceição Ferreira Lima Neto", "Escova progressiva longa", "R$ 1.200,00"}}),
 		"escritorio": "Escritório da Ana"}
 	assunto := Preencher(m.Assunto, v)

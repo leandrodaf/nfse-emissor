@@ -199,21 +199,88 @@ func (a *App) SalvarEmail(f EmailForm) Resultado {
 	if len(erros) > 0 {
 		return errosCampo(erros)
 	}
-	j, _ := json.Marshal(c)
-	if err := a.banco.DefinirConfiguracao(ctx, cfgEmailConta, string(j)); err != nil {
+	if err := a.gravarConta(ctx, c, f.Senha); err != nil {
 		return falha(err)
 	}
-	if f.Senha != "" {
-		cif, err := a.cfg.Cofre.Cifrar([]byte(f.Senha), ctxEmailSenha)
+	return Resultado{OK: true}
+}
+
+// gravarConta grava a conta e, se veio, a senha cifrada no cofre.
+func (a *App) gravarConta(ctx context.Context, c email.Conta, senha string) error {
+	j, _ := json.Marshal(c)
+	if err := a.banco.DefinirConfiguracao(ctx, cfgEmailConta, string(j)); err != nil {
+		return err
+	}
+	if senha != "" {
+		cif, err := a.cfg.Cofre.Cifrar([]byte(senha), ctxEmailSenha)
 		if err != nil {
-			return falha(err)
+			return err
 		}
 		if err := a.banco.DefinirConfiguracao(ctx, cfgEmailSenha, base64.StdEncoding.EncodeToString(cif)); err != nil {
-			return falha(err)
+			return err
 		}
 	}
 	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Conta de e-mail salva", 0, 0, c.Remetente+" via "+c.Servidor)
-	return Resultado{OK: true}
+	return nil
+}
+
+// AssistenteEmail é o que a tela mostra para configurar o e-mail em poucos cliques.
+type AssistenteEmail struct {
+	Reconhecido bool          `json:"reconhecido"`
+	Provedor    string        `json:"provedor"`
+	Passos      []email.Passo `json:"passos"`
+	Aviso       string        `json:"aviso"`
+}
+
+// AssistenteDeEmail reconhece o provedor pelo endereço e devolve os passos
+// (com os links) para gerar a senha de app.
+func (a *App) AssistenteDeEmail(endereco string) AssistenteEmail {
+	endereco = strings.TrimSpace(endereco)
+	if _, err := email.EnderecosValidos(endereco); err != nil || !strings.Contains(endereco, "@") {
+		return AssistenteEmail{Passos: []email.Passo{}, Aviso: "Digite o e-mail completo (ex.: ana@gmail.com)."}
+	}
+	ctx, cancelar := context.WithTimeout(a.ctx, 5*time.Second)
+	defer cancelar()
+	p, ok := email.ProvedorDe(ctx, endereco)
+	if !ok {
+		return AssistenteEmail{Passos: []email.Passo{}, Aviso: "Não reconheci este provedor: use a configuração manual com os dados que o provedor informa."}
+	}
+	return AssistenteEmail{Reconhecido: true, Provedor: p.Nome, Passos: p.Passos}
+}
+
+// ConfigurarEmailRapido configura a conta só com o endereço e a senha de app,
+// e já manda o e-mail de teste.
+func (a *App) ConfigurarEmailRapido(endereco, senha, nome string) ResultadoConexao {
+	if err := a.pronto(); err != nil {
+		return ResultadoConexao{Titulo: "Não deu para configurar", Detalhes: []string{err.Error()}}
+	}
+	endereco = strings.TrimSpace(endereco)
+	ctx, cancelar := context.WithTimeout(a.ctx, 5*time.Second)
+	p, ok := email.ProvedorDe(ctx, endereco)
+	cancelar()
+	if !ok {
+		return ResultadoConexao{Titulo: "Provedor não reconhecido", Detalhes: []string{"Use a configuração manual."}}
+	}
+	senha = p.LimparSenha(senha)
+	if senha == "" {
+		return ResultadoConexao{Titulo: "Cole a senha de app", Detalhes: []string{"Gere a senha de app seguindo os passos acima e cole no campo."}}
+	}
+	c := email.Conta{Servidor: p.Servidor, Porta: p.Porta, Seguranca: p.Seguranca, Usuario: endereco, Remetente: endereco,
+		Nome: strings.TrimSpace(nome)}
+	if e := c.Validar(); e != nil {
+		return ResultadoConexao{Titulo: "E-mail inválido", Detalhes: []string{e["remetente"]}}
+	}
+	if err := a.gravarConta(a.ctx, c, senha); err != nil {
+		return ResultadoConexao{Titulo: "Não deu para salvar", Detalhes: []string{err.Error()}}
+	}
+	r := a.TestarEmail()
+	if !r.OK {
+		r.Titulo = "Conta salva, mas o e-mail de teste não saiu"
+		if p.SemEspacos {
+			r.Detalhes = append(r.Detalhes, "Confira se colou a senha de app (16 letras), e não a senha normal do e-mail.")
+		}
+	}
+	return r
 }
 
 // TestarEmail manda um e-mail de teste para o próprio remetente.

@@ -2,6 +2,7 @@ package aplicacao
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -126,5 +127,53 @@ func TestCaixaSimulada(t *testing.T) {
 	l, _ := os.ReadDir(filepath.Join(pasta, "emails-simulados"))
 	if len(l) != 1 || !strings.HasSuffix(l[0].Name(), "lote-1-2.eml") {
 		t.Fatalf("arquivos: %v", l)
+	}
+}
+
+func TestAssistenteGmail(t *testing.T) {
+	var recebidas []email.Mensagem
+	c := novoCenarioEmissao(t, func(cfg *Config) {
+		cfg.EnviarEmail = func(_ context.Context, conta email.Conta, m email.Mensagem) error {
+			if conta.Servidor != "smtp.gmail.com" || conta.Porta != 465 || conta.Senha != "abcdefghijklmnop" || conta.Usuario != "ana@gmail.com" {
+				return errors.New("conta errada: " + conta.Servidor)
+			}
+			recebidas = append(recebidas, m)
+			return nil
+		}
+	})
+	a := c.app.AssistenteDeEmail("ana@gmail.com")
+	if !a.Reconhecido || a.Provedor != "Gmail" || len(a.Passos) != 3 || a.Passos[1].Link != "https://myaccount.google.com/apppasswords" {
+		t.Fatalf("assistente: %+v", a)
+	}
+	if a := c.app.AssistenteDeEmail("ana"); a.Reconhecido || a.Aviso == "" {
+		t.Fatalf("incompleto: %+v", a)
+	}
+	if r := c.app.ConfigurarEmailRapido("ana@gmail.com", "", "Ana"); r.OK {
+		t.Fatal("sem senha")
+	}
+	r := c.app.ConfigurarEmailRapido("ana@gmail.com", "abcd efgh ijkl mnop", "Escritório da Ana")
+	if !r.OK || len(recebidas) != 1 {
+		t.Fatalf("rápido: %+v", r)
+	}
+	tela, _ := c.app.Configuracoes()
+	if !tela.EmailConfigurado || tela.Email.Servidor != "smtp.gmail.com" || tela.Email.Nome != "Escritório da Ana" || !tela.Email.TemSenha {
+		t.Fatalf("conta: %+v", tela.Email)
+	}
+}
+
+func TestPrimeirosPassos(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	if e := c.app.Estado(); !e.PrimeirosPassos {
+		t.Fatalf("logo depois de criar o cofre o guia aparece: %+v", e)
+	}
+	p, _ := c.app.PrimeirosPassos()
+	if len(p.Passos) == 0 || p.Passos[0].Chave != "email" || p.Pendentes != 1 {
+		t.Fatalf("passos: %+v", p)
+	}
+	if r := c.app.ConcluirPrimeirosPassos(); !r.OK {
+		t.Fatal(r)
+	}
+	if e := c.app.Estado(); e.PrimeirosPassos {
+		t.Fatal("depois de concluir não aparece mais")
 	}
 }

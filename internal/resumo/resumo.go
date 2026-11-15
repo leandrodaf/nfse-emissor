@@ -32,7 +32,7 @@ func Padrao(tipo string) Modelo {
 			Assunto: "Fechamento de {mes} — {cliente}",
 			Corpo: "Olá,\n\n" +
 				"Segue o fechamento de {mes} de {cliente}.\n\n" +
-				"Faturamento do mês: {total} ({quantidade} notas; {canceladas} canceladas)\n" +
+				"Faturamento do mês: {total} ({quantidade}; {canceladas})\n" +
 				"Acumulado do ano: {acumulado}\n\n" +
 				"Honorário do escritório: {honorario}\n{demonstrativo}\n" +
 				"{pix}\n" +
@@ -41,24 +41,25 @@ func Padrao(tipo string) Modelo {
 		}
 	case Diario:
 		return Modelo{
-			Assunto: "Notas emitidas — {cliente} — {dia} ({quantidade} notas, {total})",
+			Assunto: "Notas emitidas — {cliente} — {dia} ({quantidade}, {total})",
 			Corpo: "Olá,\n\n" +
-				"Estas são as notas emitidas para {cliente} em {dia}: {quantidade} notas, total {total}.\n\n" +
+				"Estas são as notas emitidas para {cliente} em {dia}: {quantidade}, total {total}.\n\n" +
 				"{tabela}\n{pendencias}\n" +
 				"Qualquer dúvida, é só responder este e-mail.\n\n{escritorio}\n",
 		}
 	default:
 		return Modelo{
-			Assunto: "Notas emitidas — {cliente} — {mes} ({quantidade} notas, {total})",
+			Assunto: "Notas emitidas — {cliente} — {mes} ({quantidade}, {total})",
 			Corpo: "Olá,\n\n" +
-				"Estas são as notas emitidas para {cliente} em {mes}: {quantidade} notas, total {total}.\n\n" +
+				"Estas são as notas emitidas para {cliente} em {mes}: {quantidade}, total {total}.\n\n" +
 				"{tabela}\n{pendencias}\n" +
 				"Qualquer dúvida, é só responder este e-mail.\n\n{escritorio}\n",
 		}
 	}
 }
 
-// Campos que cada tipo aceita (para conferir o modelo editado).
+// Campos que cada tipo aceita (para conferir o modelo editado). {quantidade}
+// e {canceladas} já vêm com a palavra no singular ou plural ("1 nota", "30 notas").
 func Campos(tipo string) []string {
 	comuns := []string{"cliente", "mes", "quantidade", "total", "escritorio"}
 	switch tipo {

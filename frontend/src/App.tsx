@@ -21,6 +21,7 @@ import { ListaClientes } from '@/telas/ListaClientes'
 import { LancarNotas } from '@/telas/notas/LancarNotas'
 import { ResultadoLote } from '@/telas/notas/ResultadoLote'
 import { Revisao } from '@/telas/notas/Revisao'
+import { PrimeirosPassos } from '@/telas/PrimeirosPassos'
 import { TelaCofre } from '@/telas/TelaCofre'
 
 const INICIO: Tela = { nome: 'clientes' }
@@ -73,6 +74,8 @@ export default function App() {
     )
   } else if (!estado.cofreAberto) {
     conteudo = <TelaCofre criado={estado.cofreCriado} aoAbrir={atualizar} />
+  } else if (estado.primeirosPassos) {
+    conteudo = <PrimeirosPassos aoConcluir={atualizar} />
   } else {
     conteudo = (
       <ProtecaoDeErro key={`${tela.nome}-${'id' in tela ? tela.id : ''}-${'notaId' in tela ? tela.notaId : ''}`} aoVoltarAoInicio={() => navegar({ nome: 'clientes' })}>
@@ -91,7 +94,7 @@ export default function App() {
           <span className="font-semibold">
             Emissor NFS-e <span className="text-muted-foreground text-xs font-normal">v{estado?.versao}</span>
           </span>
-          {estado?.cofreAberto && (
+          {estado?.cofreAberto && !estado.primeirosPassos && (
             <nav className="flex items-center gap-1 text-sm" aria-label="Menu">
               <ItemMenu ativo={tela.nome === 'clientes' || naAreaDoCliente} onClick={() => navegar({ nome: 'clientes' })}>
                 Clientes
