@@ -19,10 +19,14 @@ const (
 // Padrao é o ambiente usado quando nada for escolhido.
 const Padrao = ProducaoRestrita
 
-// URLs base da API Sefin Nacional (Manual da API e página "APIs" do gov.br/nfse).
+// URLs base das APIs (Manual da API e página "APIs" do gov.br/nfse).
+// Sefin Nacional: emissão e consulta de DPS/NFS-e.
+// ADN: Ambiente de Dados Nacional (parametrização dos municípios, entre outros).
 const (
 	URLSefinProducao         = "https://sefin.nfse.gov.br/SefinNacional"
 	URLSefinProducaoRestrita = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
+	URLADNProducao           = "https://adn.nfse.gov.br"
+	URLADNProducaoRestrita   = "https://adn.producaorestrita.nfse.gov.br"
 )
 
 // Valido diz se o ambiente é um dos conhecidos.
@@ -65,6 +69,14 @@ func (a Ambiente) URLSefin() string {
 		return URLSefinProducao
 	}
 	return URLSefinProducaoRestrita
+}
+
+// URLADN devolve a URL base do Ambiente de Dados Nacional.
+func (a Ambiente) URLADN() string {
+	if a == Producao {
+		return URLADNProducao
+	}
+	return URLADNProducaoRestrita
 }
 
 func (a Ambiente) String() string { return a.Codigo() }

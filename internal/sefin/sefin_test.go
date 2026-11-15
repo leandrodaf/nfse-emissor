@@ -75,6 +75,11 @@ func (s *sefinFalsa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.0", "dataHoraProcessamento": "2026-11-15T10:30:05-03:00",
 			"idDps": idDPS, "chaveAcesso": chave, "nfseXmlGZipB64": compactar(s.t, []byte("<NFSe>ok</NFSe>")),
 		})
+	case r.URL.Path == "/parametrizacao/3513801/convenio":
+		_, _ = w.Write([]byte(`{"mensagem":null,"parametrosConvenio":{"tipoConvenioDeserializationSetter":1,"aderenteAmbienteNacional":1,"aderenteEmissorNacional":0,"situacaoEmissaoPadraoContribuintesRFB":1,"aderenteMAN":0,"permiteAproveitametoDeCreditos":null}}`))
+	case strings.HasPrefix(r.URL.Path, "/parametrizacao/"):
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"mensagem":"Convênio não encontrado para o município."}`))
 	case strings.HasPrefix(r.URL.Path, "/SefinNacional/dps/"):
 		id := strings.TrimPrefix(r.URL.Path, "/SefinNacional/dps/")
 		s.mu.Lock()
@@ -110,7 +115,7 @@ func novoAmbiente(t *testing.T) (*sefinFalsa, *sefin.Cliente) {
 	raizes := x509.NewCertPool()
 	raizes.AddCert(srv.Certificate())
 	cli, err := sefin.Novo(a.TLS(), sefin.Opcoes{
-		BaseURL: srv.URL + "/SefinNacional", RaizesServidor: raizes, Timeout: 2 * time.Second,
+		BaseURL: srv.URL + "/SefinNacional", BaseURLADN: srv.URL, RaizesServidor: raizes, Timeout: 2 * time.Second,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -353,5 +358,65 @@ func TestAcessoNegadoNaoEhRejeicao(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "403 - Forbidden") || strings.Contains(err.Error(), "<html") {
 		t.Fatalf("mensagem deveria trazer só o título da página: %v", err)
+	}
+}
+
+func TestConsultarConvenio(t *testing.T) {
+	_, cli := novoAmbiente(t)
+	c, err := cli.ConsultarConvenio(context.Background(), "3513801")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.TipoConvenioTexto() != "pleno" || c.AderenteAmbienteNacional != 1 || c.AderenteEmissorNacional.String() != "não" {
+		t.Fatalf("convênio: %+v", c)
+	}
+	if _, err := cli.ConsultarConvenio(context.Background(), "9999999"); !errors.Is(err, sefin.ErrSemConvenio) ||
+		!strings.Contains(err.Error(), "Convênio não encontrado") {
+		t.Fatalf("município sem convênio: %v", err)
+	}
+	if _, err := cli.ConsultarConvenio(context.Background(), "35"); err == nil {
+		t.Fatal("código IBGE inválido deveria ser recusado antes da rede")
+	}
+}
+
+// Como o ADN real: o servidor exige certificado de uma AC que ele conhece e
+// derruba o handshake TLS. Nada foi enviado: é acesso negado, não "incerta".
+func TestCertificadoRecusadoNoHandshake(t *testing.T) {
+	outraAC := certteste.Nova(t, certteste.Opcoes{})
+	aceitas := x509.NewCertPool()
+	aceitas.AddCert(outraAC.Raiz)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	srv.TLS = &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: aceitas}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+
+	c := certteste.Nova(t, certteste.Opcoes{})
+	a, _ := cert.Abrir(c.PFX, certteste.Senha)
+	raizes := x509.NewCertPool()
+	raizes.AddCert(srv.Certificate())
+	cli, err := sefin.Novo(a.TLS(), sefin.Opcoes{BaseURL: srv.URL, BaseURLADN: srv.URL, RaizesServidor: raizes, Timeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = cli.ConsultarConvenio(context.Background(), "3513801")
+	if !errors.Is(err, sefin.ErrAcessoNegado) || errors.Is(err, sefin.ErrSemResposta) {
+		t.Fatalf("esperava ErrAcessoNegado, veio %v", err)
+	}
+	_, err = cli.Emitir(context.Background(), []byte("<DPS/>"))
+	if !errors.Is(err, sefin.ErrAcessoNegado) {
+		t.Fatalf("emitir com certificado recusado: esperava ErrAcessoNegado, veio %v", err)
+	}
+}
+
+// Servidor com certificado que este computador não confia.
+func TestServidorNaoConfiavel(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	t.Cleanup(srv.Close)
+	c := certteste.Nova(t, certteste.Opcoes{})
+	a, _ := cert.Abrir(c.PFX, certteste.Senha)
+	cli, _ := sefin.Novo(a.TLS(), sefin.Opcoes{BaseURL: srv.URL, BaseURLADN: srv.URL, Timeout: 2 * time.Second})
+	_, err := cli.ConsultarConvenio(context.Background(), "3513801")
+	if err == nil || !strings.Contains(err.Error(), "não é confiável") || errors.Is(err, sefin.ErrSemResposta) {
+		t.Fatalf("esperava erro de servidor não confiável, veio %v", err)
 	}
 }
