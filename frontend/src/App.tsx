@@ -99,7 +99,7 @@ export default function App() {
   return (
     <div className="flex h-svh overflow-hidden">
       {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} versao={estado?.versao ?? ''} mac={mac} />}
-      <div className="bg-background flex min-w-0 flex-1 flex-col">
+      <div className={cn('flex min-w-0 flex-1 flex-col', comMenu ? 'bg-background' : 'bg-[var(--janela)]')}>
         <FaixaAmbiente ambiente={estado?.ambiente} />
         {/* Barra de ferramentas: arrasta a janela, voltar, caminho e abas do cliente. */}
         <header className={cn('arrastavel flex h-[46px] shrink-0 items-center gap-3 border-b px-4', !comMenu && mac && 'pl-[84px]')}>
@@ -136,7 +136,7 @@ export default function App() {
           </div>
         </main>
       </div>
-      <Toaster position="bottom-right" />
+      <Toaster position="top-right" offset={56} />
     </div>
   )
 }
