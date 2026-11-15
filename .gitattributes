@@ -1,0 +1,9 @@
+# Tudo que é texto fica com LF em qualquer sistema (Windows incluído): os XMLs
+# de referência dos testes são comparados byte a byte.
+* text=auto eol=lf
+
+# Esquemas oficiais do gov.br: manter byte a byte (vêm com CRLF)
+internal/xsd/schemas/**/*.xsd -text
+
+*.png binary
+*.ico binary

@@ -1,0 +1,243 @@
+name: CI
+
+# Feito para gastar o mínimo de minutos (repositório privado: macOS custa 10x e
+# Windows 2x o minuto do Linux):
+#   - PR: só Linux (barato, pega a maioria dos erros). Não roda em rascunho nem
+#     quando o PR só mexe em documentação; push novo cancela a rodada anterior.
+#   - Release (tag v*) ou disparo manual (Actions → CI → Run workflow): Linux e,
+#     se ele passar, macOS e Windows. Na tag, os binários dos três sistemas vão
+#     anexados à release do GitHub.
+#   - Linux é o único com go vet completo e -race; os outros não repetem.
+#   - Cache de módulos e build do Go, npm, apt, MSYS2 e do binário do Wails.
+#   - Limite de tempo por job, para nada travado queimar minutos.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".claude/**"
+      - "LICENSE"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  WAILS_VERSAO: v2.12.0
+  CGO_ENABLED: "1"
+
+jobs:
+  linux:
+    name: Linux
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Pacotes do sistema (com cache)
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
+        with:
+          packages: libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1
+          version: "1"
+
+      - name: Wails (binário em cache)
+        id: wails
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails
+          key: wails-${{ env.WAILS_VERSAO }}-${{ runner.os }}-${{ runner.arch }}
+
+      - if: steps.wails.outputs.cache-hit != 'true'
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSAO}
+
+      - name: go vet
+        run: go vet -tags webkit2_41 ./...
+
+      - name: Testes com detector de corrida
+        run: go test -race -tags webkit2_41 ./...
+
+      - name: Build do app
+        run: wails build -tags webkit2_41
+
+      - name: Build e smoke test do provadps
+        run: |
+          go build -tags webkit2_41 -o build/bin/provadps ./cmd/provadps
+          set +e; ./build/bin/provadps -h > ajuda.txt 2>&1; code=$?; set -e
+          if ! grep -q -- "-enviar" ajuda.txt || [ "$code" != "2" ]; then
+            cat ajuda.txt; echo "::error::provadps -h não se comportou como esperado (saída $code)"; exit 1
+          fi
+          ldd build/bin/nfse-emissor | grep -E "libxml2|webkit"
+          if ldd build/bin/nfse-emissor | grep -q "not found"; then echo "::error::biblioteca faltando"; exit 1; fi
+
+      - name: Empacota (release ou manual)
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p pacote
+          tar -czf pacote/nfse-emissor-linux-amd64.tar.gz -C build/bin nfse-emissor provadps
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pacote-Linux
+          path: pacote/
+          retention-days: 3
+
+  # macOS e Windows: só em release (tag v*) ou disparo manual, e só depois do
+  # Linux passar, para não gastar minuto caro com erro comum aos três.
+  outros:
+    name: ${{ matrix.nome }}
+    needs: linux
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - nome: macOS
+            os: macos-latest
+          - nome: Windows
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Usa o MSYS2 que já vem no runner (sem baixar outro) e guarda os pacotes em cache.
+      - name: gcc e libxml2 do MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        id: msys2
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: MINGW64
+          release: false
+          update: false
+          cache: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-libxml2
+            mingw-w64-x86_64-pkgconf
+
+      - name: MINGW64 no PATH (Windows)
+        if: runner.os == 'Windows'
+        run: echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
+
+      - name: Wails (binário em cache)
+        id: wails
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/bin/wails
+            ~/go/bin/wails.exe
+          key: wails-${{ env.WAILS_VERSAO }}-${{ runner.os }}-${{ runner.arch }}
+
+      - if: steps.wails.outputs.cache-hit != 'true'
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSAO}
+
+      # Sem -race e sem go vet completo: isso já rodou no Linux. Aqui o que
+      # importa é compilar, ligar a libxml2 e passar os testes no sistema.
+      - name: Testes
+        run: go test ./...
+
+      - name: Build do app e do provadps
+        run: |
+          # No Mac, binário universal: roda em Apple Silicon e em Intel.
+          if [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal; else wails build; fi
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          go build -o "build/bin/provadps$ext" ./cmd/provadps
+          set +e; "./build/bin/provadps$ext" -h > ajuda.txt 2>&1; code=$?; set -e
+          if ! grep -q -- "-enviar" ajuda.txt || [ "$code" != "2" ]; then
+            cat ajuda.txt; echo "::error::provadps -h não se comportou como esperado (saída $code)"; exit 1
+          fi
+
+      - name: Confere as bibliotecas ligadas
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            for exe in build/bin/nfse-emissor.exe build/bin/provadps.exe; do
+              objdump -p "$exe" | grep "DLL Name" | tee dlls.txt
+              if grep -i -E "libxml2|libiconv|liblzma|zlib1|libgcc|libwinpthread|libstdc" dlls.txt; then
+                echo "::error::$exe depende de DLL que não vem com o Windows"; exit 1
+              fi
+            done
+          else
+            otool -L build/bin/nfse-emissor.app/Contents/MacOS/nfse-emissor | tee libs.txt
+            grep -q "/usr/lib/libxml2" libs.txt || { echo "::error::não ligou na libxml2 do sistema"; exit 1; }
+            if grep -E "/opt/homebrew|/usr/local/opt" libs.txt; then echo "::error::depende do Homebrew"; exit 1; fi
+          fi
+
+      # Compacta aqui: o artefato do GitHub perde a permissão de execução e o
+      # .app do Mac é uma pasta.
+      - name: Empacota
+        run: |
+          mkdir -p pacote
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            (cd build/bin && 7z a -tzip -mx=9 ../../pacote/nfse-emissor-windows-amd64.zip nfse-emissor.exe provadps.exe)
+          else
+            ditto -c -k --keepParent build/bin/nfse-emissor.app pacote/nfse-emissor-macos-universal.zip
+            (cd build/bin && zip -9 ../../pacote/provadps-macos.zip provadps)
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacote-${{ runner.os }}
+          path: pacote/
+          retention-days: 3
+
+  # Na tag v*, anexa os pacotes dos três sistemas à release do GitHub.
+  publicar:
+    name: Anexa à release
+    needs: [linux, outros]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pacote-*
+          path: pacote
+          merge-multiple: true
+
+      - name: Cria a release (se ainda não existir) e anexa os pacotes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -la pacote
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --generate-notes
+          gh release upload "$TAG" pacote/* --clobber
