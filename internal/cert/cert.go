@@ -21,6 +21,7 @@ import (
 
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/documento"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
 )
 
 // Erros de abertura do arquivo.
@@ -148,7 +149,7 @@ func (c *Certificado) Validar(op Opcoes) error {
 		esperado := documento.Limpar(op.CNPJEsperado)
 		if esperado != c.CNPJ {
 			itens = append(itens, fmt.Sprintf("o CNPJ do certificado (%s) é diferente do CNPJ do cliente (%s)",
-				formatarCNPJ(c.CNPJ), formatarCNPJ(esperado)))
+				formato.CNPJ(c.CNPJ), formato.CNPJ(esperado)))
 		}
 	}
 
@@ -250,13 +251,6 @@ func extrairCNPJ(f *x509.Certificate) (string, error) {
 		}
 	}
 	return "", nil
-}
-
-func formatarCNPJ(c string) string {
-	if len(c) != 14 {
-		return c
-	}
-	return c[:2] + "." + c[2:5] + "." + c[5:8] + "/" + c[8:12] + "-" + c[12:]
 }
 
 func dataBR(t time.Time) string { return t.Format("02/01/2006") }
