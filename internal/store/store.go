@@ -195,6 +195,12 @@ type Montador func(numero int64) (id string, xmlAssinado []byte, err error)
 // continua livre. Várias goroutines (ou processos) podem chamar ao mesmo
 // tempo: o BEGIN IMMEDIATE serializa as reservas.
 func (s *Store) Reservar(ctx context.Context, r Reserva, montar Montador) (*Registro, error) {
+	return s.reservar(ctx, r, montar, nil)
+}
+
+// reservar faz a reserva; extra, se não for nil, roda na mesma transação
+// depois de gravar a DPS (ex.: ligar a nota ao Id).
+func (s *Store) reservar(ctx context.Context, r Reserva, montar Montador, extra func(*sql.Tx, string) error) (*Registro, error) {
 	if !r.Ambiente.Valido() {
 		return nil, errors.New("reserva sem ambiente")
 	}
@@ -233,6 +239,11 @@ func (s *Store) Reservar(ctx context.Context, r Reserva, montar Montador) (*Regi
 	if _, err := tx.ExecContext(ctx, `UPDATE series_dps SET proximo_numero = proximo_numero + 1
 		WHERE cnpj = ? AND municipio = ? AND serie = ?`, r.CNPJ, r.Municipio, r.Serie); err != nil {
 		return nil, fmt.Errorf("avançar numeração: %w", err)
+	}
+	if extra != nil {
+		if err := extra(tx, id); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("confirmar reserva: %w", err)
