@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
+	"strings"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -174,6 +175,13 @@ func configurarDesenvolvimento(cfg *aplicacao.Config) error {
 	}
 	oficial := icpbrasil.Oficial()
 	cfg.ICP = icpbrasil.NovoConjunto(slices.Concat(oficial.Raizes(), []*x509.Certificate{ac.Cert}), oficial.Intermediarias())
+	// Login do Google no perfil dev: credenciais num arquivo só do usuário,
+	// fora do repositório (<pasta dev>/google-oauth.env, permissão 600).
+	if cfg.Google.ClientID == "" {
+		if id, segredo := lerCredenciaisGoogle(filepath.Join(pasta, "google-oauth.env")); id != "" {
+			cfg.Google = google.Credenciais{ClientID: id, ClientSecret: segredo}
+		}
+	}
 	if os.Getenv("NFSE_EMISSOR_SIMULAR") == "1" {
 		gov := simulador.Novo()
 		cfg.OpcoesSefin = gov.Opcoes
@@ -203,4 +211,25 @@ func corDeFundo() *options.RGBA {
 		return &options.RGBA{R: 255, G: 255, B: 255, A: 255}
 	}
 	return &options.RGBA{R: 0, G: 0, B: 0, A: 0}
+}
+
+// lerCredenciaisGoogle lê NFSE_EMISSOR_GOOGLE_CLIENT_ID/SECRET de um arquivo KEY=VALOR.
+func lerCredenciaisGoogle(arquivo string) (id, segredo string) {
+	b, err := os.ReadFile(arquivo)
+	if err != nil {
+		return "", ""
+	}
+	for _, linha := range strings.Split(string(b), "\n") {
+		chave, valor, ok := strings.Cut(strings.TrimSpace(linha), "=")
+		if !ok {
+			continue
+		}
+		switch chave {
+		case "NFSE_EMISSOR_GOOGLE_CLIENT_ID":
+			id = strings.TrimSpace(valor)
+		case "NFSE_EMISSOR_GOOGLE_CLIENT_SECRET":
+			segredo = strings.TrimSpace(valor)
+		}
+	}
+	return id, segredo
 }
