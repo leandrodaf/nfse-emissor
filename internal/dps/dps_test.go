@@ -1,0 +1,230 @@
+package dps
+
+import (
+	"bytes"
+	"errors"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+)
+
+var atualizar = flag.Bool("atualizar", false, "regrava os XMLs de referência em testdata/")
+
+// Dados fictícios: CNPJ e CPF válidos de exemplo, sem relação com clientes reais.
+func dpsMEI() DPS {
+	return DPS{
+		Ambiente:         ambiente.ProducaoRestrita,
+		Emissao:          time.Date(2026, 11, 15, 10, 30, 0, 0, FusoBrasilia),
+		VersaoAplicativo: "nfse-emissor 0.1.0",
+		Serie:            1,
+		Numero:           42,
+		Competencia:      time.Date(2026, 11, 14, 0, 0, 0, 0, FusoBrasilia),
+		MunicipioEmissor: "3513801",
+		Prestador:        Prestador{CNPJ: "11.222.333/0001-81", Regime: MEI},
+		Tomador:          &Tomador{Documento: "529.982.247-25", Nome: "Maria da Silva", Email: "maria@example.com"},
+		Servico: Servico{
+			CodigoTributacaoNacional: "060101",
+			Descricao:                "Corte e escova",
+			MunicipioPrestacao:       "3513801",
+		},
+		Valor: 8500,
+	}
+}
+
+func dpsMEEPP() DPS {
+	d := dpsMEI()
+	p := Percentual(600)
+	d.Prestador = Prestador{
+		CNPJ: "12.ABC.345/01DE-35", IM: "12345", Regime: MEEPP,
+		Apuracao: ApuracaoTudoPeloSN, PercentualTributosSN: &p,
+	}
+	d.Tomador = nil
+	d.Valor = 123456
+	return d
+}
+
+func TestID(t *testing.T) {
+	got := ID("3513801", "11222333000181", 1, 42)
+	want := "DPS" + "3513801" + "2" + "11222333000181" + "00001" + "000000000000042"
+	if got != want {
+		t.Fatalf("ID = %s, esperado %s", got, want)
+	}
+	if len(got) != 45 {
+		t.Fatalf("ID deve ter 45 posições, tem %d", len(got))
+	}
+}
+
+func TestCentavosEPercentual(t *testing.T) {
+	casos := map[Centavos]string{0: "0.00", 5: "0.05", 8500: "85.00", 123456: "1234.56", -150: "-1.50"}
+	for c, want := range casos {
+		if got := c.Decimal(); got != want {
+			t.Errorf("Centavos(%d) = %s, esperado %s", c, got, want)
+		}
+	}
+	if got := Percentual(600).Decimal(); got != "6.00" {
+		t.Errorf("Percentual(600) = %s", got)
+	}
+	if got := Percentual(1550).Decimal(); got != "15.50" {
+		t.Errorf("Percentual(1550) = %s", got)
+	}
+}
+
+// Compara com os XMLs de referência; rode `go test ./internal/dps -atualizar` para regravar.
+func TestMontarReferencia(t *testing.T) {
+	meiProducao := dpsMEI()
+	meiProducao.Ambiente = ambiente.Producao
+	casos := map[string]DPS{
+		"dps_mei.xml":          dpsMEI(),
+		"dps_meepp.xml":        dpsMEEPP(),
+		"dps_mei_producao.xml": meiProducao,
+	}
+	for arquivo, d := range casos {
+		t.Run(arquivo, func(t *testing.T) {
+			m, err := Montar(d)
+			if err != nil {
+				t.Fatalf("Montar: %v", err)
+			}
+			caminho := filepath.Join("testdata", arquivo)
+			if *atualizar {
+				if err := os.WriteFile(caminho, m.XML, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			esperado, err := os.ReadFile(caminho)
+			if err != nil {
+				t.Fatalf("referência ausente (rode com -atualizar): %v", err)
+			}
+			if !bytes.Equal(m.XML, esperado) {
+				t.Fatalf("XML diferente da referência %s\n--- gerado:\n%s\n--- referência:\n%s", arquivo, m.XML, esperado)
+			}
+		})
+	}
+}
+
+func TestMontarMEI(t *testing.T) {
+	m, err := Montar(dpsMEI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := string(m.XML)
+	deve := []string{
+		`<?xml version="1.0" encoding="UTF-8"?><DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">`,
+		`Id="` + m.ID + `"`,
+		`<tpAmb>2</tpAmb>`,
+		`<dhEmi>2026-11-15T10:30:00-03:00</dhEmi>`,
+		`<serie>1</serie><nDPS>42</nDPS><dCompet>2026-11-14</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3513801</cLocEmi>`,
+		`<prest><CNPJ>11222333000181</CNPJ><regTrib><opSimpNac>2</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest>`,
+		`<toma><CPF>52998224725</CPF><xNome>Maria da Silva</xNome><email>maria@example.com</email></toma>`,
+		`<vServ>85.00</vServ>`,
+		`<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><indTotTrib>0</indTotTrib></totTrib>`,
+	}
+	for _, trecho := range deve {
+		if !strings.Contains(x, trecho) {
+			t.Errorf("XML não contém %s\n%s", trecho, x)
+		}
+	}
+	for _, proibido := range []string{"regApTribSN", "pTotTribSN", "pAliq", "xNome>EMPRESA", "\n", "ns0:", "ds:"} {
+		if strings.Contains(x, proibido) {
+			t.Errorf("XML de MEI não pode conter %q", proibido)
+		}
+	}
+}
+
+func TestMontarMEEPP(t *testing.T) {
+	m, err := Montar(dpsMEEPP())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := string(m.XML)
+	for _, trecho := range []string{
+		`<CNPJ>12ABC34501DE35</CNPJ><IM>12345</IM>`,
+		`<opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib>`,
+		`<totTrib><pTotTribSN>6.00</pTotTribSN></totTrib>`,
+		`<vServ>1234.56</vServ>`,
+	} {
+		if !strings.Contains(x, trecho) {
+			t.Errorf("XML não contém %s", trecho)
+		}
+	}
+	if strings.Contains(x, "indTotTrib") || strings.Contains(x, "<toma>") {
+		t.Errorf("ME/EPP sem tomador não pode ter indTotTrib nem toma:\n%s", x)
+	}
+	if m.ID != "DPS3513801212ABC34501DE3500001000000000000042" {
+		t.Errorf("ID com CNPJ alfanumérico = %s", m.ID)
+	}
+}
+
+func TestMontarErros(t *testing.T) {
+	casos := []struct {
+		nome   string
+		mudar  func(*DPS)
+		espera string
+	}{
+		{"MEI com apuração", func(d *DPS) { d.Prestador.Apuracao = ApuracaoTudoPeloSN }, "E0162"},
+		{"MEI com pTotTribSN", func(d *DPS) { p := Percentual(100); d.Prestador.PercentualTributosSN = &p }, "E0710"},
+		{"ME/EPP sem apuração", func(d *DPS) {
+			p := Percentual(600)
+			d.Prestador.Regime, d.Prestador.PercentualTributosSN = MEEPP, &p
+		}, "E0166"},
+		{"ME/EPP sem pTotTribSN", func(d *DPS) { d.Prestador.Regime, d.Prestador.Apuracao = MEEPP, ApuracaoTudoPeloSN }, "pTotTribSN"},
+		{"competência futura", func(d *DPS) { d.Competencia = d.Emissao.Add(24 * time.Hour) }, "não pode ser posterior"},
+		{"valor zero", func(d *DPS) { d.Valor = 0 }, "maior que zero"},
+		{"série fora da faixa", func(d *DPS) { d.Serie = 70000 }, "fora da faixa"},
+		{"número zero", func(d *DPS) { d.Numero = 0 }, "número da DPS"},
+		{"CPF do tomador inválido", func(d *DPS) { d.Tomador.Documento = "529.982.247-26" }, "tomador: CPF"},
+		{"tomador sem nome", func(d *DPS) { d.Tomador.Nome = " " }, "E0233"},
+		{"CNPJ do prestador inválido", func(d *DPS) { d.Prestador.CNPJ = "11222333000180" }, "prestador: CNPJ"},
+		{"cTribNac curto", func(d *DPS) { d.Servico.CodigoTributacaoNacional = "0601" }, "cTribNac"},
+		{"sem descrição", func(d *DPS) { d.Servico.Descricao = "" }, "descrição"},
+		{"sem ambiente", func(d *DPS) { d.Ambiente = 0 }, "ambiente"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			d := dpsMEI()
+			c.mudar(&d)
+			_, err := Montar(d)
+			var ev *ErroValidacao
+			if !errors.As(err, &ev) {
+				t.Fatalf("esperava *ErroValidacao, veio %v", err)
+			}
+			if !strings.Contains(err.Error(), c.espera) {
+				t.Fatalf("mensagem %q não contém %q", err, c.espera)
+			}
+		})
+	}
+}
+
+func TestCompetenciaNoMesmoDiaEmFusoDiferente(t *testing.T) {
+	d := dpsMEI()
+	// 23:30 em Brasília é 02:30 UTC do dia seguinte: continua sendo o mesmo dia.
+	d.Emissao = time.Date(2026, 11, 15, 23, 30, 0, 0, FusoBrasilia).UTC()
+	d.Competencia = time.Date(2026, 11, 15, 0, 0, 0, 0, FusoBrasilia)
+	m, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(m.XML), "<dhEmi>2026-11-15T23:30:00-03:00</dhEmi>") {
+		t.Fatalf("dhEmi deve sair em -03:00:\n%s", m.XML)
+	}
+}
+
+func TestFinNFSeSoNaProducaoRestrita(t *testing.T) {
+	d := dpsMEI()
+	d.Ambiente = ambiente.Producao
+	m, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := string(m.XML)
+	if strings.Contains(x, "finNFSe") {
+		t.Fatalf("o leiaute de produção (v1.01-20260209) não tem finNFSe em infDPS:\n%s", x)
+	}
+	if !strings.Contains(x, "<tpAmb>1</tpAmb>") {
+		t.Fatalf("tpAmb de produção deve ser 1:\n%s", x)
+	}
+}
