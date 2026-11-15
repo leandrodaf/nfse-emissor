@@ -380,9 +380,14 @@ func (s *Store) ConsultasNegativas(ctx context.Context, notaID int64) (int, erro
 // FinalizarNota tira a nota da fila: emitida, de volta ao rascunho (rejeitada,
 // para corrigir) ou em atenção. Só age se ela ainda estiver na fila.
 func (s *Store) FinalizarNota(ctx context.Context, notaID int64, estado notas.Estado, mensagem string) error {
+	agora := agoraTexto(s)
+	var emitidaEm any
+	if estado == notas.Emitida {
+		emitidaEm = agora
+	}
 	res, err := s.db.ExecContext(ctx, `UPDATE notas SET estado = ?, mensagem = ?, proxima_tentativa = NULL,
-		versao = versao + 1, atualizado_em = ? WHERE id = ? AND estado = 'na_fila'`,
-		string(estado), mensagem, agoraTexto(s), notaID)
+		emitida_em = coalesce(?, emitida_em), versao = versao + 1, atualizado_em = ? WHERE id = ? AND estado = 'na_fila'`,
+		string(estado), mensagem, emitidaEm, agora, notaID)
 	if err != nil {
 		return err
 	}
