@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes-e-build:
+    name: ${{ matrix.nome }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Linux
+            os: ubuntu-24.04
+            tags: webkit2_41
+          - nome: macOS
+            os: macos-latest
+            tags: ""
+          - nome: Windows
+            os: windows-latest
+            tags: ""
+    defaults:
+      run:
+        shell: bash
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Dependências (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1 pkg-config
+
+      - name: MSYS2 com gcc e libxml2 (Windows)
+        if: runner.os == 'Windows'
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-libxml2
+            mingw-w64-x86_64-pkgconf
+
+      - name: Coloca o MINGW64 no PATH (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
+
+      - name: Diagnóstico da libxml2
+        run: |
+          go version
+          gcc --version | head -1 || true
+          if [ "$RUNNER_OS" = "Windows" ]; then pkg-config --static --libs libxml-2.0 || true; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then ls "$(xcrun --show-sdk-path)/usr/include/libxml2/libxml/parser.h"; fi
+
+      - name: go vet
+        run: go vet -tags "${{ matrix.tags }}" ./...
+
+      - name: Testes (com detector de corrida)
+        run: go test -race -count=1 -tags "${{ matrix.tags }}" ./...
+
+      - name: Instala o Wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+
+      - name: Build do app
+        run: |
+          if [ -n "${{ matrix.tags }}" ]; then
+            wails build -tags "${{ matrix.tags }}"
+          else
+            wails build
+          fi
+          ls -la build/bin
+
+      - name: Build do provadps
+        run: |
+          mkdir -p build/bin
+          go build -tags "${{ matrix.tags }}" -o "build/bin/provadps$( [ "$RUNNER_OS" = "Windows" ] && echo .exe )" ./cmd/provadps
+
+      - name: Confere as bibliotecas ligadas
+        run: |
+          case "$RUNNER_OS" in
+            Windows)
+              for exe in build/bin/nfse-emissor.exe build/bin/provadps.exe; do
+                echo "== $exe"
+                objdump -p "$exe" | grep "DLL Name" | tee /tmp/dlls.txt
+                if grep -i -E "libxml2|libiconv|liblzma|zlib1|libgcc|libwinpthread" /tmp/dlls.txt; then
+                  echo "::error::$exe depende de DLL que não vem com o Windows"
+                  exit 1
+                fi
+              done
+              ;;
+            macOS)
+              bin=build/bin/nfse-emissor.app/Contents/MacOS/nfse-emissor
+              otool -L "$bin" | tee /tmp/libs.txt
+              grep -q "/usr/lib/libxml2" /tmp/libs.txt || { echo "::error::não ligou na libxml2 do sistema"; exit 1; }
+              if grep -E "/opt/homebrew|/usr/local/opt" /tmp/libs.txt; then
+                echo "::error::o app depende do Homebrew"
+                exit 1
+              fi
+              ;;
+            Linux)
+              ldd build/bin/nfse-emissor | grep -E "libxml2|webkit"
+              ;;
+          esac
+
+      - name: Smoke test do provadps
+        run: |
+          set +e
+          ./build/bin/provadps* -h > /tmp/ajuda.txt 2>&1
+          code=$?
+          set -e
+          cat /tmp/ajuda.txt
+          grep -q -- "--enviar" /tmp/ajuda.txt
+          [ "$code" = "2" ]
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nfse-emissor-${{ runner.os }}
+          path: build/bin/
+          retention-days: 14

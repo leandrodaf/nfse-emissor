@@ -41,11 +41,34 @@ internal/sefin         cliente mTLS da API Sefin Nacional
 internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
 ```
 
-## Preparar o ambiente (Linux)
+## Preparar o ambiente
+
+O app roda em Linux, macOS e Windows. A validação XSD usa a libxml2 via cgo,
+então cada sistema precisa de um compilador C. O CI (`.github/workflows/ci.yml`)
+testa e gera o app nos três.
+
+**Linux (Ubuntu/Debian)**
 
 ```bash
-sudo apt install libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
+sudo apt install build-essential pkg-config libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1
+```
+
+**macOS**: só as Command Line Tools da Apple (`xcode-select --install`). O app usa a
+libxml2 que já vem no sistema; não precisa de Homebrew.
+
+**Windows**: instale o [MSYS2](https://www.msys2.org) e, no terminal "MSYS2 MINGW64":
+
+```bash
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-libxml2 mingw-w64-x86_64-pkgconf
+```
+
+e coloque `C:\msys64\mingw64\bin` no PATH. A libxml2 entra estática: o `.exe`
+final não depende de DLL extra.
+
+Em todos: Go (versão do `go.mod`), Node 22+ e o Wails:
+
+```bash
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 ```
 
 `xmlsec1` é opcional: um teste o usa para conferir a assinatura com outra implementação.
@@ -53,10 +76,13 @@ go install github.com/wailsapp/wails/v2/cmd/wails@latest
 ## Rodar
 
 ```bash
-wails dev -tags webkit2_41      # app com recarga automática (também em http://localhost:34115)
+wails dev                       # app com recarga automática (também em http://localhost:34115)
 go test -race ./...             # todos os testes; nenhum acessa a rede
-wails build -tags webkit2_41    # binário em build/bin/
+wails build                     # binário em build/bin/
 ```
+
+No Linux com WebKitGTK 4.1 (Ubuntu 24.04+), acrescente `-tags webkit2_41` ao
+`wails dev`, `wails build` e `go test`.
 
 ## Prova técnica (etapa 1)
 
