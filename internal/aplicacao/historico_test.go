@@ -73,6 +73,12 @@ func TestHistoricoDetalhePDFEExportacoes(t *testing.T) {
 	if r := c.app.SalvarPDF(itens[0].NotaID); !r.OK || !bytes.HasPrefix(c.salvo, []byte("%PDF-")) {
 		t.Fatalf("PDF: %+v", r)
 	}
+	if v := c.app.VerPDF(itens[0].NotaID); !v.OK || !strings.HasPrefix(v.Base64, "JVBERi0") || !strings.HasSuffix(v.Nome, ".pdf") {
+		t.Fatalf("ver PDF: ok=%v erro=%s nome=%s", v.OK, v.Erro, v.Nome)
+	}
+	if v := c.app.VerPDF(999); v.OK || v.Erro == "" {
+		t.Fatal("nota que não existe")
+	}
 	if r := c.app.SalvarXML(itens[0].NotaID); !r.OK || !bytes.Contains(c.salvo, []byte("<NFSe>")) {
 		t.Fatalf("XML: %+v %s", r, c.salvo)
 	}

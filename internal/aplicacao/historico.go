@@ -1,6 +1,7 @@
 package aplicacao
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strconv"
@@ -356,15 +357,43 @@ func (a *App) SalvarPDF(notaID int64) Resultado {
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
-	d, err := a.dadosPDF(notaID)
+	pdf, nome, err := a.pdfDaNota(notaID)
 	if err != nil {
 		return falha(err)
+	}
+	return a.salvar(nome, pdf)
+}
+
+func (a *App) pdfDaNota(notaID int64) ([]byte, string, error) {
+	d, err := a.dadosPDF(notaID)
+	if err != nil {
+		return nil, "", err
 	}
 	pdf, err := documentos.DANFSe(*d)
 	if err != nil {
-		return falha(err)
+		return nil, "", err
 	}
-	return a.salvar(fmt.Sprintf("NFSe-%s-%d.pdf", d.PrestadorCNPJ, d.NumeroDPS), pdf)
+	return pdf, fmt.Sprintf("NFSe-%s-%d.pdf", d.PrestadorCNPJ, d.NumeroDPS), nil
+}
+
+// ArquivoParaVer leva um PDF para a tela mostrar dentro do app.
+type ArquivoParaVer struct {
+	OK     bool   `json:"ok"`
+	Erro   string `json:"erro,omitempty"`
+	Nome   string `json:"nome"`
+	Base64 string `json:"base64"`
+}
+
+// VerPDF devolve o PDF da nota para o visualizador do app.
+func (a *App) VerPDF(notaID int64) ArquivoParaVer {
+	if err := a.pronto(); err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	pdf, nome, err := a.pdfDaNota(notaID)
+	if err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	return ArquivoParaVer{OK: true, Nome: nome, Base64: base64.StdEncoding.EncodeToString(pdf)}
 }
 
 // SalvarXML grava o XML da NFS-e autorizada (ou, se o governo não devolveu,

@@ -39,6 +39,8 @@ internal/emissao       nota → DPS assinada e conferida (único caminho para ge
 internal/evento        pedido de cancelamento (evento e101101) assinado e conferido no XSD
 internal/documentos    PDF da nota (DANFSe com QR code), demonstrativo do honorário, planilha CSV e ZIP de XMLs
 internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
+internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
+internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
 internal/honorario     cálculo do honorário por faixa (plano com vigência, quem conta, ajustes)
 internal/fila          envio em segundo plano (goroutines), idempotente e com novas tentativas
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
@@ -151,4 +153,10 @@ Em desenvolvimento.
 - Etapa 6: Configurações (engrenagem) — ambiente por cliente (produção só
   depois de uma nota de teste emitida e sem notas pendentes), conta de e-mail
   SMTP com senha cifrada no cofre e e-mail de teste, troca da senha mestra.
+- Etapa 7: e-mails ao dono da empresa — resumo a cada lote, diário ou só no
+  fechamento (com demonstrativo e Pix), prévia para conferir ou envio
+  automático, anexos gerados na hora (PDFs, planilha, XMLs), fila com novas
+  tentativas e pendências em Envios, modelos editáveis; assistente de e-mail
+  (Gmail, Outlook, Yahoo, iCloud) com link para a senha de app; primeiros
+  passos depois de criar a senha mestra; PDF visto dentro do app (pdf.js).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

@@ -1,8 +1,9 @@
-import { CalendarCheck, FileDown, Info } from 'lucide-react'
+import { CalendarCheck, Eye, FileDown, Info } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SeloCor } from '@/components/Cor'
+import { VisualizadorPDF } from '@/components/VisualizadorPDF'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -18,6 +19,8 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
   const [tela, setTela] = useState<aplicacao.TelaHonorarios | null>(null)
   const [confirmando, setConfirmando] = useState(false)
   const [fechando, setFechando] = useState(false)
+  const [vendo, setVendo] = useState<aplicacao.LinhaHonorario | null>(null)
+  const carregarDemonstrativo = useCallback(() => api.VerDemonstrativo(vendo?.clienteId ?? 0, tela?.mes ?? ''), [vendo, tela?.mes])
 
   const carregar = useCallback(() => {
     api
@@ -74,7 +77,12 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
           <p className="text-muted-foreground text-sm">Contagem das notas de cada cliente no mês e o honorário pela tabela do cliente.</p>
         </div>
         <div className="flex items-center gap-2">
-          <select className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={tela.mes} onChange={(e) => setMes(e.target.value)} aria-label="Mês">
+          <select
+            className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+            value={tela.mes}
+            onChange={(e) => setMes(e.target.value)}
+            aria-label="Mês"
+          >
             {tela.meses.map((o) => (
               <option key={o.valor} value={o.valor}>
                 {o.rotulo}
@@ -155,9 +163,14 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
                 </TableCell>
                 <TableCell className="text-right">
                   {!l.semPlano && (
-                    <Button size="sm" variant="ghost" onClick={() => demonstrativo(l)}>
-                      <FileDown /> {l.fechado ? 'Demonstrativo' : 'Prévia'}
-                    </Button>
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setVendo(l)}>
+                        <Eye /> {l.fechado ? 'Demonstrativo' : 'Prévia'}
+                      </Button>
+                      <Button size="icon" variant="ghost" aria-label={`Salvar PDF de ${l.cliente}`} onClick={() => demonstrativo(l)}>
+                        <FileDown />
+                      </Button>
+                    </div>
                   )}
                 </TableCell>
               </TableRow>
@@ -175,13 +188,23 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
         </Table>
       </div>
 
+      {vendo && (
+        <VisualizadorPDF
+          titulo={`Honorário de ${vendo.cliente} — ${tela.mesRotulo}`}
+          carregar={carregarDemonstrativo}
+          aoSalvar={() => demonstrativo(vendo)}
+          fechar={() => setVendo(null)}
+        />
+      )}
+
       {confirmando && (
         <Dialog open onOpenChange={(a) => !a && setConfirmando(false)}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Fechar {tela.mesRotulo}?</DialogTitle>
               <DialogDescription>
-                Os números de cada cliente com plano ficam congelados e o demonstrativo fica pronto. Cancelamento feito depois entra como ajuste no mês seguinte.
+                Os números de cada cliente com plano ficam congelados e o demonstrativo fica pronto. Cancelamento feito depois entra como ajuste no mês
+                seguinte.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>

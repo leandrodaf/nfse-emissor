@@ -114,6 +114,9 @@ func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
 	if r := c.app.SalvarDemonstrativo(id, mes); !r.OK || !bytes.HasPrefix(c.salvo, []byte("%PDF-")) {
 		t.Fatalf("demonstrativo: %+v", r)
 	}
+	if v := c.app.VerDemonstrativo(id, mes); !v.OK || !strings.HasPrefix(v.Base64, "JVBERi0") {
+		t.Fatalf("ver demonstrativo: %s", v.Erro)
+	}
 	if r := c.app.SalvarDemonstrativo(id, prox); !r.OK {
 		t.Fatalf("demonstrativo prévia: %+v", r)
 	}
