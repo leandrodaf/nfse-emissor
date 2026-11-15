@@ -68,6 +68,33 @@ export default function App() {
     atualizar()
   }
 
+  // Atalhos: menus nativos do Mac (evento "menu:ir") e Ctrl/⌘ + 1–4, vírgula e L.
+  const cofreAberto = Boolean(estado?.cofreAberto && !estado.primeirosPassos)
+  useEffect(() => {
+    if (!cofreAberto) return
+    const ir = (destino: string) => {
+      if (destino === 'bloquear') void bloquear()
+      else navegar({ nome: destino } as Tela)
+    }
+    const desligar = EventsOn('menu:ir', ir)
+    const mapa: Record<string, string> = { '1': 'clientes', '2': 'envios', '3': 'historico', '4': 'honorarios', ',': 'configuracoes', l: 'bloquear' }
+    const tecla = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      const destino = mapa[e.key.toLowerCase()]
+      if (destino) {
+        e.preventDefault()
+        ir(destino)
+      }
+    }
+    window.addEventListener('keydown', tecla)
+    return () => {
+      desligar()
+      window.removeEventListener('keydown', tecla)
+    }
+    // bloquear é recriada a cada render; a referência mais recente basta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cofreAberto, navegar])
+
   let conteudo
   if (!estado) {
     conteudo = null
