@@ -1,8 +1,9 @@
-import { CalendarCheck, Eye, FileDown, Info } from 'lucide-react'
+import { CalendarCheck, Eye, FileDown, Info, SlidersHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SeloCor } from '@/components/Cor'
+import { EditorPlano } from '@/components/EditorPlano'
 import { VisualizadorPDF } from '@/components/VisualizadorPDF'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,7 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
   const [confirmando, setConfirmando] = useState(false)
   const [fechando, setFechando] = useState(false)
   const [vendo, setVendo] = useState<aplicacao.LinhaHonorario | null>(null)
+  const [editandoPadrao, setEditandoPadrao] = useState(false)
   const carregarDemonstrativo = useCallback(() => api.VerDemonstrativo(vendo?.clienteId ?? 0, tela?.mes ?? ''), [vendo, tela?.mes])
 
   const carregar = useCallback(() => {
@@ -93,6 +95,16 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
             <CalendarCheck /> Fechar mês
           </Button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+        <span>
+          <span className="font-medium">Plano padrão do escritório: </span>
+          <span className="text-muted-foreground">{tela.padraoFrase || 'ainda não definido — sem ele, só os clientes com plano próprio têm honorário.'}</span>
+        </span>
+        <Button size="sm" variant="outline" onClick={() => setEditandoPadrao(true)}>
+          <SlidersHorizontal /> {tela.padraoFrase ? 'Editar plano padrão' : 'Definir plano padrão'}
+        </Button>
       </div>
 
       {tela.lembrete && (
@@ -197,6 +209,16 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
         />
       )}
 
+      {editandoPadrao && (
+        <DialogPlanoPadrao
+          fechar={() => setEditandoPadrao(false)}
+          aoSalvar={() => {
+            setEditandoPadrao(false)
+            carregar()
+          }}
+        />
+      )}
+
       {confirmando && (
         <Dialog open onOpenChange={(a) => !a && setConfirmando(false)}>
           <DialogContent>
@@ -219,5 +241,68 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
         </Dialog>
       )}
     </div>
+  )
+}
+
+// Editor do plano padrão do escritório (vale para quem não tem plano próprio).
+function DialogPlanoPadrao({ fechar, aoSalvar }: { fechar: () => void; aoSalvar: () => void }) {
+  const [tela, setTela] = useState<aplicacao.TelaPlanoPadrao | null>(null)
+  const [form, setForm] = useState<aplicacao.PlanoForm | null>(null)
+  const [erros, setErros] = useState<Record<string, string>>({})
+  const [salvando, setSalvando] = useState(false)
+
+  useEffect(() => {
+    api
+      .PlanoPadrao()
+      .then((t) => {
+        setTela(t)
+        setForm(t.form)
+      })
+      .catch((e) => toast.error(String(e)))
+  }, [])
+
+  async function salvar() {
+    if (!form) return
+    setSalvando(true)
+    try {
+      const r = await api.SalvarPlanoPadrao(form)
+      setErros(r.erros ?? {})
+      if (r.erro) toast.error(r.erro)
+      if (r.ok) {
+        toast.success('Plano padrão salvo')
+        aoSalvar()
+      }
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(a) => !a && fechar()}>
+      <DialogContent className="max-h-[92vh] overflow-auto sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Plano padrão do escritório</DialogTitle>
+          <DialogDescription>
+            Vale para todo cliente sem plano próprio
+            {tela ? ` (hoje: ${tela.clientes} ${tela.clientes === 1 ? 'cliente' : 'clientes'})` : ''}. Para um cliente específico, use a aba Honorário dele.
+          </DialogDescription>
+        </DialogHeader>
+        {!tela || !form ? (
+          <Skeleton className="h-64 w-full" />
+        ) : (
+          <EditorPlano
+            titulo="Como o escritório cobra"
+            form={form}
+            setForm={setForm}
+            erros={erros}
+            setErros={setErros}
+            vigencias={tela.vigencias}
+            notasIniciais={tela.notasTipicas}
+            salvando={salvando}
+            aoSalvar={salvar}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

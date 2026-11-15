@@ -28,6 +28,8 @@ type PlanoForm struct {
 	Mensalidade      string `json:"mensalidade"`
 	Minimo           string `json:"minimo"`
 	CanceladasContam bool   `json:"canceladasContam"`
+	// UsaPadrao: o cliente segue o plano padrão do escritório a partir da vigência.
+	UsaPadrao bool `json:"usaPadrao"`
 }
 
 // PlanoLinha é um plano já gravado.
@@ -61,6 +63,8 @@ type TelaHonorarioCliente struct {
 	// NotasTipicas: ponto de partida do simulador (média dos últimos meses ou 30).
 	NotasTipicas int    `json:"notasTipicas"`
 	Aviso        string `json:"aviso"`
+	// Plano padrão do escritório que vale agora ("" se não houver).
+	PadraoFrase string `json:"padraoFrase"`
 }
 
 // HonorarioDoCliente monta a aba Honorário.
@@ -74,6 +78,10 @@ func (a *App) HonorarioDoCliente(clienteID int64) (*TelaHonorarioCliente, error)
 		return nil, err
 	}
 	planos, err := a.banco.PlanosDoCliente(ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	padroes, err := a.banco.PlanosPadrao(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -94,19 +102,25 @@ func (a *App) HonorarioDoCliente(clienteID int64) (*TelaHonorarioCliente, error)
 		t.Vigencias = append(t.Vigencias, Opcao{Valor: m, Rotulo: rotuloMes(m)})
 	}
 
-	vigente := honorario.PlanoDoMes(planos, atual)
+	proprio := honorario.PlanoDoMes(planos, atual)
+	vigente := honorario.PlanoEfetivo(planos, padroes, atual)
 	for _, p := range planos {
 		t.Planos = append(t.Planos, PlanoLinha{
 			Vigencia: p.Vigencia, Rotulo: "desde " + rotuloMes(p.Vigencia), Descricao: descreverPlano(p),
-			Vigente: vigente != nil && p.Vigencia == vigente.Vigencia, PodeRemover: ultimo == "" || p.Vigencia > ultimo,
+			Vigente: proprio != nil && p.Vigencia == proprio.Vigencia, PodeRemover: ultimo == "" || p.Vigencia > ultimo,
 		})
 	}
+	if pp := honorario.PlanoDoMes(padroes, atual); pp != nil {
+		t.PadraoFrase = frasePlano(*pp)
+	}
 
-	// Formulário: parte do plano vigente (reajuste) ou de um plano em branco,
-	// valendo a partir do primeiro mês ainda aberto.
-	t.Form = PlanoForm{CanceladasContam: true, Limite: "0"}
+	// Formulário: parte do plano que vale agora (o próprio ou o padrão) ou de
+	// um plano em branco, valendo a partir do primeiro mês ainda aberto.
+	t.Form = PlanoForm{CanceladasContam: true, Limite: "0", UsaPadrao: proprio == nil || proprio.UsaPadrao}
 	if vigente != nil {
+		usa := t.Form.UsaPadrao
 		t.Form = formDoPlano(*vigente)
+		t.Form.UsaPadrao = usa
 	}
 	t.Form.Vigencia = atual
 	if ultimo != "" && atual <= ultimo {
@@ -121,7 +135,7 @@ func (a *App) HonorarioDoCliente(clienteID int64) (*TelaHonorarioCliente, error)
 		t.MesAtual = fmt.Sprintf("%s · prévia de %s: %s", honorario.Faixa(*vigente, m.calculo.Notas), rotuloMes(atual),
 			formato.Reais(m.calculo.Total))
 	} else {
-		t.Aviso = "Sem plano: o honorário deste cliente não é calculado."
+		t.Aviso = "Sem plano: o honorário deste cliente não é calculado. Defina o plano padrão na tela Honorários ou um plano próprio aqui."
 	}
 	if cli.Ambiente != 1 {
 		t.Aviso = strings.TrimSpace(t.Aviso + " O cliente está no ambiente de testes: notas de teste nunca entram no honorário.")
@@ -146,6 +160,9 @@ func (a *App) SalvarPlano(clienteID int64, f PlanoForm) Resultado {
 		return falha(err)
 	}
 	p, erros := planoDoForm(f)
+	if f.UsaPadrao {
+		p, erros = honorario.Plano{Vigencia: strings.TrimSpace(f.Vigencia), UsaPadrao: true}, map[string]string{}
+	}
 	if e := p.Validar(); e != nil {
 		for k, v := range e {
 			if _, ja := erros[k]; !ja {
@@ -235,6 +252,8 @@ type TelaHonorarios struct {
 	// Lembrete do dia 1: mês anterior ainda aberto.
 	Lembrete string `json:"lembrete"`
 	Previa   bool   `json:"previa"`
+	// PadraoFrase: o plano padrão do escritório no mês ("" = sem padrão).
+	PadraoFrase string `json:"padraoFrase"`
 }
 
 // Honorarios monta a Tela 6 do mês ("" = mês passado, que é o que se fecha).
@@ -257,6 +276,11 @@ func (a *App) Honorarios(mes string) (*TelaHonorarios, error) {
 		return nil, fmt.Errorf("mês inválido")
 	}
 	t := &TelaHonorarios{Mes: mes, MesRotulo: rotuloMes(mes), Linhas: []LinhaHonorario{}, Previa: mes >= atual}
+	if padroes, err := a.banco.PlanosPadrao(ctx); err == nil {
+		if p := honorario.PlanoDoMes(padroes, mes); p != nil {
+			t.PadraoFrase = frasePlano(*p)
+		}
+	}
 	for _, m := range honorario.MesesAte(atual, 13) {
 		r := rotuloMes(m)
 		if m == atual {
@@ -304,6 +328,9 @@ func (a *App) Honorarios(mes string) (*TelaHonorarios, error) {
 				l.Notas, l.Faixa1, l.Faixa2 = m.calculo.Notas, m.calculo.Faixa1, m.calculo.Faixa2
 				l.Honorario = formato.Reais(m.calculo.Total)
 				l.Detalhe = detalheCalculo(m.calculo, len(m.teste))
+				if m.plano.DoPadrao {
+					l.Detalhe = strings.TrimSuffix("plano padrão · "+l.Detalhe, " · ")
+				}
 				total += m.calculo.Total
 			}
 		}
@@ -322,7 +349,7 @@ func (a *App) Honorarios(mes string) (*TelaHonorarios, error) {
 	case mes >= atual:
 		t.PorQueNaoFecha = "O mês ainda não terminou: os números são uma prévia."
 	case comPlano == 0:
-		t.PorQueNaoFecha = "Nenhum cliente tem plano de honorário: cadastre na aba Honorário do cliente."
+		t.PorQueNaoFecha = "Nenhum cliente tem plano de honorário: defina o plano padrão do escritório (botão acima)."
 	case abertos == 0:
 		t.PorQueNaoFecha = "Mês já fechado para todos os clientes com plano."
 	default:
@@ -492,11 +519,11 @@ type mesCalculado struct {
 
 // calcularMes conta as notas do mês (nunca um contador guardado) e aplica o plano.
 func (a *App) calcularMes(ctx context.Context, cli *clientes.Cliente, mes string) (*mesCalculado, error) {
-	planos, err := a.banco.PlanosDoCliente(ctx, cli.ID)
+	plano, err := a.planoEfetivo(ctx, cli.ID, mes)
 	if err != nil {
 		return nil, err
 	}
-	m := &mesCalculado{plano: honorario.PlanoDoMes(planos, mes)}
+	m := &mesCalculado{plano: plano}
 	if m.todas, err = a.banco.NotasDoMes(ctx, cli.ID, mes); err != nil {
 		return nil, err
 	}
@@ -560,11 +587,11 @@ func (a *App) clientesAbertos(ctx context.Context, clis []clientes.Cliente, mes 
 		if _, err := a.banco.FechamentoDoMes(ctx, clis[i].ID, mes); err == nil {
 			continue
 		}
-		planos, err := a.banco.PlanosDoCliente(ctx, clis[i].ID)
+		p, err := a.planoEfetivo(ctx, clis[i].ID, mes)
 		if err != nil {
 			return 0, err
 		}
-		if honorario.PlanoDoMes(planos, mes) != nil {
+		if p != nil {
 			n++
 		}
 	}
@@ -690,6 +717,10 @@ func planoDoForm(f PlanoForm) (honorario.Plano, map[string]string) {
 			p.Limite = n
 		}
 	}
+	// Sem faixas: o valor por nota vale para todas as notas (é o que a tela diz).
+	if p.Limite == 0 {
+		p.ValorAcima = p.ValorAte
+	}
 	return p, erros
 }
 
@@ -719,6 +750,9 @@ func descreverFaixas(p honorario.Plano) string {
 }
 
 func descreverPlano(p honorario.Plano) string {
+	if p.UsaPadrao {
+		return "segue o plano padrão do escritório"
+	}
 	s := descreverFaixas(p)
 	if p.Mensalidade > 0 {
 		s += " + mensalidade " + formato.Reais(p.Mensalidade)
@@ -851,10 +885,12 @@ func (a *App) SimularPlano(f PlanoForm, notas int) SimulacaoPlano {
 	if c.Faixa2 > 0 {
 		s.Faixa = "faixa2"
 	}
-	if p.Limite > 0 || c.Faixa1 > 0 {
+	if p.Limite == 0 {
+		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s", plural(notas, "nota", "notas"), formato.Reais(p.ValorAcima)), formato.Reais(c.ValorFaixa2)})
+	} else {
 		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s", plural(c.Faixa1, "nota", "notas"), formato.Reais(p.ValorAte)), formato.Reais(c.ValorFaixa1)})
 	}
-	if c.Faixa2 > 0 {
+	if c.Faixa2 > 0 && p.Limite > 0 {
 		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s (acima de %d)", plural(c.Faixa2, "nota", "notas"), formato.Reais(p.ValorAcima), p.Limite), formato.Reais(c.ValorFaixa2)})
 	}
 	if c.Mensalidade > 0 {
@@ -909,4 +945,113 @@ func (a *App) notasTipicas(ctx context.Context, clienteID int64) int {
 		return 30
 	}
 	return max(1, soma/meses)
+}
+
+// planoEfetivo resolve o plano do cliente no mês: o próprio ou o padrão do escritório.
+func (a *App) planoEfetivo(ctx context.Context, clienteID int64, mes string) (*honorario.Plano, error) {
+	planos, err := a.banco.PlanosDoCliente(ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	padroes, err := a.banco.PlanosPadrao(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return honorario.PlanoEfetivo(planos, padroes, mes), nil
+}
+
+// ---------- Plano padrão do escritório ----------
+
+// TelaPlanoPadrao é o editor do plano padrão (tela Honorários).
+type TelaPlanoPadrao struct {
+	Form         PlanoForm    `json:"form"`
+	Vigencias    []Opcao      `json:"vigencias"`
+	Planos       []PlanoLinha `json:"planos"`
+	NotasTipicas int          `json:"notasTipicas"`
+	// Clientes que seguem o padrão agora.
+	Clientes int `json:"clientes"`
+}
+
+// PlanoPadrao monta o editor do plano padrão.
+func (a *App) PlanoPadrao() (*TelaPlanoPadrao, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	ctx := a.ctx
+	padroes, err := a.banco.PlanosPadrao(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ultimo, err := a.banco.UltimoMesFechadoGeral(ctx)
+	if err != nil {
+		return nil, err
+	}
+	atual := a.mesAtual()
+	t := &TelaPlanoPadrao{Planos: []PlanoLinha{}, NotasTipicas: 30}
+	primeiro := atual
+	if ultimo != "" && proximoMes(ultimo) > primeiro {
+		primeiro = proximoMes(ultimo)
+	}
+	for _, m := range mesesEntre(primeiro, primeiro, 12) {
+		t.Vigencias = append(t.Vigencias, Opcao{Valor: m, Rotulo: rotuloMes(m)})
+	}
+	vigente := honorario.PlanoDoMes(padroes, atual)
+	for _, p := range padroes {
+		t.Planos = append(t.Planos, PlanoLinha{Vigencia: p.Vigencia, Rotulo: "desde " + rotuloMes(p.Vigencia), Descricao: descreverPlano(p),
+			Vigente: vigente != nil && p.Vigencia == vigente.Vigencia, PodeRemover: ultimo == "" || p.Vigencia > ultimo})
+	}
+	t.Form = PlanoForm{CanceladasContam: true, Limite: "0"}
+	if vigente != nil {
+		t.Form = formDoPlano(*vigente)
+	}
+	t.Form.Vigencia = primeiro
+	clis, err := a.banco.ListarClientes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range clis {
+		if p, err := a.planoEfetivo(ctx, clis[i].ID, atual); err == nil && p != nil && p.DoPadrao {
+			t.Clientes++
+		}
+	}
+	return t, nil
+}
+
+// SalvarPlanoPadrao grava o plano padrão a partir da vigência escolhida.
+func (a *App) SalvarPlanoPadrao(f PlanoForm) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	f.UsaPadrao = false
+	p, erros := planoDoForm(f)
+	if e := p.Validar(); e != nil {
+		for k, v := range e {
+			if _, ja := erros[k]; !ja {
+				erros[k] = v
+			}
+		}
+	}
+	if len(erros) > 0 {
+		return errosCampo(erros)
+	}
+	if err := a.banco.SalvarPlanoPadrao(a.ctx, p); err != nil {
+		if errors.Is(err, store.ErrVigenciaFechada) {
+			return errosCampo(map[string]string{"vigencia": "já há cliente com este mês fechado: escolha um mês depois"})
+		}
+		return falha(err)
+	}
+	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Plano padrão de honorário salvo", 0, 0,
+		"desde "+rotuloMes(p.Vigencia)+": "+descreverPlano(p))
+	return Resultado{OK: true}
+}
+
+// RemoverPlanoPadrao apaga um plano padrão que ainda não valeu em mês fechado.
+func (a *App) RemoverPlanoPadrao(vigencia string) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	if err := a.banco.RemoverPlanoPadrao(a.ctx, vigencia); err != nil {
+		return falha(err)
+	}
+	return Resultado{OK: true}
 }
