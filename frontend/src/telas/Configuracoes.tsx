@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Campo } from '@/components/Campo'
+import { EntrarComGoogle } from '@/components/EntrarComGoogle'
 import { SecaoBackup } from '@/components/SecaoBackup'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -47,6 +48,7 @@ export function Configuracoes() {
           <AlertDescription>{tela.simulador}</AlertDescription>
         </Alert>
       )}
+      <EntrarComGoogle aoConectar={carregar} />
       <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
       {/* Recria o formulário quando o backend devolve a conta salva. */}
       <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />
@@ -58,7 +60,7 @@ export function Configuracoes() {
           <CardDescription>Cópia criptografada do banco, das notas e dos certificados, todo dia e depois de cada lote em produção.</CardDescription>
         </CardHeader>
         <CardContent>
-          <SecaoBackup />
+          <SecaoBackup key={tela.email.via} />
         </CardContent>
       </Card>
       <SecaoSenha />
@@ -194,7 +196,7 @@ function SecaoEmail({ tela, aoMudar }: { tela: aplicacao.TelaConfiguracoes; aoMu
       <CardContent className="grid gap-4">
         {tela.emailConfigurado && (
           <p className="flex items-center gap-2 text-sm text-emerald-700">
-            <CheckCircle2 className="size-4" /> Pronto: os e-mails saem por {tela.email.remetente} ({tela.email.servidor}).
+            <CheckCircle2 className="size-4" /> Pronto: os e-mails saem por {tela.email.remetente} ({tela.email.via === 'google' ? 'conta Google' : tela.email.servidor}).
           </p>
         )}
         <AssistenteEmail nomeAtual={f.nome} aoConfigurar={aoMudar} />

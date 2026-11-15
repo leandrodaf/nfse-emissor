@@ -126,3 +126,22 @@ func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
 		t.Fatalf("histórico do cliente: %+v", tela)
 	}
 }
+
+func TestSimularPlano(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	s := c.app.SimularPlano(PlanoForm{ValorAte: "5,00", Limite: "30", ValorAcima: "3,00"}, 40)
+	if !s.OK || s.Total != "R$ 180,00" || s.Faixa != "faixa2" || len(s.Linhas) != 2 ||
+		s.Frase != "R$ 5,00 por nota até 30 notas no mês; a partir da 31ª, R$ 3,00 por nota." {
+		t.Fatalf("exemplo da spec: %+v", s)
+	}
+	if s.Linhas[1].Descricao != "10 notas × R$ 3,00 (acima de 30)" || s.PorNota != "R$ 4,50 por nota, em média" {
+		t.Fatalf("linhas: %+v", s)
+	}
+	s = c.app.SimularPlano(PlanoForm{ValorAte: "5,00", Limite: "30", ValorAcima: "3,00", Mensalidade: "20,00", Minimo: "100,00"}, 4)
+	if s.Total != "R$ 100,00" || s.Faixa != "faixa1" || !strings.Contains(s.Frase, "nunca menos que R$ 100,00") {
+		t.Fatalf("mínimo: %+v", s)
+	}
+	if s := c.app.SimularPlano(PlanoForm{ValorAte: "abc", Limite: "30"}, 10); s.OK || s.Erros["valorAte"] == "" {
+		t.Fatalf("erro: %+v", s)
+	}
+}

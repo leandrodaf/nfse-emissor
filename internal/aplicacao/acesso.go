@@ -81,6 +81,7 @@ func (a *App) CriarCofre(senha, confirmacao string) Resultado {
 		}
 		return falha(err)
 	}
+	a.carregarGoogle(a.ctx)
 	a.iniciarFila()
 	a.iniciarCarteiro()
 	a.iniciarGuardiao()
@@ -96,6 +97,7 @@ func (a *App) AbrirCofre(senha string) Resultado {
 		return falha(err)
 	}
 	// A fila precisa decifrar os certificados: só liga com o cofre aberto.
+	a.carregarGoogle(a.ctx)
 	a.iniciarFila()
 	a.iniciarCarteiro()
 	a.iniciarGuardiao()

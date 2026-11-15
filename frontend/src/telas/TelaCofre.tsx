@@ -1,5 +1,5 @@
 import { ArchiveRestore, LockKeyhole, ShieldCheck } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 
 import { Campo } from '@/components/Campo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -93,6 +93,33 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
   const [erros, setErros] = useState<Record<string, string>>({})
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [googleDisponivel, setGoogleDisponivel] = useState(false)
+  const [copiasDrive, setCopiasDrive] = useState<aplicacao.CopiaLinha[] | null>(null)
+  const [daNuvem, setDaNuvem] = useState('')
+
+  useEffect(() => {
+    api
+      .ContaGoogle()
+      .then((g) => setGoogleDisponivel(g.disponivel))
+      .catch(() => {})
+  }, [])
+
+  async function buscarNoDrive() {
+    setErro('')
+    setEnviando(true)
+    try {
+      const l = await api.CopiasNoGoogle()
+      setCopiasDrive(l)
+      if (l.length > 0) {
+        setDaNuvem(l[0].nome)
+        setInfo({ ok: true, criado: l[0].quando, clientes: 0, notas: 0, app: '' } as aplicacao.InfoRestauracao)
+      } else setErro('Nenhuma cópia do app no seu Google Drive.')
+    } catch (e) {
+      setErro(String(e))
+    } finally {
+      setEnviando(false)
+    }
+  }
 
   async function escolher(f: File | undefined) {
     if (!f) return
@@ -105,7 +132,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
     e.preventDefault()
     setEnviando(true)
     try {
-      const r = await api.RestaurarBackup(arquivo, senhaBackup, senhaMestra)
+      const r = daNuvem ? await api.RestaurarDoGoogle(daNuvem, senhaBackup, senhaMestra) : await api.RestaurarBackup(arquivo, senhaBackup, senhaMestra)
       setErros(r.erros ?? {})
       setErro(r.erro ?? '')
       if (r.ok) aoAbrir()
@@ -125,9 +152,23 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
         </CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={restaurar}>
-            <input type="file" accept=".nfsebak" className="text-sm" onChange={(e) => escolher(e.target.files?.[0])} />
+            {googleDisponivel && (
+              <Button type="button" variant="outline" onClick={buscarNoDrive} disabled={enviando}>
+                Buscar no meu Google Drive
+              </Button>
+            )}
+            {copiasDrive && copiasDrive.length > 0 && (
+              <select className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
+                {copiasDrive.map((c) => (
+                  <option key={c.nome} value={c.nome}>
+                    {c.quando} ({c.tamanho})
+                  </option>
+                ))}
+              </select>
+            )}
+            {!daNuvem && <input type="file" accept=".nfsebak" className="text-sm" onChange={(e) => escolher(e.target.files?.[0])} />}
             {info && !info.ok && <p className="text-destructive text-sm">{info.erro}</p>}
-            {info?.ok && (
+            {info?.ok && !daNuvem && (
               <p className="text-muted-foreground text-sm">
                 Cópia de {info.criado}: {info.clientes} clientes, {info.notas} notas emitidas.
               </p>

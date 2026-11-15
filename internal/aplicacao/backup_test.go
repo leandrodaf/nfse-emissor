@@ -52,17 +52,17 @@ func TestBackupERestauracao(t *testing.T) {
 	if s := c.app.StatusBackup(); s.Configurado || !s.Alerta {
 		t.Fatalf("sem backup: %+v", s)
 	}
-	r := c.app.ConfigurarBackup("curta", "curta", "/nao/existe")
+	r := c.app.ConfigurarBackup("curta", "curta", "pasta", "/nao/existe")
 	if r.OK || r.Erros["senha"] == "" || r.Erros["pasta"] == "" {
 		t.Fatalf("erros: %+v", r)
 	}
-	if r := c.app.ConfigurarBackup("senha mestra boa", "senha mestra boa", pasta); r.OK || !strings.Contains(r.Erros["senha"], "diferente da senha mestra") {
+	if r := c.app.ConfigurarBackup("senha mestra boa", "senha mestra boa", "pasta", pasta); r.OK || !strings.Contains(r.Erros["senha"], "diferente da senha mestra") {
 		t.Fatalf("igual à mestra: %+v", r)
 	}
-	if r := c.app.ConfigurarBackup("senha de backup boa", "outra coisa!!", pasta); r.OK || r.Erros["confirmacao"] == "" {
+	if r := c.app.ConfigurarBackup("senha de backup boa", "outra coisa!!", "pasta", pasta); r.OK || r.Erros["confirmacao"] == "" {
 		t.Fatalf("confirmação: %+v", r)
 	}
-	if r := c.app.ConfigurarBackup("senha de backup boa", "senha de backup boa", pasta); !r.OK {
+	if r := c.app.ConfigurarBackup("senha de backup boa", "senha de backup boa", "pasta", pasta); !r.OK {
 		t.Fatalf("configurar: %+v", r)
 	}
 	if l := copiasNa(t, pasta); len(l) != 1 {
@@ -79,8 +79,12 @@ func TestBackupERestauracao(t *testing.T) {
 	})
 	arquivoBackup, _ := os.ReadFile(copiasNa(t, pasta)[0])
 
-	// Nota emitida DEPOIS da cópia: a restauração precisa pular o número dela.
+	// Notas emitidas DEPOIS da cópia: a restauração precisa pular os números delas.
 	c.emitir(t, id, "85,00", "90,00")
+	esperar(t, "as três notas emitidas", func() bool {
+		h, _ := c.app.Historico(FiltroHistorico{ClienteID: id})
+		return h != nil && h.Quantidade == 3
+	})
 	// Um dia depois o guardião faz a cópia diária sozinho.
 	deslocamento.Store(int64(25 * time.Hour))
 	esperar(t, "cópia diária", func() bool { return len(copiasNa(t, pasta)) == 2 })

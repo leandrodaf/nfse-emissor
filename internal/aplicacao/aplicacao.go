@@ -26,6 +26,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
 	"github.com/leandrodaf/nfse-emissor/internal/email"
 	"github.com/leandrodaf/nfse-emissor/internal/fila"
+	"github.com/leandrodaf/nfse-emissor/internal/google"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
@@ -57,6 +58,12 @@ type Config struct {
 	// TLSEmail: autoridades para o servidor de e-mail (nil = as do sistema; os testes passam a sua).
 	TLSEmail     *tls.Config
 	EsperasEmail []time.Duration
+	// Google: credenciais do app no Google Cloud (vazio = sem "Entrar com Google").
+	Google google.Credenciais
+	// GoogleEndpoints: endereços do Google (zero = reais; os testes usam um falso).
+	GoogleEndpoints google.Endpoints
+	// AbrirNavegador abre um endereço no navegador do sistema (login do Google).
+	AbrirNavegador func(url string) error
 	// EscolherPasta abre o seletor de pasta do sistema ("" se cancelado).
 	EscolherPasta func(titulo string) (string, error)
 	// KDFBackup substitui o Argon2 da senha de backup (os testes usam um leve).
@@ -98,6 +105,8 @@ type App struct {
 	guardiaoMu    sync.Mutex
 	pararGuardiao context.CancelFunc
 	guardiaoFeito chan struct{}
+
+	google *google.Google // nil = build sem login do Google
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -116,7 +125,11 @@ func Nova(cfg Config) *App {
 	if cfg.OpcoesSefin == nil {
 		cfg.OpcoesSefin = func(a ambiente.Ambiente) sefin.Opcoes { return sefin.Opcoes{Ambiente: a} }
 	}
-	return &App{cfg: cfg, ctx: context.Background()}
+	a := &App{cfg: cfg, ctx: context.Background()}
+	if cfg.Google.Disponivel() {
+		a.google = google.Novo(cfg.Google, cfg.GoogleEndpoints, nil)
+	}
+	return a
 }
 
 // Iniciar abre o banco. O Wails chama no startup; os testes chamam direto.

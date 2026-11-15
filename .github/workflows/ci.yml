@@ -172,9 +172,14 @@ jobs:
         run: go test ./...
 
       - name: Build do app e do provadps
+        env:
+          # Login do Google (opcional): sem os segredos o botão "Entrar com Google" some.
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
+          ldflags="-X main.googleClientID=$GOOGLE_CLIENT_ID -X main.googleClientSecret=$GOOGLE_CLIENT_SECRET"
           # No Mac, binário universal: roda em Apple Silicon e em Intel.
-          if [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal; else wails build; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal -ldflags "$ldflags"; else wails build -ldflags "$ldflags"; fi
           ext=""
           if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
           go build -o "build/bin/provadps$ext" ./cmd/provadps
