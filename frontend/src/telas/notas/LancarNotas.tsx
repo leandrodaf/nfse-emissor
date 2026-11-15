@@ -63,7 +63,7 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
           <h1 className="text-xl font-semibold">Lançar notas</h1>
           <p className="text-muted-foreground text-sm">
             {tela.total} em rascunho
-            {tela.faixa && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-sky-800">{tela.faixa}</span>}
+            {tela.faixa && <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300">{tela.faixa}</span>}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -196,7 +196,7 @@ function SecaoEmail({ tela, aoMudar }: { tela: aplicacao.TelaConfiguracoes; aoMu
       </CardHeader>
       <CardContent className="grid gap-4">
         {tela.emailConfigurado && (
-          <p className="flex items-center gap-2 text-sm text-emerald-700">
+          <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
             <CheckCircle2 className="size-4" /> Pronto: os e-mails saem por {tela.email.remetente} ({tela.email.via === 'google' ? 'conta Google' : tela.email.servidor}).
           </p>
         )}
@@ -218,7 +218,7 @@ function SecaoEmail({ tela, aoMudar }: { tela: aplicacao.TelaConfiguracoes; aoMu
                 <Label htmlFor="seguranca">Segurança</Label>
                 <select
                   id="seguranca"
-                  className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+                  className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs"
                   value={f.seguranca}
                   onChange={(e) => mudar('seguranca', e.target.value)}
                 >

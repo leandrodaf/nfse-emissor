@@ -2,6 +2,7 @@ package aplicacao
 
 import (
 	"errors"
+	"runtime"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
@@ -28,6 +29,8 @@ type Estado struct {
 	Ambiente    InfoAmbiente `json:"ambiente"`
 	CofreCriado bool         `json:"cofreCriado"`
 	CofreAberto bool         `json:"cofreAberto"`
+	// Plataforma: "darwin", "windows" ou "linux" (a tela liga o vidro onde existe).
+	Plataforma string `json:"plataforma"`
 	// Aviso geral (ex.: conferindo a numeração depois de restaurar um backup).
 	Aviso string `json:"aviso,omitempty"`
 	// PrimeirosPassos: mostrar o guia de configuração inicial (e-mail, backup).
@@ -38,7 +41,7 @@ type Estado struct {
 
 // Estado atual do app.
 func (a *App) Estado() Estado {
-	e := Estado{Versao: a.cfg.Versao, Ambiente: a.infoAmbiente(ambiente.Padrao)}
+	e := Estado{Versao: a.cfg.Versao, Ambiente: a.infoAmbiente(ambiente.Padrao), Plataforma: runtime.GOOS}
 	if a.erroBanco != nil {
 		e.Erro = "O banco de dados não abriu: " + a.erroBanco.Error()
 		return e

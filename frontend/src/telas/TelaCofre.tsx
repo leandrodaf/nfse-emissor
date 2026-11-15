@@ -158,7 +158,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
               </Button>
             )}
             {copiasDrive && copiasDrive.length > 0 && (
-              <select className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
+              <select className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
                 {copiasDrive.map((c) => (
                   <option key={c.nome} value={c.nome}>
                     {c.quando} ({c.tamanho})

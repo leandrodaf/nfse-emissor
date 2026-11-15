@@ -1,12 +1,11 @@
-import { ArrowLeft, Lock, Settings } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { AvisoConexao } from '@/components/AvisoConexao'
 import { BarraCliente } from '@/components/BarraCliente'
+import { BarraLateral } from '@/components/BarraLateral'
 import { FaixaAmbiente } from '@/components/FaixaAmbiente'
-import { FilaStatus } from '@/components/FilaStatus'
 import { ProtecaoDeErro } from '@/components/ProtecaoDeErro'
-import { RodapeBackup } from '@/components/RodapeBackup'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -39,7 +38,10 @@ export default function App() {
   const tela = historico[historico.length - 1]
 
   const atualizar = useCallback(() => {
-    api.Estado().then(setEstado)
+    api.Estado().then((e) => {
+      document.documentElement.dataset.plataforma = e.plataforma
+      setEstado(e)
+    })
   }, [])
   useEffect(atualizar, [atualizar])
   // O guardião do backup avisa quando termina a conferência depois de uma restauração.
@@ -91,80 +93,64 @@ export default function App() {
   }
 
   const naAreaDoCliente = Boolean(estado?.cofreAberto) && 'id' in tela
+  const comMenu = Boolean(estado?.cofreAberto && !estado.primeirosPassos)
+  const mac = estado?.plataforma === 'darwin'
 
   return (
-    <div className="bg-background flex min-h-svh flex-col">
-      <FaixaAmbiente ambiente={estado?.ambiente} />
-      <header className="flex items-center justify-between gap-4 border-b px-6 py-2.5">
-        <div className="flex items-center gap-6">
-          <span className="font-semibold">
-            Emissor NFS-e <span className="text-muted-foreground text-xs font-normal">v{estado?.versao}</span>
-          </span>
-          {estado?.cofreAberto && !estado.primeirosPassos && (
-            <nav className="flex items-center gap-1 text-sm" aria-label="Menu">
-              <ItemMenu ativo={tela.nome === 'clientes' || naAreaDoCliente} onClick={() => navegar({ nome: 'clientes' })}>
-                Clientes
-              </ItemMenu>
-              <ItemMenu ativo={tela.nome === 'envios'} onClick={() => navegar({ nome: 'envios' })}>
-                Envios
-              </ItemMenu>
-              <ItemMenu ativo={tela.nome === 'historico'} onClick={() => navegar({ nome: 'historico' })}>
-                Histórico
-              </ItemMenu>
-              <ItemMenu ativo={tela.nome === 'honorarios'} onClick={() => navegar({ nome: 'honorarios' })}>
-                Honorários
-              </ItemMenu>
-              {historico.length > 1 && (
-                <Button variant="ghost" size="sm" className="text-muted-foreground ml-2" onClick={voltar}>
-                  <ArrowLeft /> Voltar
-                </Button>
+    <div className="flex h-svh overflow-hidden">
+      {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} versao={estado?.versao ?? ''} mac={mac} />}
+      <div className="bg-background flex min-w-0 flex-1 flex-col">
+        <FaixaAmbiente ambiente={estado?.ambiente} />
+        {/* Barra de ferramentas: arrasta a janela, voltar, caminho e abas do cliente. */}
+        <header className={cn('arrastavel flex h-[46px] shrink-0 items-center gap-3 border-b px-4', !comMenu && mac && 'pl-[84px]')}>
+          {comMenu ? (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={voltar}
+                disabled={historico.length <= 1}
+                aria-label="Voltar"
+                title="Voltar"
+                className="text-foreground/70"
+              >
+                <ChevronLeft className="size-5" />
+              </Button>
+              {naAreaDoCliente ? (
+                <ProtecaoDeErro key={`barra-${clienteDa(tela)}`} aoVoltarAoInicio={() => navegar({ nome: 'clientes' })}>
+                  <BarraCliente tela={tela} clienteID={clienteDa(tela)} navegar={navegar} />
+                </ProtecaoDeErro>
+              ) : (
+                <span className="text-[13px] font-semibold">{tituloDa(tela)}</span>
               )}
-            </nav>
+            </>
+          ) : (
+            <span className="text-[13px] font-semibold">Emissor NFS-e</span>
           )}
-        </div>
-        {estado?.cofreAberto && (
-          <div className="flex items-center gap-3">
-            <FilaStatus aoAbrir={() => navegar({ nome: 'envios' })} />
-            <Button
-              variant={tela.nome === 'configuracoes' ? 'secondary' : 'ghost'}
-              size="icon"
-              aria-label="Configurações"
-              title="Configurações"
-              onClick={() => navegar({ nome: 'configuracoes' })}
-            >
-              <Settings />
-            </Button>
-            <Button variant="ghost" size="sm" onClick={bloquear}>
-              <Lock /> Bloquear
-            </Button>
+        </header>
+        {estado?.cofreAberto && <AvisoConexao />}
+        {estado?.aviso && <div className="bg-amber-500/10 px-6 py-2 text-[13px] text-amber-800 dark:text-amber-300">{estado.aviso}</div>}
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div key={`${tela.nome}-${'id' in tela ? tela.id : ''}-${'notaId' in tela ? tela.notaId : ''}-${estado?.cofreAberto}`} className="animate-entrar flex flex-1 flex-col">
+            {conteudo}
           </div>
-        )}
-      </header>
-      {naAreaDoCliente && (
-        <ProtecaoDeErro key={`barra-${clienteDa(tela)}`} aoVoltarAoInicio={() => navegar({ nome: 'clientes' })}>
-          <BarraCliente tela={tela} clienteID={clienteDa(tela)} navegar={navegar} />
-        </ProtecaoDeErro>
-      )}
-      {estado?.cofreAberto && <AvisoConexao />}
-      {estado?.aviso && (
-        <div className="bg-amber-50 px-6 py-2 text-sm text-amber-900">{estado.aviso}</div>
-      )}
-      <main className="flex flex-1 flex-col">{conteudo}</main>
-      {estado?.cofreAberto && !estado.primeirosPassos && <RodapeBackup aoAbrir={() => navegar({ nome: 'configuracoes' })} />}
-      <Toaster richColors position="bottom-right" />
+        </main>
+      </div>
+      <Toaster position="bottom-right" />
     </div>
   )
 }
 
-function ItemMenu({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn('rounded-md px-3 py-1.5', ativo ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground')}
-    >
-      {children}
-    </button>
-  )
+const titulos: Record<string, string> = {
+  clientes: 'Clientes',
+  envios: 'Envios',
+  historico: 'Histórico',
+  honorarios: 'Honorários',
+  configuracoes: 'Configurações',
+}
+
+function tituloDa(tela: Tela): string {
+  return titulos[tela.nome] ?? ''
 }
 
 function ConteudoDaTela({ tela, navegar, substituir }: { tela: Tela; navegar: (t: Tela) => void; substituir: (t: Tela) => void }) {

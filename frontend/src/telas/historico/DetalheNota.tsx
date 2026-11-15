@@ -172,7 +172,7 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
             <Label htmlFor="motivo">Motivo</Label>
             <select
               id="motivo"
-              className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+              className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs"
               value={motivo}
               onChange={(e) => (setMotivo(e.target.value), limpar('motivo'))}
             >
