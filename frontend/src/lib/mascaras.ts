@@ -9,60 +9,68 @@ function milhar(digitos: string): string {
   return digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
 
-// Dinheiro: "1234,5" → "1.234,5"; ao sair do campo, completarDinheiro põe as
-// duas casas ("85" → "85,00").
+// Dinheiro no modelo "caixa eletrônico" (o dos grandes sites brasileiros):
+// cada dígito digitado entra pela direita, nos centavos. Digitar 5 → "0,05",
+// depois 0 → "0,50", depois 0 → "5,00"; 8500 → "85,00". Apagar tira o último
+// dígito ("85,00" → "8,50"). A vírgula fica sempre nos centavos e o milhar
+// aparece sozinho ("1.234,56").
 //
-// 'anterior' é o texto que estava no campo. Quando a mudança é uma tecla
-// (digitar ou apagar um caractere), os pontos no campo são os de milhar que a
-// própria máscara pôs: são tirados e refeitos, e um ponto digitado vira
-// vírgula (teclado numérico). Só quando o texto é colado valem as regras do
-// backend para ler o ponto: seguido de 1 ou 2 dígitos no fim é decimal
-// ("85.50"), seguido de 3 é milhar ("1.200"), e "1,234.56" (americano) vira
-// "1.234,56". Nunca descarta dígito em silêncio: com mais de 2 casas o texto
-// fica como está e o backend recusa com mensagem clara.
+// Colar é diferente de digitar ('anterior' é o que estava no campo): um valor
+// colado com vírgula ou ponto é lido pelas mesmas regras do backend ("85.5" →
+// "85,50", "1.200" → "1.200,00", "1,234.56" → "1.234,56"); colado só com
+// números é em reais ("85" → "85,00").
 export function mascaraDinheiro(v: string, anterior?: string): string {
-  let t = v.replace(/[^\d,.]/g, '')
-  // Uma tecla insere ou apaga no máximo um caractere num lugar só: o resto do
-  // texto (começo e fim) fica igual. Colar por cima muda mais que isso.
+  // Colar (mudança de mais de um caractere), exceto digitar um dígito por cima
+  // de tudo selecionado, que recomeça do jeito caixa eletrônico.
+  if (anterior !== undefined && !umaTecla(v, anterior) && v.length > 1) return lerColado(v)
+  const digitos = soDigitos(v).replace(/^0+/, '')
+  if (!digitos) return ''
+  return formatarCentavos(digitos)
+}
+
+// Formata uma sequência de dígitos (centavos) como "1.234,56".
+function formatarCentavos(digitos: string): string {
+  const d = digitos.padStart(3, '0')
+  const inteiro = d.slice(0, -2).replace(/^0+(?=\d)/, '')
+  return `${milhar(inteiro)},${d.slice(-2)}`
+}
+
+// Uma tecla insere ou apaga no máximo um caractere num lugar só.
+function umaTecla(v: string, anterior: string): boolean {
   let pos = 0
-  let tecla = false
-  if (anterior !== undefined) {
-    while (pos < v.length && pos < anterior.length && v[pos] === anterior[pos]) pos++
-    let fim = 0
-    while (fim < v.length - pos && fim < anterior.length - pos && v[v.length - 1 - fim] === anterior[anterior.length - 1 - fim]) fim++
-    tecla = v.length - pos - fim <= 1 && anterior.length - pos - fim <= 1
-  }
-  if (tecla && anterior !== undefined) {
-    const digitouPonto = v.length === anterior.length + 1 && v[pos] === '.'
-    let s = v
-    if (digitouPonto) s = anterior.includes(',') ? v.slice(0, pos) + v.slice(pos + 1) : v.slice(0, pos) + ',' + v.slice(pos + 1)
-    t = s.replace(/[^\d,]/g, '')
-  } else if (t.includes(',') && t.lastIndexOf('.') > t.lastIndexOf(',')) {
+  while (pos < v.length && pos < anterior.length && v[pos] === anterior[pos]) pos++
+  let fim = 0
+  while (fim < v.length - pos && fim < anterior.length - pos && v[v.length - 1 - fim] === anterior[anterior.length - 1 - fim]) fim++
+  return v.length - pos - fim <= 1 && anterior.length - pos - fim <= 1
+}
+
+// Valor colado: mesmas regras do backend para ponto e vírgula.
+function lerColado(v: string): string {
+  let t = v.replace(/[^\d,.]/g, '')
+  if (!t) return ''
+  if (t.includes(',') && t.lastIndexOf('.') > t.lastIndexOf(',')) {
     t = t.replace(/,/g, '').replace(/\.(\d*)$/, ',$1') // 1,234.56
   } else if (!t.includes(',')) {
-    if (t.endsWith('.')) t = t.slice(0, -1) + ','
-    else {
-      const m = t.match(/^(.*)\.(\d{1,2})$/)
-      if (m) t = `${m[1]},${m[2]}`
-    }
+    const m = t.match(/^(.*)\.(\d{1,2})$/)
+    t = m ? `${m[1]},${m[2]}` : t
   }
   const [inteiroBruto, ...resto] = t.split(',')
-  const inteiro = soDigitos(inteiroBruto).replace(/^0+(?=\d)/, '')
-  if (resto.length === 0) return milhar(inteiro)
+  const inteiro = soDigitos(inteiroBruto).replace(/^0+(?=\d)/, '') || '0'
   const decimais = soDigitos(resto.join(''))
-  return `${milhar(inteiro || '0')},${decimais}`
+  // Mais de 2 casas: não adivinha (o backend recusa com mensagem clara).
+  if (decimais.length > 2) return `${milhar(inteiro)},${decimais}`
+  return formatarCentavos(inteiro + decimais.padEnd(2, '0'))
 }
 
-// Completa as casas decimais ao sair do campo: "85" → "85,00", "85,5" → "85,50".
+// Completa as casas decimais ao sair do campo (valores vindos de fora, como
+// "85" ou "85,5"); o que já está no formato fica como está.
 export function completarDinheiro(v: string): string {
   if (!v.trim()) return ''
-  const m = mascaraDinheiro(v)
-  const [inteiro, dec = ''] = m.split(',')
-  if (dec.length > 2) return m // mais de 2 casas: o backend recusa com a mensagem certa
-  return `${inteiro || '0'},${dec.padEnd(2, '0')}`
+  if (/^\d{1,3}(\.\d{3})*,\d{2}$/.test(v)) return v
+  return lerColado(v)
 }
 
-// Percentual com duas casas ("6,00"), sem separador de milhar.
+// Percentual com duas casas, no mesmo modelo do dinheiro (600 → "6,00").
 export function mascaraPercentual(v: string, anterior?: string): string {
   return mascaraDinheiro(v, anterior).replace(/\./g, '')
 }
