@@ -356,11 +356,16 @@ func (s *Store) ReservarParaNota(ctx context.Context, notaID int64, r Reserva, m
 	})
 }
 
-// Agendar marca nova tentativa da nota (continua na fila).
-func (s *Store) Agendar(ctx context.Context, notaID int64, quando time.Time, consultasNegativas int, mensagem string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE notas SET proxima_tentativa = ?, tentativas = tentativas + 1,
+// Agendar marca nova tentativa da nota (continua na fila). contarTentativa
+// soma uma tentativa de envio; a consulta de uma DPS incerta não conta.
+func (s *Store) Agendar(ctx context.Context, notaID int64, quando time.Time, consultasNegativas int, mensagem string, contarTentativa bool) error {
+	soma := 0
+	if contarTentativa {
+		soma = 1
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE notas SET proxima_tentativa = ?, tentativas = tentativas + ?,
 		consultas_negativas = ?, mensagem = ?, versao = versao + 1, atualizado_em = ?
-		WHERE id = ? AND estado = 'na_fila'`, quando.UTC().Format(time.RFC3339Nano), consultasNegativas, mensagem,
+		WHERE id = ? AND estado = 'na_fila'`, quando.UTC().Format(time.RFC3339Nano), soma, consultasNegativas, mensagem,
 		agoraTexto(s), notaID)
 	return err
 }

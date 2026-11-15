@@ -116,7 +116,7 @@ func TestFilaUmaPorClienteNaOrdem(t *testing.T) {
 		t.Fatalf("ignorando cliente em andamento: %+v", prox)
 	}
 	// A da frente agendada para depois: a de trás espera (ordem da numeração).
-	_ = s.Agendar(ctx, ids[0], agora.Add(time.Hour), 0, "sem resposta")
+	_ = s.Agendar(ctx, ids[0], agora.Add(time.Hour), 0, "sem resposta", true)
 	if prox, _ := s.ProximasDaFila(ctx, agora, []int64{b.ID}); len(prox) != 0 {
 		t.Fatalf("a de trás não pode passar na frente: %+v", prox)
 	}

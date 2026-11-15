@@ -1,0 +1,199 @@
+// Package sefinteste é um governo falso para testes: imita a Sefin Nacional e
+// o ADN com mTLS, guarda as DPS recebidas pelo Id e deixa programar falhas.
+package sefinteste
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/sefin"
+)
+
+// Comportamento de um POST /nfse.
+type Comportamento int
+
+const (
+	Emitir        Comportamento = iota // gera a nota
+	Rejeitar                           // rejeita com o código em CodigoRejeicao
+	Falhar                             // HTTP 503, sem gerar nota
+	GerarEPerder                       // gera a nota e responde 503 (resposta "perdida")
+	RecusarAcesso                      // HTTP 403 (certificado recusado)
+)
+
+// Governo falso.
+type Governo struct {
+	srv    *httptest.Server
+	raizes *x509.CertPool
+
+	mu sync.Mutex
+	// Roteiro: comportamento de cada POST, em ordem; depois do fim, Emitir.
+	Roteiro        []Comportamento
+	CodigoRejeicao string
+	// Atraso de cada POST (para medir concorrência).
+	Atraso time.Duration
+
+	Recebidos [][]byte          // XMLs recebidos em POST, em ordem
+	Emitidas  map[string]string // Id da DPS → chave
+	Ordem     []string          // Ids na ordem em que foram emitidos
+
+	emCurso    int
+	MaxEmCurso int
+	porCNPJ    map[string]int
+	MaxPorCNPJ int
+	Consultas  int // HEAD + GET em /dps
+}
+
+var reID = regexp.MustCompile(`Id="(DPS[0-9A-Z]{42})"`)
+
+// Novo sobe o governo falso (exige certificado de cliente).
+func Novo(t testing.TB) *Governo {
+	t.Helper()
+	g := &Governo{Emitidas: map[string]string{}, porCNPJ: map[string]int{}, CodigoRejeicao: "E0206"}
+	g.srv = httptest.NewUnstartedServer(http.HandlerFunc(g.servir))
+	g.srv.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	g.srv.StartTLS()
+	t.Cleanup(g.srv.Close)
+	g.raizes = x509.NewCertPool()
+	g.raizes.AddCert(g.srv.Certificate())
+	return g
+}
+
+// Opcoes do cliente sefin apontando para este governo.
+func (g *Governo) Opcoes(a ambiente.Ambiente) sefin.Opcoes {
+	return sefin.Opcoes{Ambiente: a, BaseURL: g.srv.URL + "/SefinNacional", BaseURLADN: g.srv.URL,
+		RaizesServidor: g.raizes, Timeout: 5 * time.Second}
+}
+
+// Programar define o roteiro dos próximos POSTs.
+func (g *Governo) Programar(c ...Comportamento) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.Roteiro = append(g.Roteiro, c...)
+}
+
+// Copia devolve uma foto segura dos registros.
+func (g *Governo) Copia() (recebidos [][]byte, emitidas map[string]string, ordem []string, maxEmCurso, maxPorCNPJ, consultas int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	e := make(map[string]string, len(g.Emitidas))
+	for k, v := range g.Emitidas {
+		e[k] = v
+	}
+	return append([][]byte(nil), g.Recebidos...), e, append([]string(nil), g.Ordem...), g.MaxEmCurso, g.MaxPorCNPJ, g.Consultas
+}
+
+// MarcarEmitida simula uma nota que já existe no governo.
+func (g *Governo) MarcarEmitida(id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.Emitidas[id] = "CHAVE-" + id
+}
+
+func (g *Governo) servir(w http.ResponseWriter, r *http.Request) {
+	if len(r.TLS.PeerCertificates) == 0 {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/SefinNacional/nfse":
+		g.post(w, r)
+	case strings.HasPrefix(r.URL.Path, "/SefinNacional/dps/"):
+		id := strings.TrimPrefix(r.URL.Path, "/SefinNacional/dps/")
+		g.mu.Lock()
+		g.Consultas++
+		chave, ok := g.Emitidas[id]
+		g.mu.Unlock()
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Method == http.MethodGet {
+			_ = json.NewEncoder(w).Encode(map[string]string{"chaveAcesso": chave})
+		}
+	case strings.HasSuffix(r.URL.Path, "/convenio"):
+		_, _ = w.Write([]byte(`{"parametrosConvenio":{"tipoConvenioDeserializationSetter":1,"aderenteAmbienteNacional":1,"aderenteEmissorNacional":1,"situacaoEmissaoPadraoContribuintesRFB":1,"aderenteMAN":0}}`))
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
+	var corpo struct{ DPSXmlGZipB64 string }
+	_ = json.NewDecoder(r.Body).Decode(&corpo)
+	b, _ := base64.StdEncoding.DecodeString(corpo.DPSXmlGZipB64)
+	gz, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	xml, _ := io.ReadAll(gz)
+	m := reID.FindSubmatch(xml)
+	if m == nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	id := string(m[1])
+	cnpj := id[11:25]
+
+	g.mu.Lock()
+	g.Recebidos = append(g.Recebidos, xml)
+	acao := Emitir
+	if len(g.Roteiro) > 0 {
+		acao, g.Roteiro = g.Roteiro[0], g.Roteiro[1:]
+	}
+	g.emCurso++
+	g.porCNPJ[cnpj]++
+	g.MaxEmCurso = max(g.MaxEmCurso, g.emCurso)
+	g.MaxPorCNPJ = max(g.MaxPorCNPJ, g.porCNPJ[cnpj])
+	atraso := g.Atraso
+	codigo := g.CodigoRejeicao
+	g.mu.Unlock()
+
+	time.Sleep(atraso)
+
+	g.mu.Lock()
+	g.emCurso--
+	g.porCNPJ[cnpj]--
+	_, jaExiste := g.Emitidas[id]
+	if (acao == Emitir || acao == GerarEPerder) && !jaExiste {
+		g.Emitidas[id] = "CHAVE-" + id
+		g.Ordem = append(g.Ordem, id)
+	}
+	chave := g.Emitidas[id]
+	g.mu.Unlock()
+
+	switch {
+	case acao == RecusarAcesso:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`<html><head><title>403 - Forbidden: Access is denied.</title></head></html>`))
+	case acao == Falhar || acao == GerarEPerder:
+		http.Error(w, "indisponível", http.StatusServiceUnavailable)
+	case jaExiste:
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E0014","Descricao":"DPS já existe em uma NFS-e"}]}`))
+	case acao == Rejeitar:
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"erros": []map[string]string{{"Codigo": codigo, "Descricao": "Rejeição de teste"}}})
+	default:
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write([]byte("<NFSe>" + id + "</NFSe>"))
+		_ = zw.Close()
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"idDps": id, "chaveAcesso": chave,
+			"nfseXmlGZipB64": base64.StdEncoding.EncodeToString(buf.Bytes())})
+	}
+}
