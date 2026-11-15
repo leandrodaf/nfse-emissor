@@ -72,6 +72,7 @@ func (a *App) CriarCofre(senha, confirmacao string) Resultado {
 		return falha(err)
 	}
 	a.iniciarFila()
+	a.iniciarCarteiro()
 	return Resultado{OK: true}
 }
 
@@ -85,12 +86,14 @@ func (a *App) AbrirCofre(senha string) Resultado {
 	}
 	// A fila precisa decifrar os certificados: só liga com o cofre aberto.
 	a.iniciarFila()
+	a.iniciarCarteiro()
 	return Resultado{OK: true}
 }
 
 // Bloquear tranca o app de novo: a fila para (termina o envio em curso) e a
 // chave sai da memória.
 func (a *App) Bloquear() {
+	a.pararCarteiro()
 	a.pararFila()
 	a.cfg.Cofre.Fechar()
 }

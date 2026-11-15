@@ -406,6 +406,9 @@ func (a *App) FecharMes(mes string) ResultadoFechamento {
 		fechados++
 	}
 	r.OK = true
+	if fechados > 0 {
+		a.avisarResumos() // e-mail de fechamento para quem tem destino
+	}
 	switch fechados {
 	case 0:
 		r.Mensagem = "Nenhum cliente fechado."
