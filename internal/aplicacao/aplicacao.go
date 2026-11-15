@@ -1,0 +1,137 @@
+// Package aplicacao é a camada que o frontend chama (via Wails).
+//
+// Regra do projeto: o frontend só mostra e coleta texto. Toda decisão —
+// validação, regime, formatação de valores, situação do certificado, o que
+// falta para emitir — acontece aqui ou nos pacotes de domínio. As respostas já
+// vêm prontas para exibir (textos em português, valores formatados) e os
+// erros de formulário vêm por campo, com o mesmo nome do campo na tela.
+package aplicacao
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
+	"github.com/leandrodaf/nfse-emissor/internal/cofre"
+	"github.com/leandrodaf/nfse-emissor/internal/sefin"
+	"github.com/leandrodaf/nfse-emissor/internal/store"
+)
+
+// Config da aplicação. Os campos opcionais existem para os testes.
+type Config struct {
+	Versao       string
+	ArquivoBanco string // vazio = pasta padrão do sistema
+	Cofre        *cofre.Cofre
+	Agora        func() time.Time
+	ICP          *icpbrasil.Conjunto                  // nil = ACs reais da ICP-Brasil
+	OpcoesSefin  func(ambiente.Ambiente) sefin.Opcoes // nil = URLs reais do ambiente
+}
+
+// App é o serviço exposto ao frontend. Seguro para várias goroutines (o
+// Wails chama cada método numa goroutine própria).
+type App struct {
+	cfg       Config
+	ctx       context.Context
+	iniciar   sync.Once
+	banco     *store.Store
+	erroBanco error
+}
+
+// Nova cria a aplicação; o banco é aberto em Iniciar.
+func Nova(cfg Config) *App {
+	if cfg.Agora == nil {
+		cfg.Agora = time.Now
+	}
+	if cfg.Cofre == nil {
+		cfg.Cofre = cofre.Novo()
+	}
+	if cfg.OpcoesSefin == nil {
+		cfg.OpcoesSefin = func(a ambiente.Ambiente) sefin.Opcoes { return sefin.Opcoes{Ambiente: a} }
+	}
+	return &App{cfg: cfg, ctx: context.Background()}
+}
+
+// Iniciar abre o banco. O Wails chama no startup; os testes chamam direto.
+// É função (e não método) para não ser exposta ao frontend pelo Wails, que
+// publica todos os métodos exportados de App.
+func Iniciar(a *App, ctx context.Context) {
+	a.iniciar.Do(func() {
+		a.ctx = ctx
+		caminho := a.cfg.ArquivoBanco
+		if caminho == "" {
+			dir, err := PastaDados()
+			if err != nil {
+				a.erroBanco = err
+				return
+			}
+			caminho = filepath.Join(dir, "nfse.db")
+		}
+		if err := os.MkdirAll(filepath.Dir(caminho), 0o700); err != nil {
+			a.erroBanco = fmt.Errorf("criar a pasta de dados: %w", err)
+			return
+		}
+		a.banco, a.erroBanco = store.Abrir(ctx, caminho)
+	})
+}
+
+// Encerrar fecha o banco e apaga a chave do cofre da memória.
+func Encerrar(a *App) {
+	a.cfg.Cofre.Fechar()
+	if a.banco != nil {
+		_ = a.banco.Fechar()
+	}
+}
+
+// PastaDados é onde ficam o banco e os dados do app, sempre numa pasta LOCAL
+// (nunca sincronizada): Windows %LOCALAPPDATA%, macOS ~/Library/Application
+// Support, Linux $XDG_DATA_HOME ou ~/.local/share.
+func PastaDados() (string, error) {
+	var base string
+	switch runtime.GOOS {
+	case "windows":
+		base = os.Getenv("LOCALAPPDATA")
+	case "darwin":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, "Library", "Application Support")
+	default:
+		base = os.Getenv("XDG_DATA_HOME")
+		if base == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", err
+			}
+			base = filepath.Join(home, ".local", "share")
+		}
+	}
+	if base == "" {
+		return "", errors.New("não foi possível achar a pasta de dados do usuário")
+	}
+	return filepath.Join(base, "nfse-emissor"), nil
+}
+
+// ErrCofreFechado é devolvido por qualquer operação com dados antes da senha mestra.
+var ErrCofreFechado = errors.New("o app está bloqueado: digite a senha mestra")
+
+// pronto confere banco aberto e cofre destrancado.
+func (a *App) pronto() error {
+	if a.erroBanco != nil {
+		return fmt.Errorf("o banco de dados não abriu: %w", a.erroBanco)
+	}
+	if a.banco == nil {
+		return errors.New("o app ainda está iniciando")
+	}
+	if !a.cfg.Cofre.Aberto() {
+		return ErrCofreFechado
+	}
+	return nil
+}
