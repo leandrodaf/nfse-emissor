@@ -175,9 +175,9 @@ func (a *App) RemoverPlano(clienteID int64, vigencia string) Resultado {
 	return Resultado{OK: true}
 }
 
-// ContadorFaixa é o aviso da Tela 2: "28 de 30 notas na faixa 1".
+// contadorFaixa é o aviso da Tela 2: "28 de 30 notas na faixa 1".
 // Vazio quando o cliente não tem plano.
-func (a *App) ContadorFaixa(clienteID int64) string {
+func (a *App) contadorFaixa(clienteID int64) string {
 	if a.pronto() != nil {
 		return ""
 	}
@@ -307,7 +307,7 @@ func (a *App) Honorarios(mes string) (*TelaHonorarios, error) {
 		if !l.Fechado {
 			l.StatusTexto, l.Cor = "Aberto", "cinza"
 			if l.SemPlano {
-				l.StatusTexto = "—"
+				l.StatusTexto = ""
 			}
 		}
 		t.Linhas = append(t.Linhas, l)

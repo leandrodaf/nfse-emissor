@@ -17,13 +17,13 @@ func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
 	agora := time.Now().In(dps.FusoBrasilia)
 	mes := agora.Format("2006-01")
 
-	if s := c.app.ContadorFaixa(id); !strings.Contains(s, "Ambiente de testes") {
+	if s := c.app.contadorFaixa(id); !strings.Contains(s, "Ambiente de testes") {
 		t.Fatalf("contador em testes: %q", s)
 	}
 	if err := c.app.banco.DefinirAmbiente(context.Background(), id, ambiente.Producao); err != nil {
 		t.Fatal(err)
 	}
-	if s := c.app.ContadorFaixa(id); s != "" {
+	if s := c.app.contadorFaixa(id); s != "" {
 		t.Fatalf("sem plano não mostra contador: %q", s)
 	}
 
@@ -40,7 +40,7 @@ func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
 	}
 
 	itens := c.emitir(t, id, "85,00", "90,00", "95,00")
-	if s := c.app.ContadorFaixa(id); s != "Honorário: Faixa 2: 3 notas no mês (1 acima do limite de 2)" {
+	if s := c.app.contadorFaixa(id); s != "Honorário: Faixa 2: 3 notas no mês (1 acima do limite de 2)" {
 		t.Fatalf("contador: %q", s)
 	}
 	// Erro do escritório: a nota sai da conta (2 notas: 2 × 5 + 10 = 20).

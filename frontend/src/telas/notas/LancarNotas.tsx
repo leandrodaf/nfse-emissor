@@ -60,7 +60,10 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Lançar notas</h1>
-          <p className="text-muted-foreground text-sm">{tela.total} em rascunho</p>
+          <p className="text-muted-foreground text-sm">
+            {tela.total} em rascunho
+            {tela.faixa && <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-sky-800">{tela.faixa}</span>}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => api.ModeloCSV()}>

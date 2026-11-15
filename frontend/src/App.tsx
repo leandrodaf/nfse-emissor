@@ -15,6 +15,7 @@ import { CadastroCliente } from '@/telas/cliente/CadastroCliente'
 import { Envios } from '@/telas/Envios'
 import { DetalheNota } from '@/telas/historico/DetalheNota'
 import { Historico } from '@/telas/historico/Historico'
+import { Honorarios } from '@/telas/honorarios/Honorarios'
 import { ListaClientes } from '@/telas/ListaClientes'
 import { LancarNotas } from '@/telas/notas/LancarNotas'
 import { ResultadoLote } from '@/telas/notas/ResultadoLote'
@@ -41,7 +42,7 @@ export default function App() {
     setHistorico((h) => {
       if (mesmaTela(h[h.length - 1], nova)) return h
       if (nova.nome === 'clientes') return [INICIO]
-      if (nova.nome === 'envios' || nova.nome === 'historico') return [INICIO, nova]
+      if (nova.nome === 'envios' || nova.nome === 'historico' || nova.nome === 'honorarios') return [INICIO, nova]
       return [...h, nova].slice(-30)
     })
   }, [])
@@ -100,6 +101,9 @@ export default function App() {
               <ItemMenu ativo={tela.nome === 'historico'} onClick={() => navegar({ nome: 'historico' })}>
                 Histórico
               </ItemMenu>
+              <ItemMenu ativo={tela.nome === 'honorarios'} onClick={() => navegar({ nome: 'honorarios' })}>
+                Honorários
+              </ItemMenu>
               {historico.length > 1 && (
                 <Button variant="ghost" size="sm" className="text-muted-foreground ml-2" onClick={voltar}>
                   <ArrowLeft /> Voltar
@@ -145,6 +149,8 @@ function ConteudoDaTela({ tela, navegar, substituir }: { tela: Tela; navegar: (t
       return <Envios navegar={navegar} />
     case 'historico':
       return <Historico navegar={navegar} />
+    case 'honorarios':
+      return <Honorarios navegar={navegar} />
     case 'notas':
       return <Historico key={tela.id} navegar={navegar} clienteFixo={tela.id} />
     case 'nota':

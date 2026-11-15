@@ -10,6 +10,7 @@ import { api, type aplicacao } from '@/lib/backend'
 
 import { AbaCertificado } from './AbaCertificado'
 import { AbaDados } from './AbaDados'
+import { AbaHonorario } from './AbaHonorario'
 import { AbaServicos } from './AbaServicos'
 import { AbaTributacao } from './AbaTributacao'
 
@@ -85,11 +86,14 @@ export function CadastroCliente({ id, aoCriar }: Props) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{id ? 'Cadastro' : 'Novo cliente'}</h1>
-          <p className="text-muted-foreground text-sm">Dados, tributação, certificado e serviços do cliente.</p>
+          <p className="text-muted-foreground text-sm">Dados, tributação, certificado, serviços e honorário do cliente.</p>
         </div>
-        <Button onClick={salvar} disabled={salvando}>
-          <Save /> {salvando ? 'Salvando…' : 'Salvar'}
-        </Button>
+        {/* Certificado, Serviços e Honorário têm botões próprios. */}
+        {(aba === 'dados' || aba === 'tributacao') && (
+          <Button onClick={salvar} disabled={salvando}>
+            <Save /> {salvando ? 'Salvando…' : 'Salvar'}
+          </Button>
+        )}
       </div>
 
       {detalhe && detalhe.pendencias.length > 0 && (
@@ -110,6 +114,9 @@ export function CadastroCliente({ id, aoCriar }: Props) {
           <TabsTrigger value="servicos" disabled={!salvo}>
             Serviços
           </TabsTrigger>
+          <TabsTrigger value="honorario" disabled={!salvo}>
+            Honorário
+          </TabsTrigger>
         </TabsList>
         <div className="mt-4 rounded-lg border p-5">
           <TabsContent value="dados">
@@ -125,6 +132,9 @@ export function CadastroCliente({ id, aoCriar }: Props) {
               </TabsContent>
               <TabsContent value="servicos">
                 <AbaServicos clienteID={id} servicos={detalhe?.servicos ?? []} aoMudar={carregar} />
+              </TabsContent>
+              <TabsContent value="honorario">
+                <AbaHonorario clienteID={id} />
               </TabsContent>
             </>
           )}
