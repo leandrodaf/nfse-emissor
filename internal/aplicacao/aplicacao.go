@@ -9,6 +9,7 @@ package aplicacao
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
+	"github.com/leandrodaf/nfse-emissor/internal/email"
 	"github.com/leandrodaf/nfse-emissor/internal/fila"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
@@ -43,6 +45,10 @@ type Config struct {
 	// escolhido ("" se cancelado). No app: diálogo nativo do Wails.
 	SalvarArquivo func(nomeSugerido string, conteudo []byte) (string, error)
 	// Tempos da fila (zero = padrão da spec). Os testes usam tempos curtos.
+	// EnviarEmail substitui o envio SMTP (perfil dev: caixa de saída simulada).
+	EnviarEmail func(ctx context.Context, c email.Conta, m email.Mensagem) error
+	// TLSEmail: autoridades para o servidor de e-mail (nil = as do sistema; os testes passam a sua).
+	TLSEmail         *tls.Config
 	EsperasFila      []time.Duration
 	IntervaloIncerta time.Duration
 	OciosoFila       time.Duration
@@ -55,6 +61,7 @@ type App struct {
 	ctx       context.Context
 	iniciar   sync.Once
 	banco     *store.Store
+	pasta     string // pasta dos dados (banco)
 	erroBanco error
 
 	filaMu sync.Mutex
@@ -70,6 +77,11 @@ func Nova(cfg Config) *App {
 	}
 	if cfg.Cofre == nil {
 		cfg.Cofre = cofre.Novo(cfg.Perfil)
+	}
+	if cfg.EnviarEmail == nil {
+		cfg.EnviarEmail = func(ctx context.Context, c email.Conta, m email.Mensagem) error {
+			return email.Enviar(ctx, c, m, cfg.TLSEmail)
+		}
 	}
 	if cfg.OpcoesSefin == nil {
 		cfg.OpcoesSefin = func(a ambiente.Ambiente) sefin.Opcoes { return sefin.Opcoes{Ambiente: a} }
@@ -96,6 +108,7 @@ func Iniciar(a *App, ctx context.Context) {
 			a.erroBanco = fmt.Errorf("criar a pasta de dados: %w", err)
 			return
 		}
+		a.pasta = filepath.Dir(caminho)
 		a.banco, a.erroBanco = store.Abrir(ctx, caminho)
 		if a.erroBanco == nil {
 			// Cancelamento que estava sendo enviado quando o app fechou: incerto.

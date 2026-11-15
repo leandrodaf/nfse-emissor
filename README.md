@@ -38,6 +38,7 @@ internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
 internal/emissao       nota → DPS assinada e conferida (único caminho para gerar DPS)
 internal/evento        pedido de cancelamento (evento e101101) assinado e conferido no XSD
 internal/documentos    PDF da nota (DANFSe com QR code), demonstrativo do honorário, planilha CSV e ZIP de XMLs
+internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
 internal/honorario     cálculo do honorário por faixa (plano com vigência, quem conta, ajustes)
 internal/fila          envio em segundo plano (goroutines), idempotente e com novas tentativas
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
@@ -147,4 +148,7 @@ Em desenvolvimento.
   vigência), Tela 6 com prévia e "Fechar mês" (números congelados,
   demonstrativo em PDF, pendente/cobrado/pago), ajuste no mês seguinte para
   cancelamento feito depois do fechamento e contador da faixa na Tela 2.
+- Etapa 6: Configurações (engrenagem) — ambiente por cliente (produção só
+  depois de uma nota de teste emitida e sem notas pendentes), conta de e-mail
+  SMTP com senha cifrada no cofre e e-mail de teste, troca da senha mestra.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
