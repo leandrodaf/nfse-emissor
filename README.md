@@ -41,6 +41,7 @@ internal/documentos    PDF da nota (DANFSe com QR code), demonstrativo do honor�
 internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
+internal/backup        cópia cifrada (Argon2id + AES-GCM) do banco e da chave do cofre, retenção e destinos
 internal/honorario     cálculo do honorário por faixa (plano com vigência, quem conta, ajustes)
 internal/fila          envio em segundo plano (goroutines), idempotente e com novas tentativas
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
@@ -159,4 +160,10 @@ Em desenvolvimento.
   tentativas e pendências em Envios, modelos editáveis; assistente de e-mail
   (Gmail, Outlook, Yahoo, iCloud) com link para a senha de app; primeiros
   passos depois de criar a senha mestra; PDF visto dentro do app (pdf.js).
+- Etapa 8: backup — senha de backup (diferente da mestra), cópia consistente
+  do banco (VACUUM INTO) com a chave do cofre, arquivo cifrado numa pasta
+  (pode ser a do Google Drive no computador), automático todo dia e depois de
+  lote em produção ou fechamento, retenção 30 dias + 1 por mês, teste mensal
+  de restauração, status no rodapé, restauração num computador novo com
+  conferência da numeração no governo antes de liberar a emissão.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

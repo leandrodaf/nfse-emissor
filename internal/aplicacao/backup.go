@@ -485,7 +485,7 @@ type InfoRestauracao struct {
 
 // LerBackup lê o cabeçalho de um arquivo de backup (sem senha).
 func (a *App) LerBackup(arquivoB64 string) InfoRestauracao {
-	b, err := base64.StdEncoding.DecodeString(arquivoB64)
+	b, err := base64.StdEncoding.DecodeString(semDataURL(arquivoB64))
 	if err != nil {
 		return InfoRestauracao{Erro: "arquivo ilegível"}
 	}
@@ -509,7 +509,7 @@ func (a *App) RestaurarBackup(arquivoB64, senhaBackup, senhaMestra string) Resul
 	} else if criado {
 		return falha(errors.New("este computador já tem um cofre: a restauração é para um computador novo (ou reinstalado)"))
 	}
-	b, err := base64.StdEncoding.DecodeString(arquivoB64)
+	b, err := base64.StdEncoding.DecodeString(semDataURL(arquivoB64))
 	if err != nil {
 		return falha(errors.New("arquivo ilegível"))
 	}
@@ -622,6 +622,16 @@ func (a *App) reconciliar(ctx context.Context) error {
 }
 
 // ---------- auxiliares ----------
+
+// semDataURL tira o "data:...;base64," que o leitor de arquivos da tela põe na frente.
+func semDataURL(s string) string {
+	if strings.HasPrefix(s, "data:") {
+		if i := strings.Index(s, ","); i >= 0 {
+			return s[i+1:]
+		}
+	}
+	return s
+}
 
 func quandoRelativo(t, agora time.Time) string {
 	t, agora = t.In(dps.FusoBrasilia), agora.In(dps.FusoBrasilia)

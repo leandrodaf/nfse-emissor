@@ -1,11 +1,12 @@
-import { LockKeyhole, ShieldCheck } from 'lucide-react'
+import { ArchiveRestore, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
 import { Campo } from '@/components/Campo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/lib/backend'
+import { api, type aplicacao } from '@/lib/backend'
+import { lerComoDataURL } from '@/lib/arquivo'
 
 type Props = {
   criado: boolean
@@ -19,6 +20,7 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
   const [erros, setErros] = useState<Record<string, string>>({})
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [restaurando, setRestaurando] = useState(false)
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -32,6 +34,8 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
       setEnviando(false)
     }
   }
+
+  if (restaurando) return <Restaurar aoVoltar={() => setRestaurando(false)} aoAbrir={aoAbrir} />
 
   return (
     <div className="flex flex-1 items-center justify-center p-6">
@@ -67,6 +71,87 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
             )}
             <Button type="submit" disabled={enviando}>
               {criado ? 'Abrir' : 'Criar e abrir'}
+            </Button>
+            {!criado && (
+              <Button type="button" variant="ghost" onClick={() => setRestaurando(true)}>
+                <ArchiveRestore /> Já usava em outro computador? Restaurar um backup
+              </Button>
+            )}
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+// Restaurar num computador novo: arquivo de backup + senha de backup + senha mestra da época.
+function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () => void }) {
+  const [arquivo, setArquivo] = useState('')
+  const [info, setInfo] = useState<aplicacao.InfoRestauracao | null>(null)
+  const [senhaBackup, setSenhaBackup] = useState('')
+  const [senhaMestra, setSenhaMestra] = useState('')
+  const [erros, setErros] = useState<Record<string, string>>({})
+  const [erro, setErro] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  async function escolher(f: File | undefined) {
+    if (!f) return
+    const dados = await lerComoDataURL(f)
+    setArquivo(dados)
+    setInfo(await api.LerBackup(dados))
+  }
+
+  async function restaurar(e: FormEvent) {
+    e.preventDefault()
+    setEnviando(true)
+    try {
+      const r = await api.RestaurarBackup(arquivo, senhaBackup, senhaMestra)
+      setErros(r.erros ?? {})
+      setErro(r.erro ?? '')
+      if (r.ok) aoAbrir()
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-1 items-center justify-center p-6">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle>Restaurar um backup</CardTitle>
+          <CardDescription>
+            Escolha o arquivo .nfsebak (da pasta de backup ou do Google Drive). Depois de restaurar, o app confere a numeração com o governo antes de voltar a emitir.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="grid gap-4" onSubmit={restaurar}>
+            <input type="file" accept=".nfsebak" className="text-sm" onChange={(e) => escolher(e.target.files?.[0])} />
+            {info && !info.ok && <p className="text-destructive text-sm">{info.erro}</p>}
+            {info?.ok && (
+              <p className="text-muted-foreground text-sm">
+                Cópia de {info.criado}: {info.clientes} clientes, {info.notas} notas emitidas.
+              </p>
+            )}
+            <Campo id="senha-backup" rotulo="Senha de backup" tipo="password" valor={senhaBackup} aoMudar={setSenhaBackup} erro={erros.senhaBackup} />
+            <Campo
+              id="senha-mestra"
+              rotulo="Senha mestra"
+              tipo="password"
+              valor={senhaMestra}
+              aoMudar={setSenhaMestra}
+              erro={erros.senhaMestra}
+              dica="a que valia quando a cópia foi feita"
+            />
+            {erro && (
+              <Alert variant="destructive">
+                <AlertDescription>{erro}</AlertDescription>
+              </Alert>
+            )}
+            <Button type="submit" disabled={enviando || !info?.ok}>
+              {enviando ? 'Restaurando…' : 'Restaurar e abrir'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={aoVoltar}>
+              Voltar
             </Button>
           </form>
         </CardContent>

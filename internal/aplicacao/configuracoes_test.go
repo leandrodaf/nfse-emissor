@@ -167,7 +167,7 @@ func TestPrimeirosPassos(t *testing.T) {
 		t.Fatalf("logo depois de criar o cofre o guia aparece: %+v", e)
 	}
 	p, _ := c.app.PrimeirosPassos()
-	if len(p.Passos) == 0 || p.Passos[0].Chave != "email" || p.Pendentes != 1 {
+	if len(p.Passos) != 2 || p.Passos[0].Chave != "email" || p.Passos[1].Chave != "backup" || p.Pendentes != 2 {
 		t.Fatalf("passos: %+v", p)
 	}
 	if r := c.app.ConcluirPrimeirosPassos(); !r.OK {

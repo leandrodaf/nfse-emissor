@@ -43,6 +43,10 @@ func main() {
 				runtime.EventsEmit(ctxJanela, nome, dados)
 			}
 		},
+		// Seletor de pasta nativo (backup).
+		EscolherPasta: func(titulo string) (string, error) {
+			return runtime.OpenDirectoryDialog(ctxJanela, runtime.OpenDialogOptions{Title: titulo, CanCreateDirectories: true})
+		},
 		// "Salvar como" nativo de cada sistema.
 		SalvarArquivo: func(nome string, conteudo []byte) (string, error) {
 			caminho, err := runtime.SaveFileDialog(ctxJanela, runtime.SaveDialogOptions{DefaultFilename: nome})
