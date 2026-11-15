@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/carteiro"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
 	"github.com/leandrodaf/nfse-emissor/internal/email"
@@ -47,8 +48,13 @@ type Config struct {
 	// Tempos da fila (zero = padrão da spec). Os testes usam tempos curtos.
 	// EnviarEmail substitui o envio SMTP (perfil dev: caixa de saída simulada).
 	EnviarEmail func(ctx context.Context, c email.Conta, m email.Mensagem) error
+	// EnviarEmailTeste: envio do "e-mail de teste" (vai só para o próprio
+	// remetente). nil = EnviarEmail. No simulador ele sai de verdade, para
+	// conferir a conta, enquanto os resumos aos clientes ficam simulados.
+	EnviarEmailTeste func(ctx context.Context, c email.Conta, m email.Mensagem) error
 	// TLSEmail: autoridades para o servidor de e-mail (nil = as do sistema; os testes passam a sua).
 	TLSEmail         *tls.Config
+	EsperasEmail     []time.Duration
 	EsperasFila      []time.Duration
 	IntervaloIncerta time.Duration
 	OciosoFila       time.Duration
@@ -65,9 +71,17 @@ type App struct {
 	erroBanco error
 
 	filaMu sync.Mutex
+	fila   *fila.Fila
 	// honMu serializa fechamento e ajustes de honorário.
 	honMu sync.Mutex
-	fila  *fila.Fila
+
+	// Carteiro (fila de e-mails) e preparador dos resumos.
+	carteiroMu      sync.Mutex
+	carteiro        *carteiro.Carteiro
+	sinalResumos    chan struct{}
+	pararPreparador context.CancelFunc
+	preparadorFeito chan struct{}
+	resumosMu       sync.Mutex
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -119,6 +133,7 @@ func Iniciar(a *App, ctx context.Context) {
 
 // Encerrar para a fila, fecha o banco e apaga a chave do cofre da memória.
 func Encerrar(a *App) {
+	a.pararCarteiro()
 	a.pararFila()
 	a.cfg.Cofre.Fechar()
 	if a.banco != nil {

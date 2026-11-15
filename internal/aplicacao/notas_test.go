@@ -29,11 +29,11 @@ type cenarioEmissao struct {
 	salvo   []byte
 }
 
-func novoCenarioEmissao(t *testing.T) *cenarioEmissao {
+func novoCenarioEmissao(t *testing.T, ajustes ...func(*Config)) *cenarioEmissao {
 	t.Helper()
 	keyring.MockInit()
 	c := &cenarioEmissao{gov: sefinteste.Novo(t), cadeia: certteste.Nova(t, certteste.Opcoes{})}
-	c.app = Nova(Config{
+	cfg := Config{
 		Versao: "teste", ArquivoBanco: filepath.Join(t.TempDir(), "nfse.db"),
 		Cofre:       cofre.NovoParaTeste("nfse-emissor-teste"),
 		ICP:         icpbrasil.NovoConjunto([]*x509.Certificate{c.cadeia.Raiz}, nil),
@@ -49,7 +49,11 @@ func novoCenarioEmissao(t *testing.T) *cenarioEmissao {
 		},
 		EsperasFila: []time.Duration{20 * time.Millisecond}, IntervaloIncerta: 20 * time.Millisecond,
 		OciosoFila: 50 * time.Millisecond,
-	})
+	}
+	for _, aj := range ajustes {
+		aj(&cfg)
+	}
+	c.app = Nova(cfg)
 	Iniciar(c.app, context.Background())
 	t.Cleanup(func() { Encerrar(c.app) })
 	if r := c.app.CriarCofre("senha mestra boa", "senha mestra boa"); !r.OK {

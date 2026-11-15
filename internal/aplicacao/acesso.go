@@ -28,6 +28,8 @@ type Estado struct {
 	Ambiente    InfoAmbiente `json:"ambiente"`
 	CofreCriado bool         `json:"cofreCriado"`
 	CofreAberto bool         `json:"cofreAberto"`
+	// PrimeirosPassos: mostrar o guia de configuração inicial (e-mail, backup).
+	PrimeirosPassos bool `json:"primeirosPassos"`
 	// Erro impede o uso do app (banco não abriu, cofre do sistema indisponível).
 	Erro string `json:"erro,omitempty"`
 }
@@ -46,6 +48,11 @@ func (a *App) Estado() Estado {
 	}
 	e.CofreCriado = criado
 	e.CofreAberto = a.cfg.Cofre.Aberto()
+	if e.CofreAberto {
+		if t, err := a.PrimeirosPassos(); err == nil {
+			e.PrimeirosPassos = !t.Dispensado && t.Pendentes > 0
+		}
+	}
 	return e
 }
 
@@ -72,6 +79,7 @@ func (a *App) CriarCofre(senha, confirmacao string) Resultado {
 		return falha(err)
 	}
 	a.iniciarFila()
+	a.iniciarCarteiro()
 	return Resultado{OK: true}
 }
 
@@ -85,12 +93,14 @@ func (a *App) AbrirCofre(senha string) Resultado {
 	}
 	// A fila precisa decifrar os certificados: só liga com o cofre aberto.
 	a.iniciarFila()
+	a.iniciarCarteiro()
 	return Resultado{OK: true}
 }
 
 // Bloquear tranca o app de novo: a fila para (termina o envio em curso) e a
 // chave sai da memória.
 func (a *App) Bloquear() {
+	a.pararCarteiro()
 	a.pararFila()
 	a.cfg.Cofre.Fechar()
 }

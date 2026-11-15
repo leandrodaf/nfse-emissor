@@ -1,8 +1,9 @@
-import { Ban, FileCode2, FileDown } from 'lucide-react'
+import { Ban, Eye, FileCode2, FileDown } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SeloCor } from '@/components/Cor'
+import { VisualizadorPDF } from '@/components/VisualizadorPDF'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,6 +16,8 @@ import { useEventosDaFila } from '@/lib/eventos'
 export function DetalheNota({ notaID }: { notaID: number }) {
   const [d, setD] = useState<aplicacao.DetalheNota | null>(null)
   const [cancelando, setCancelando] = useState(false)
+  const [vendo, setVendo] = useState(false)
+  const carregarPDF = useCallback(() => api.VerPDF(notaID), [notaID])
 
   const carregar = useCallback(() => {
     api
@@ -53,8 +56,11 @@ export function DetalheNota({ notaID }: { notaID: number }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setVendo(true)}>
+            <Eye /> Ver PDF
+          </Button>
           <Button variant="outline" onClick={() => salvar('pdf')}>
-            <FileDown /> PDF
+            <FileDown /> Salvar PDF
           </Button>
           <Button variant="outline" onClick={() => salvar('xml')} disabled={!d.temXml}>
             <FileCode2 /> XML
@@ -102,6 +108,8 @@ export function DetalheNota({ notaID }: { notaID: number }) {
           ))}
         </ol>
       </div>
+
+      {vendo && <VisualizadorPDF titulo={`Nota nº ${d.numero}`} carregar={carregarPDF} aoSalvar={() => salvar('pdf')} fechar={() => setVendo(false)} />}
 
       {cancelando && (
         <DialogCancelar
@@ -162,7 +170,12 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
         <div className="grid gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="motivo">Motivo</Label>
-            <select id="motivo" className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={motivo} onChange={(e) => (setMotivo(e.target.value), limpar('motivo'))}>
+            <select
+              id="motivo"
+              className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+              value={motivo}
+              onChange={(e) => (setMotivo(e.target.value), limpar('motivo'))}
+            >
               <option value="">Escolha…</option>
               {d.motivos.map((m) => (
                 <option key={m.valor} value={m.valor}>

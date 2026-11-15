@@ -45,6 +45,8 @@ func (a *App) iniciarFila() {
 			if a.cfg.Eventos != nil {
 				a.cfg.Eventos(EventoFila, e)
 			}
+			// Nota mudou: um lote pode ter terminado e o resumo fica pronto.
+			a.avisarResumos()
 		},
 		Esperas:          a.cfg.EsperasFila,
 		IntervaloIncerta: a.cfg.IntervaloIncerta,

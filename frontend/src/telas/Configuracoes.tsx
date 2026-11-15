@@ -1,4 +1,4 @@
-import { KeyRound, Mail, Send, ShieldCheck, Users } from 'lucide-react'
+import { CheckCircle2, ExternalLink, KeyRound, Mail, Send, ShieldCheck, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type aplicacao } from '@/lib/backend'
+
+import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 
 // Configurações: uma tela só, aberta pela engrenagem.
 export function Configuracoes() {
@@ -178,59 +180,77 @@ function SecaoEmail({ tela, aoMudar }: { tela: aplicacao.TelaConfiguracoes; aoMu
         <CardDescription>Os resumos saem pela sua conta, no seu nome. No Gmail, use uma senha de app.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Campo id="servidor" rotulo="Servidor SMTP" valor={f.servidor} aoMudar={(v) => mudar('servidor', v)} erro={erros.servidor} placeholder="smtp.gmail.com" />
-          <Campo id="porta" rotulo="Porta" valor={f.porta} aoMudar={(v) => mudar('porta', v)} erro={erros.porta} />
-          <div className="grid content-start gap-1.5">
-            <Label htmlFor="seguranca">Segurança</Label>
-            <select
-              id="seguranca"
-              className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
-              value={f.seguranca}
-              onChange={(e) => mudar('seguranca', e.target.value)}
-            >
-              {tela.segurancas.map((o) => (
-                <option key={o.valor} value={o.valor}>
-                  {o.rotulo}
-                </option>
-              ))}
-            </select>
-            {erros.seguranca && <p className="text-destructive text-xs">{erros.seguranca}</p>}
-          </div>
-          <Campo id="usuario" rotulo="Usuário" valor={f.usuario} aoMudar={(v) => mudar('usuario', v)} erro={erros.usuario} placeholder="voce@gmail.com" />
-          <Campo
-            id="senha"
-            rotulo="Senha"
-            tipo="password"
-            valor={f.senha}
-            aoMudar={(v) => mudar('senha', v)}
-            erro={erros.senha}
-            dica={f.temSenha ? 'guardada no cofre; deixe em branco para manter' : undefined}
-          />
-          <div />
-          <Campo id="remetente" rotulo="E-mail do remetente" valor={f.remetente} aoMudar={(v) => mudar('remetente', v)} erro={erros.remetente} />
-          <Campo id="nome" rotulo="Nome do remetente" valor={f.nome} aoMudar={(v) => mudar('nome', v)} erro={erros.nome} placeholder="Escritório da Ana" />
-        </div>
-        {teste && (
-          <Alert variant={teste.ok ? 'default' : 'destructive'}>
-            <AlertDescription>
-              <span className="font-medium">{teste.titulo}</span>
-              {teste.detalhes.map((d) => (
-                <span key={d} className="block text-xs">
-                  {d}
-                </span>
-              ))}
-            </AlertDescription>
-          </Alert>
+        {tela.emailConfigurado && (
+          <p className="flex items-center gap-2 text-sm text-emerald-700">
+            <CheckCircle2 className="size-4" /> Pronto: os e-mails saem por {tela.email.remetente} ({tela.email.servidor}).
+          </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={testar} disabled={ocupado || !tela.emailConfigurado}>
-            <Send /> Enviar e-mail de teste
-          </Button>
-          <Button onClick={salvar} disabled={ocupado}>
-            Salvar
-          </Button>
-        </div>
+        <AssistenteEmail nomeAtual={f.nome} aoConfigurar={aoMudar} />
+        <details className="group">
+          <summary className="text-muted-foreground cursor-pointer text-sm select-none">Configuração manual (servidor, porta e senha)</summary>
+          <div className="mt-4 grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Campo
+                id="servidor"
+                rotulo="Servidor SMTP"
+                valor={f.servidor}
+                aoMudar={(v) => mudar('servidor', v)}
+                erro={erros.servidor}
+                placeholder="smtp.gmail.com"
+              />
+              <Campo id="porta" rotulo="Porta" valor={f.porta} aoMudar={(v) => mudar('porta', v)} erro={erros.porta} />
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="seguranca">Segurança</Label>
+                <select
+                  id="seguranca"
+                  className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+                  value={f.seguranca}
+                  onChange={(e) => mudar('seguranca', e.target.value)}
+                >
+                  {tela.segurancas.map((o) => (
+                    <option key={o.valor} value={o.valor}>
+                      {o.rotulo}
+                    </option>
+                  ))}
+                </select>
+                {erros.seguranca && <p className="text-destructive text-xs">{erros.seguranca}</p>}
+              </div>
+              <Campo id="usuario" rotulo="Usuário" valor={f.usuario} aoMudar={(v) => mudar('usuario', v)} erro={erros.usuario} placeholder="voce@gmail.com" />
+              <Campo
+                id="senha"
+                rotulo="Senha"
+                tipo="password"
+                valor={f.senha}
+                aoMudar={(v) => mudar('senha', v)}
+                erro={erros.senha}
+                dica={f.temSenha ? 'guardada no cofre; deixe em branco para manter' : undefined}
+              />
+              <div />
+              <Campo id="remetente" rotulo="E-mail do remetente" valor={f.remetente} aoMudar={(v) => mudar('remetente', v)} erro={erros.remetente} />
+              <Campo id="nome" rotulo="Nome do remetente" valor={f.nome} aoMudar={(v) => mudar('nome', v)} erro={erros.nome} placeholder="Escritório da Ana" />
+            </div>
+            {teste && (
+              <Alert variant={teste.ok ? 'default' : 'destructive'}>
+                <AlertDescription>
+                  <span className="font-medium">{teste.titulo}</span>
+                  {teste.detalhes.map((d) => (
+                    <span key={d} className="block text-xs">
+                      {d}
+                    </span>
+                  ))}
+                </AlertDescription>
+              </Alert>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={testar} disabled={ocupado || !tela.emailConfigurado}>
+                <Send /> Enviar e-mail de teste
+              </Button>
+              <Button onClick={salvar} disabled={ocupado}>
+                Salvar
+              </Button>
+            </div>
+          </div>
+        </details>
       </CardContent>
     </Card>
   )
@@ -273,7 +293,14 @@ function SecaoSenha() {
         <div className="grid gap-4 sm:grid-cols-3">
           <Campo id="atual" rotulo="Senha atual" tipo="password" valor={f.atual} aoMudar={(v) => mudar('atual', v)} erro={erros.atual} />
           <Campo id="nova" rotulo="Nova senha" tipo="password" valor={f.nova} aoMudar={(v) => mudar('nova', v)} erro={erros.nova} />
-          <Campo id="confirmacao" rotulo="Repita a nova" tipo="password" valor={f.confirmacao} aoMudar={(v) => mudar('confirmacao', v)} erro={erros.confirmacao} />
+          <Campo
+            id="confirmacao"
+            rotulo="Repita a nova"
+            tipo="password"
+            valor={f.confirmacao}
+            aoMudar={(v) => mudar('confirmacao', v)}
+            erro={erros.confirmacao}
+          />
         </div>
         <div className="flex justify-end">
           <Button onClick={trocar} disabled={ocupado || !f.atual || !f.nova}>
@@ -282,5 +309,94 @@ function SecaoSenha() {
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+// Jeito rápido: só o e-mail e a senha de app; o app descobre o resto.
+export function AssistenteEmail({ nomeAtual, aoConfigurar }: { nomeAtual: string; aoConfigurar: () => void }) {
+  const [endereco, setEndereco] = useState('')
+  const [senha, setSenha] = useState('')
+  const [nome, setNome] = useState(nomeAtual)
+  const [info, setInfo] = useState<aplicacao.AssistenteEmail | null>(null)
+  const [resultado, setResultado] = useState<aplicacao.ResultadoConexao | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+
+  async function reconhecer() {
+    setResultado(null)
+    setInfo(await api.AssistenteDeEmail(endereco))
+  }
+
+  async function configurar() {
+    setOcupado(true)
+    setResultado(null)
+    try {
+      const r = await api.ConfigurarEmailRapido(endereco, senha, nome)
+      setResultado(r)
+      if (r.ok) {
+        toast.success('E-mail configurado')
+        setSenha('')
+        aoConfigurar()
+      }
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-3 rounded-md border border-dashed p-4">
+      <div className="flex items-center gap-2 text-sm font-medium">
+        <Wand2 className="size-4" /> Jeito rápido (Gmail, Outlook, Yahoo, iCloud)
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-64 flex-1">
+          <Campo id="endereco-rapido" rotulo="Seu e-mail" valor={endereco} aoMudar={setEndereco} placeholder="voce@gmail.com" />
+        </div>
+        <Button variant="outline" onClick={reconhecer} disabled={!endereco.includes('@')}>
+          Continuar
+        </Button>
+      </div>
+      {info && !info.reconhecido && <p className="text-muted-foreground text-sm">{info.aviso}</p>}
+      {info?.reconhecido && (
+        <>
+          <p className="text-sm">
+            Conta <strong>{info.provedor}</strong>. Por segurança o Google e os outros provedores pedem uma <strong>senha de app</strong>, só para este programa
+            (a senha normal do e-mail não é usada):
+          </p>
+          <ol className="grid list-decimal gap-2 pl-5 text-sm">
+            {info.passos.map((p) => (
+              <li key={p.texto}>
+                {p.texto}
+                {p.link && (
+                  <Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={() => BrowserOpenURL(p.link!)}>
+                    <ExternalLink /> {p.rotuloLink}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ol>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Campo id="senha-app" rotulo="Senha de app" tipo="password" valor={senha} aoMudar={setSenha} placeholder="abcd efgh ijkl mnop" />
+            <Campo id="nome-rapido" rotulo="Nome que aparece no e-mail" valor={nome} aoMudar={setNome} placeholder="Escritório da Ana" />
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={configurar} disabled={ocupado || !senha}>
+              <Send /> {ocupado ? 'Testando…' : 'Salvar e mandar um teste'}
+            </Button>
+          </div>
+        </>
+      )}
+      {resultado && (
+        <Alert variant={resultado.ok ? 'default' : 'destructive'}>
+          <AlertDescription>
+            <span className="font-medium">{resultado.titulo}</span>
+            {resultado.detalhes.map((d) => (
+              <span key={d} className="block text-xs">
+                {d}
+              </span>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
+    </div>
   )
 }

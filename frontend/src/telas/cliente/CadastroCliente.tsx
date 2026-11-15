@@ -10,6 +10,7 @@ import { api, type aplicacao } from '@/lib/backend'
 
 import { AbaCertificado } from './AbaCertificado'
 import { AbaDados } from './AbaDados'
+import { AbaEmails } from './AbaEmails'
 import { AbaHonorario } from './AbaHonorario'
 import { AbaServicos } from './AbaServicos'
 import { AbaTributacao } from './AbaTributacao'
@@ -86,7 +87,7 @@ export function CadastroCliente({ id, aoCriar }: Props) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{id ? 'Cadastro' : 'Novo cliente'}</h1>
-          <p className="text-muted-foreground text-sm">Dados, tributação, certificado, serviços e honorário do cliente.</p>
+          <p className="text-muted-foreground text-sm">Dados, tributação, certificado, serviços, honorário e e-mails do cliente.</p>
         </div>
         {/* Certificado, Serviços e Honorário têm botões próprios. */}
         {(aba === 'dados' || aba === 'tributacao') && (
@@ -117,6 +118,9 @@ export function CadastroCliente({ id, aoCriar }: Props) {
           <TabsTrigger value="honorario" disabled={!salvo}>
             Honorário
           </TabsTrigger>
+          <TabsTrigger value="emails" disabled={!salvo}>
+            E-mails
+          </TabsTrigger>
         </TabsList>
         <div className="mt-4 rounded-lg border p-5">
           <TabsContent value="dados">
@@ -135,6 +139,9 @@ export function CadastroCliente({ id, aoCriar }: Props) {
               </TabsContent>
               <TabsContent value="honorario">
                 <AbaHonorario clienteID={id} />
+              </TabsContent>
+              <TabsContent value="emails">
+                <AbaEmails clienteID={id} />
               </TabsContent>
             </>
           )}

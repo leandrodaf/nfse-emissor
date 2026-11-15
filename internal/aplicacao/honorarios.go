@@ -2,6 +2,7 @@ package aplicacao
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strconv"
@@ -406,6 +407,9 @@ func (a *App) FecharMes(mes string) ResultadoFechamento {
 		fechados++
 	}
 	r.OK = true
+	if fechados > 0 {
+		a.avisarResumos() // e-mail de fechamento para quem tem destino
+	}
 	switch fechados {
 	case 0:
 		r.Mensagem = "Nenhum cliente fechado."
@@ -435,16 +439,39 @@ func (a *App) SalvarDemonstrativo(clienteID int64, mes string) Resultado {
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
-	d, err := a.demonstrativo(a.ctx, clienteID, mes)
+	pdf, nome, err := a.pdfDemonstrativo(clienteID, mes)
 	if err != nil {
 		return falha(err)
+	}
+	return a.salvar(nome, pdf)
+}
+
+// VerDemonstrativo devolve o PDF do demonstrativo para o visualizador do app.
+func (a *App) VerDemonstrativo(clienteID int64, mes string) ArquivoParaVer {
+	if err := a.pronto(); err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	pdf, nome, err := a.pdfDemonstrativo(clienteID, mes)
+	if err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	return ArquivoParaVer{OK: true, Nome: nome, Base64: base64.StdEncoding.EncodeToString(pdf)}
+}
+
+func (a *App) pdfDemonstrativo(clienteID int64, mes string) ([]byte, string, error) {
+	d, err := a.demonstrativo(a.ctx, clienteID, mes)
+	if err != nil {
+		return nil, "", err
 	}
 	pdf, err := documentos.DemonstrativoPDF(*d)
 	if err != nil {
-		return falha(err)
+		return nil, "", err
 	}
-	cli, _ := a.banco.BuscarCliente(a.ctx, clienteID)
-	return a.salvar(fmt.Sprintf("honorario-%s-%s.pdf", cli.CNPJ, mes), pdf)
+	cli, err := a.banco.BuscarCliente(a.ctx, clienteID)
+	if err != nil {
+		return nil, "", err
+	}
+	return pdf, fmt.Sprintf("honorario-%s-%s.pdf", cli.CNPJ, mes), nil
 }
 
 // ---------- Por dentro ----------

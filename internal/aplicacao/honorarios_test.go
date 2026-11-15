@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,7 +13,10 @@ import (
 )
 
 func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
-	c := novoCenarioEmissao(t)
+	var deslocamento atomic.Int64 // o relógio do app anda sem corrida com as goroutines
+	c := novoCenarioEmissao(t, func(cfg *Config) {
+		cfg.Agora = func() time.Time { return time.Now().Add(time.Duration(deslocamento.Load())) }
+	})
 	id := c.clientePronto(t)
 	agora := time.Now().In(dps.FusoBrasilia)
 	mes := agora.Format("2006-01")
@@ -55,7 +59,7 @@ func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
 	}
 
 	// Virou o mês.
-	c.app.cfg.Agora = func() time.Time { return agora.AddDate(0, 1, 0) }
+	deslocamento.Store(int64(agora.AddDate(0, 1, 0).Sub(agora)))
 	h, err := c.app.Honorarios("")
 	if err != nil || h.Mes != mes || !h.PodeFechar || h.Previa || !strings.Contains(h.Lembrete, "terminou") || len(h.Linhas) != 1 {
 		t.Fatalf("mês passado: %+v %v", h, err)
@@ -109,6 +113,9 @@ func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
 	}
 	if r := c.app.SalvarDemonstrativo(id, mes); !r.OK || !bytes.HasPrefix(c.salvo, []byte("%PDF-")) {
 		t.Fatalf("demonstrativo: %+v", r)
+	}
+	if v := c.app.VerDemonstrativo(id, mes); !v.OK || !strings.HasPrefix(v.Base64, "JVBERi0") {
+		t.Fatalf("ver demonstrativo: %s", v.Erro)
 	}
 	if r := c.app.SalvarDemonstrativo(id, prox); !r.OK {
 		t.Fatalf("demonstrativo prévia: %+v", r)
