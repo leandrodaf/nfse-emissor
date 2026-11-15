@@ -105,7 +105,7 @@ jobs:
               for exe in build/bin/nfse-emissor.exe build/bin/provadps.exe; do
                 echo "== $exe"
                 objdump -p "$exe" | grep "DLL Name" | tee /tmp/dlls.txt
-                if grep -i -E "libxml2|libiconv|liblzma|zlib1|libgcc|libwinpthread" /tmp/dlls.txt; then
+                if grep -i -E "libxml2|libiconv|liblzma|zlib1|libgcc|libwinpthread|libstdc" /tmp/dlls.txt; then
                   echo "::error::$exe depende de DLL que não vem com o Windows"
                   exit 1
                 fi
