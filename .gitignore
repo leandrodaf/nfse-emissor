@@ -14,7 +14,8 @@ vendor/
 # --- Wails ---
 build/bin/
 frontend/node_modules/
-frontend/dist/
+frontend/dist/*
+!frontend/dist/.gitkeep
 frontend/wailsjs/
 frontend/package.json.md5
 
@@ -29,6 +30,8 @@ pnpm-debug.log*
 *.pfx
 *.p12
 *.pem
+# Exceção: certificados PÚBLICOS das ACs da ICP-Brasil (ITI), embutidos no app
+!internal/cert/icpbrasil/*.pem
 *.key
 *.crt
 *.cer
@@ -59,3 +62,9 @@ config.local.*
 *.swp
 .DS_Store
 Thumbs.db
+
+# --- Frontend (Vite) ---
+frontend/*.local
+frontend/.vite/
+*.tsbuildinfo
+*.log
