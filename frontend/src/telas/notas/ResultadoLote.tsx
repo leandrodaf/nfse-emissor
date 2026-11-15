@@ -12,10 +12,11 @@ import { useEventosDaFila } from '@/lib/eventos'
 type Props = {
   clienteID: number
   aoLancar: () => void
+  aoAbrirNota: (notaId: number) => void
 }
 
 // Tela 4: resultado do lote, atualizado em tempo real pelos eventos da fila.
-export function ResultadoLote({ clienteID, aoLancar }: Props) {
+export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
   const [tela, setTela] = useState<aplicacao.TelaResultado | null>(null)
 
   const carregar = useCallback(() => {
@@ -83,7 +84,11 @@ export function ResultadoLote({ clienteID, aoLancar }: Props) {
               </TableRow>
             )}
             {tela.itens.map((it) => (
-              <TableRow key={it.nota.id}>
+              <TableRow
+                key={it.nota.id}
+                className={it.cor === 'verde' ? 'cursor-pointer' : undefined}
+                onClick={() => it.cor === 'verde' && aoAbrirNota(it.nota.id)}
+              >
                 <TableCell className="tabular-nums">{it.nota.dataServico}</TableCell>
                 <TableCell>{[it.nota.tomadorNome, it.nota.tomadorDoc].filter(Boolean).join(' · ') || '—'}</TableCell>
                 <TableCell className="text-right tabular-nums">{it.nota.valorExibicao}</TableCell>

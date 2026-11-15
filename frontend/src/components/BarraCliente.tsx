@@ -47,7 +47,7 @@ export function BarraCliente({ tela, clienteID, navegar }: Props) {
         {clienteID && (
           <div className="flex gap-1" role="tablist">
             {abasDoCliente.map((aba) => {
-              const ativa = tela.nome === aba.nome
+              const ativa = tela.nome === aba.nome || (tela.nome === 'nota' && aba.nome === 'notas')
               const n = contador[aba.nome] ?? 0
               return (
                 <button

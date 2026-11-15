@@ -63,7 +63,10 @@ type Governo struct {
 	Consultas  int // HEAD + GET em /dps
 }
 
-var reID = regexp.MustCompile(`Id="(DPS[0-9A-Z]{42})"`)
+var (
+	reID          = regexp.MustCompile(`Id="(DPS[0-9A-Z]{42})"`)
+	reChaveValida = regexp.MustCompile(`^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$`)
+)
 
 // Novo sobe o governo falso em 127.0.0.1 (exige certificado de cliente).
 func Novo() *Governo {
@@ -173,11 +176,10 @@ func (g *Governo) eventos(w http.ResponseWriter, r *http.Request) {
 	chave := partes[0]
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	existe := false
-	for _, c := range g.Emitidas {
-		existe = existe || c == chave
-	}
-	if !existe {
+	// O simulador guarda as notas só na memória: depois de reiniciar o app, ele
+	// aceita qualquer chave bem formada como emitida (para o perfil dev seguir
+	// coerente). Chave fora do formato é recusada como no governo.
+	if !reChaveValida.MatchString(chave) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E1800","Descricao":"NFS-e não encontrada"}]}`))
 		return
