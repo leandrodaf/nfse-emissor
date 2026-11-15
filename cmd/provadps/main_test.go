@@ -248,17 +248,3 @@ func TestErrosDeUso(t *testing.T) {
 		t.Fatalf("sem --pfx deveria ser erro de uso (2), veio %d", code)
 	}
 }
-
-func TestLerCentesimos(t *testing.T) {
-	bons := map[string]int64{"85": 8500, "85,5": 8550, "85,50": 8550, "85.50": 8550, "R$ 1,00": 100, "0,01": 1}
-	for s, want := range bons {
-		if got, err := lerCentesimos(s); err != nil || got != want {
-			t.Errorf("%q = %d, %v; esperado %d", s, got, err, want)
-		}
-	}
-	for _, s := range []string{"1.234,56", "1,234", "abc", "", "-5", "10,"} {
-		if _, err := lerCentesimos(s); err == nil {
-			t.Errorf("%q deveria ser recusado", s)
-		}
-	}
-}

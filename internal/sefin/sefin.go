@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -122,8 +123,10 @@ type Emissao struct {
 
 // Opcoes do cliente.
 type Opcoes struct {
-	// BaseURL substitui a URL do ambiente (sem barra no fim).
+	// BaseURL substitui a URL da Sefin do ambiente (sem barra no fim).
 	BaseURL string
+	// BaseURLADN substitui a URL do ADN do ambiente (sem barra no fim).
+	BaseURLADN string
 	// Ambiente decide a URL padrão; zero = produção restrita.
 	Ambiente ambiente.Ambiente
 	// Timeout de cada chamada; zero = TimeoutPadrao.
@@ -138,6 +141,7 @@ type Opcoes struct {
 // Cliente da Sefin Nacional. Seguro para uso por várias goroutines.
 type Cliente struct {
 	base      string
+	baseADN   string
 	http      *http.Client
 	userAgent string
 }
@@ -155,8 +159,14 @@ func Novo(certificado tls.Certificate, op Opcoes) (*Cliente, error) {
 	if base == "" {
 		base = amb.URLSefin()
 	}
-	if !strings.HasPrefix(base, "https://") {
-		return nil, fmt.Errorf("a URL da Sefin precisa ser https: %s", base)
+	baseADN := strings.TrimRight(op.BaseURLADN, "/")
+	if baseADN == "" {
+		baseADN = amb.URLADN()
+	}
+	for _, u := range []string{base, baseADN} {
+		if !strings.HasPrefix(u, "https://") {
+			return nil, fmt.Errorf("a URL da API precisa ser https: %s", u)
+		}
 	}
 	timeout := op.Timeout
 	if timeout == 0 {
@@ -181,6 +191,7 @@ func Novo(certificado tls.Certificate, op Opcoes) (*Cliente, error) {
 	}
 	return &Cliente{
 		base:      base,
+		baseADN:   baseADN,
 		http:      &http.Client{Transport: transporte, Timeout: timeout},
 		userAgent: ua,
 	}, nil
@@ -277,11 +288,15 @@ func (c *Cliente) DPSExiste(ctx context.Context, id string) (bool, error) {
 }
 
 func (c *Cliente) chamar(ctx context.Context, metodo, caminho string, corpo []byte) (*http.Response, []byte, error) {
+	return c.chamarURL(ctx, metodo, c.base+caminho, corpo)
+}
+
+func (c *Cliente) chamarURL(ctx context.Context, metodo, url string, corpo []byte) (*http.Response, []byte, error) {
 	var leitor io.Reader
 	if corpo != nil {
 		leitor = bytes.NewReader(corpo)
 	}
-	req, err := http.NewRequestWithContext(ctx, metodo, c.base+caminho, leitor)
+	req, err := http.NewRequestWithContext(ctx, metodo, url, leitor)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -292,7 +307,14 @@ func (c *Cliente) chamar(ctx context.Context, metodo, caminho string, corpo []by
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		// Falha de transporte: não dá para saber se o governo recebeu.
+		// O servidor recusou o certificado no handshake TLS: nada foi enviado.
+		if recusadoNoHandshake(err) {
+			return nil, nil, fmt.Errorf("%w (recusado na conexão TLS: %v)", ErrAcessoNegado, err)
+		}
+		if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+			return nil, nil, fmt.Errorf("o certificado do servidor do governo não é confiável neste computador: %w", err)
+		}
+		// Outra falha de transporte: não dá para saber se o governo recebeu.
 		return nil, nil, fmt.Errorf("%w: %v", ErrSemResposta, err)
 	}
 	defer resp.Body.Close()
@@ -359,6 +381,17 @@ func rejeicao(status int, dados []byte) error {
 
 func erroServidor(status int, dados []byte) error {
 	return &ErroServidor{Status: status, Corpo: resumo(dados)}
+}
+
+// recusadoNoHandshake diz se o servidor mandou um alerta TLS (ex.: "bad
+// certificate", "unknown certificate authority"). No TCP o crypto/tls
+// devolve isso como *net.OpError com Op "remote error"; no QUIC, como tls.AlertError.
+func recusadoNoHandshake(err error) bool {
+	if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "remote error" {
+		return true
+	}
+	_, ok := errors.AsType[tls.AlertError](err)
+	return ok
 }
 
 func acessoNegado(status int) bool {

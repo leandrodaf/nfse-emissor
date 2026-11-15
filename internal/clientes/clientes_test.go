@@ -1,0 +1,110 @@
+package clientes
+
+import (
+	"testing"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/dps"
+)
+
+func pct(v int) *dps.Percentual { p := dps.Percentual(v); return &p }
+
+func TestNormalizarClienteMEI(t *testing.T) {
+	c := Cliente{CNPJ: "11.222.333/0001-81", RazaoSocial: "  Salão   da  Ana  ", Regime: dps.MEI,
+		Apuracao: dps.ApuracaoTudoPeloSN, PercentualTributosSN: pct(600)}
+	if erros := c.Normalizar(); erros != nil {
+		t.Fatal(erros)
+	}
+	if c.CNPJ != "11222333000181" || c.RazaoSocial != "Salão da Ana" {
+		t.Fatalf("normalização: %+v", c)
+	}
+	if c.Apuracao != 0 || c.PercentualTributosSN != nil {
+		t.Fatal("MEI não guarda apuração nem % do Simples")
+	}
+	if c.Municipio != MunicipioPadrao || c.Serie != 1 || c.Ambiente != ambiente.ProducaoRestrita {
+		t.Fatalf("padrões: %+v", c)
+	}
+}
+
+func TestNormalizarClienteErrosPorCampo(t *testing.T) {
+	c := Cliente{CNPJ: "123", Regime: dps.MEEPP, Email: "sem-arroba", Serie: 60000, Municipio: "35"}
+	erros := c.Normalizar()
+	for _, campo := range []string{"cnpj", "razaoSocial", "apuracao", "email", "serie", "municipio"} {
+		if erros[campo] == "" {
+			t.Errorf("esperava erro no campo %s; erros: %v", campo, erros)
+		}
+	}
+	c2 := Cliente{CNPJ: "11222333000181", RazaoSocial: "X LTDA"}
+	if erros := c2.Normalizar(); erros["regime"] == "" {
+		t.Fatalf("regime é obrigatório: %v", erros)
+	}
+}
+
+func TestNormalizarServico(t *testing.T) {
+	v := dps.Centavos(8500)
+	s := Servico{Apelido: " Corte ", CodigoTributacaoNacional: "06.01.01", CodigoNBS: "1.2601.11-00", Descricao: "Corte", ValorPadrao: &v}
+	if erros := s.Normalizar(); erros != nil {
+		t.Fatal(erros)
+	}
+	if s.Apelido != "Corte" || s.CodigoTributacaoNacional != "060101" || s.CodigoNBS != "126011100" {
+		t.Fatalf("normalização: %+v", s)
+	}
+	zero := dps.Centavos(0)
+	ruim := Servico{CodigoTributacaoNacional: "0601", CodigoNBS: "12", ValorPadrao: &zero}
+	erros := ruim.Normalizar()
+	for _, campo := range []string{"apelido", "codigoTributacaoNacional", "codigoNBS", "descricao", "valorPadrao"} {
+		if erros[campo] == "" {
+			t.Errorf("esperava erro em %s: %v", campo, erros)
+		}
+	}
+}
+
+func TestSituacaoCertificado(t *testing.T) {
+	agora := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	cert := func(dias int) *Certificado {
+		return &Certificado{CNPJ: "11222333000181", ValidoDe: agora.AddDate(-1, 0, 0), ValidoAte: agora.AddDate(0, 0, dias)}
+	}
+	casos := map[string]struct {
+		cert *Certificado
+		cnpj string
+		want SituacaoCertificado
+	}{
+		"sem certificado":  {nil, "11222333000181", CertificadoAusente},
+		"válido":           {cert(200), "11222333000181", CertificadoOK},
+		"vence em 30 dias": {cert(30), "11222333000181", CertificadoVenceEmBreve},
+		"venceu ontem":     {cert(-1), "11222333000181", CertificadoVencido},
+		"outro CNPJ":       {cert(200), "12ABC34501DE35", CertificadoOutroCNPJ},
+	}
+	for nome, c := range casos {
+		if got := Situacao(c.cert, c.cnpj, agora); got != c.want {
+			t.Errorf("%s: %s, esperado %s", nome, got, c.want)
+		}
+	}
+}
+
+func TestPendencias(t *testing.T) {
+	agora := time.Now()
+	cert := &Certificado{CNPJ: "11222333000181", ValidoDe: agora.AddDate(-1, 0, 0), ValidoAte: agora.AddDate(1, 0, 0)}
+	c := Cliente{CNPJ: "11222333000181", Regime: dps.MEEPP, Apuracao: dps.ApuracaoTudoPeloSN}
+
+	p := Pendencias(c, nil, nil, agora)
+	quer := []string{"falta o certificado", "falta o % aproximado de tributos do Simples", "falta cadastrar um serviço"}
+	if len(p) != len(quer) {
+		t.Fatalf("pendências: %v", p)
+	}
+
+	c.PercentualTributosSN = pct(600)
+	servicos := []Servico{{Apelido: "Corte", Padrao: false}}
+	if p := Pendencias(c, servicos, cert, agora); len(p) != 1 || p[0] != "falta escolher o serviço padrão" {
+		t.Fatalf("sem padrão: %v", p)
+	}
+	servicos[0].Padrao = true
+	if p := Pendencias(c, servicos, cert, agora); len(p) != 1 || p[0] != "falta código NBS no serviço padrão" {
+		t.Fatalf("sem NBS: %v", p)
+	}
+	servicos[0].CodigoNBS = "126011100"
+	if p := Pendencias(c, servicos, cert, agora); len(p) != 0 {
+		t.Fatalf("deveria estar pronto: %v", p)
+	}
+}

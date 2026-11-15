@@ -21,7 +21,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +33,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 	"github.com/leandrodaf/nfse-emissor/internal/xmlsig"
@@ -325,7 +325,7 @@ func montarDPS(o *opcoes, cnpj string, agora time.Time) (dps.DPS, error) {
 		}
 		competencia = c
 	}
-	valor, err := lerCentesimos(o.valor)
+	valor, err := formato.LerCentesimos(o.valor)
 	if err != nil {
 		return dps.DPS{}, fmt.Errorf("--valor: %w", err)
 	}
@@ -354,7 +354,7 @@ func montarDPS(o *opcoes, cnpj string, agora time.Time) (dps.DPS, error) {
 		d.Prestador.Regime = dps.MEEPP
 		d.Prestador.Apuracao = dps.RegimeApuracao(o.apuracao)
 		if o.pTotTribSN != "" {
-			p, err := lerCentesimos(o.pTotTribSN)
+			p, err := formato.LerCentesimos(o.pTotTribSN)
 			if err != nil {
 				return dps.DPS{}, fmt.Errorf("--ptottribsn: %w", err)
 			}
@@ -368,25 +368,6 @@ func montarDPS(o *opcoes, cnpj string, agora time.Time) (dps.DPS, error) {
 		d.Tomador = &dps.Tomador{Documento: o.tomadorDoc, Nome: o.tomadorNome, Email: o.tomadorEmail}
 	}
 	return d, nil
-}
-
-// lerCentesimos lê "85", "85,5", "85,50" ou "85.50" como inteiro em centésimos.
-// Sem separador de milhar, para não haver ambiguidade.
-func lerCentesimos(s string) (int64, error) {
-	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "R$"))
-	s = strings.ReplaceAll(s, ",", ".")
-	inteiro, frac, temFrac := strings.Cut(s, ".")
-	if inteiro == "" || strings.Contains(frac, ".") || len(frac) > 2 || (temFrac && frac == "") {
-		return 0, fmt.Errorf("valor inválido %q (use 85,00, sem separador de milhar)", s)
-	}
-	for len(frac) < 2 {
-		frac += "0"
-	}
-	n, err := strconv.ParseInt(inteiro+frac, 10, 64)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("valor inválido %q", s)
-	}
-	return n, nil
 }
 
 func mostrarXML(w io.Writer, xml []byte, indentado bool) error {

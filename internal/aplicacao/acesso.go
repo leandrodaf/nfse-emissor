@@ -1,0 +1,104 @@
+package aplicacao
+
+import (
+	"errors"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/cofre"
+)
+
+// InfoAmbiente é o que a tela precisa para a faixa de ambiente.
+type InfoAmbiente struct {
+	Codigo   string `json:"codigo"`
+	Rotulo   string `json:"rotulo"`
+	Producao bool   `json:"producao"`
+}
+
+func infoAmbiente(a ambiente.Ambiente) InfoAmbiente {
+	return InfoAmbiente{Codigo: a.Codigo(), Rotulo: a.Rotulo(), Producao: a == ambiente.Producao}
+}
+
+// Estado diz à tela o que mostrar ao abrir: criar cofre, pedir senha ou o app.
+type Estado struct {
+	Versao      string       `json:"versao"`
+	Ambiente    InfoAmbiente `json:"ambiente"`
+	CofreCriado bool         `json:"cofreCriado"`
+	CofreAberto bool         `json:"cofreAberto"`
+	// Erro impede o uso do app (banco não abriu, cofre do sistema indisponível).
+	Erro string `json:"erro,omitempty"`
+}
+
+// Estado atual do app.
+func (a *App) Estado() Estado {
+	e := Estado{Versao: a.cfg.Versao, Ambiente: infoAmbiente(ambiente.Padrao)}
+	if a.erroBanco != nil {
+		e.Erro = "O banco de dados não abriu: " + a.erroBanco.Error()
+		return e
+	}
+	criado, err := a.cfg.Cofre.Criado()
+	if err != nil {
+		e.Erro = err.Error()
+		return e
+	}
+	e.CofreCriado = criado
+	e.CofreAberto = a.cfg.Cofre.Aberto()
+	return e
+}
+
+// Resultado de uma ação de formulário: Erro geral e/ou erros por campo.
+type Resultado struct {
+	OK    bool              `json:"ok"`
+	Erro  string            `json:"erro,omitempty"`
+	Erros map[string]string `json:"erros,omitempty"`
+}
+
+func falha(err error) Resultado { return Resultado{Erro: err.Error()} }
+
+func errosCampo(erros map[string]string) Resultado { return Resultado{Erros: erros} }
+
+// CriarCofre cria o cofre com a senha mestra (primeiro uso do app).
+func (a *App) CriarCofre(senha, confirmacao string) Resultado {
+	if senha != confirmacao {
+		return errosCampo(map[string]string{"confirmacao": "as senhas não são iguais"})
+	}
+	if err := a.cfg.Cofre.Criar(senha); err != nil {
+		if errors.Is(err, cofre.ErrSenhaCurta) {
+			return errosCampo(map[string]string{"senha": err.Error()})
+		}
+		return falha(err)
+	}
+	return Resultado{OK: true}
+}
+
+// AbrirCofre destrava o app com a senha mestra.
+func (a *App) AbrirCofre(senha string) Resultado {
+	if err := a.cfg.Cofre.Abrir(senha); err != nil {
+		if errors.Is(err, cofre.ErrSenhaErrada) {
+			return errosCampo(map[string]string{"senha": err.Error()})
+		}
+		return falha(err)
+	}
+	return Resultado{OK: true}
+}
+
+// Bloquear tranca o app de novo (a chave sai da memória).
+func (a *App) Bloquear() {
+	a.cfg.Cofre.Fechar()
+}
+
+// TrocarSenhaMestra troca a senha mestra sem recifrar os certificados.
+func (a *App) TrocarSenhaMestra(atual, nova, confirmacao string) Resultado {
+	if nova != confirmacao {
+		return errosCampo(map[string]string{"confirmacao": "as senhas não são iguais"})
+	}
+	if err := a.cfg.Cofre.TrocarSenha(atual, nova); err != nil {
+		switch {
+		case errors.Is(err, cofre.ErrSenhaErrada):
+			return errosCampo(map[string]string{"atual": err.Error()})
+		case errors.Is(err, cofre.ErrSenhaCurta):
+			return errosCampo(map[string]string{"nova": err.Error()})
+		}
+		return falha(err)
+	}
+	return Resultado{OK: true}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -212,9 +213,10 @@ func TestMigracaoIdempotente(t *testing.T) {
 	caminho := filepath.Join(t.TempDir(), "nfse.db")
 	abrir(t, caminho).Fechar()
 	s := abrir(t, caminho)
+	arquivos, _ := fs.Glob(migracoes, "migracoes/*.sql")
 	var n int
-	if err := s.db.QueryRow(`SELECT count(*) FROM versoes_schema`).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("versões aplicadas = %d, %v", n, err)
+	if err := s.db.QueryRow(`SELECT count(*) FROM versoes_schema`).Scan(&n); err != nil || n != len(arquivos) {
+		t.Fatalf("versões aplicadas = %d, esperado %d (%v)", n, len(arquivos), err)
 	}
 }
 

@@ -31,7 +31,11 @@ Nunca versionar certificados (`.pfx`), bancos, backups, XMLs/PDFs de clientes ou
 main.go, app.go        ponte Wails ↔ frontend (o frontend não tem regra de negócio)
 frontend/              React + TypeScript + Tailwind + shadcn/ui
 cmd/provadps/          prova técnica da etapa 1 (linha de comando)
-internal/ambiente      produção restrita × produção (tpAmb, URL, rótulo)
+internal/aplicacao     o que a tela chama (via Wails): respostas prontas para exibir, erros por campo
+internal/clientes      regras do cadastro: validação, selo do certificado, pendências
+internal/cofre         senha mestra + chave no cofre de credenciais do sistema; AES-GCM
+internal/formato       valores, CNPJ e datas no jeito brasileiro
+internal/ambiente      produção restrita × produção (tpAmb, URLs da Sefin e do ADN, rótulo)
 internal/documento     CPF e CNPJ (inclusive alfanumérico)
 internal/cert          abre o .pfx e valida contra as regras da NFS-e; ACs ICP-Brasil embutidas
 internal/dps           monta o XML da DPS v1.01 (MEI e ME/EPP)
@@ -80,10 +84,16 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 ## Rodar
 
 ```bash
-wails dev                       # app com recarga automática (também em http://localhost:34115)
+NFSE_EMISSOR_PERFIL=dev wails dev   # app com recarga automática (também em http://localhost:34115)
 go test -race ./...             # todos os testes; nenhum acessa a rede
 wails build                     # binário em build/bin/
 ```
+
+`NFSE_EMISSOR_PERFIL=dev` separa o banco e a entrada no cofre do sistema do uso
+real: dá para testar à vontade sem tocar nos clientes de verdade. Os dados ficam
+numa pasta local (nunca sincronizada): `%LOCALAPPDATA%\nfse-emissor` no Windows,
+`~/Library/Application Support/nfse-emissor` no macOS e `~/.local/share/nfse-emissor`
+no Linux (com o perfil, `nfse-emissor-dev`).
 
 No Linux com WebKitGTK 4.1 (Ubuntu 24.04+), acrescente `-tags webkit2_41` ao
 `wails dev`, `wails build` e `go test`.
@@ -102,6 +112,9 @@ reenvio é feito com `--reenviar <Id> --enviar`, sempre com o mesmo XML e o mesm
 
 ## Status
 
-Em desenvolvimento. Etapa 1 (prova técnica de montagem, assinatura, validação e
-envio da DPS) concluída; falta o primeiro envio real na produção restrita com um
-certificado de cliente.
+Em desenvolvimento.
+
+- Etapa 1: montagem, assinatura, validação e envio da DPS (prova técnica).
+- Etapa 2: senha mestra e cofre de certificados, cadastro de clientes, serviços
+  e certificado, e "Testar conexão" com o Sistema Nacional.
+- Falta o primeiro envio real na produção restrita com um certificado de cliente.

@@ -1,0 +1,105 @@
+import { Campo } from '@/components/Campo'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { aplicacao } from '@/lib/backend'
+
+type Props = {
+  form: aplicacao.ClienteForm
+  erros: Record<string, string>
+  opcoes: aplicacao.OpcoesCadastro
+  mudar: (campo: keyof aplicacao.ClienteForm, valor: string) => void
+}
+
+export function AbaTributacao({ form, erros, opcoes, mudar }: Props) {
+  // Quais campos aparecem em cada regime é decidido no backend.
+  const campos = new Set(opcoes.camposPorRegime[form.regime] ?? [])
+
+  return (
+    <div className="grid items-start gap-4 sm:grid-cols-2">
+      <Seletor
+        id="regime"
+        rotulo="Situação no Simples Nacional"
+        valor={form.regime}
+        opcoes={opcoes.regimes}
+        aoMudar={(v) => mudar('regime', v)}
+        erro={erros.regime}
+      />
+      {campos.has('apuracao') && (
+        <Seletor
+          id="apuracao"
+          rotulo="Regime de apuração"
+          valor={form.apuracao}
+          opcoes={opcoes.apuracoes}
+          aoMudar={(v) => mudar('apuracao', v)}
+          erro={erros.apuracao}
+        />
+      )}
+      {campos.has('percentualTributosSN') && (
+        <Campo
+          id="percentualTributosSN"
+          rotulo="% aproximado de tributos do Simples"
+          valor={form.percentualTributosSN}
+          aoMudar={(v) => mudar('percentualTributosSN', v)}
+          erro={erros.percentualTributosSN}
+          placeholder="6,00"
+          dica="Vai na nota como pTotTribSN."
+        />
+      )}
+      {campos.has('serie') && (
+        <Campo
+          id="serie"
+          rotulo="Série da DPS"
+          valor={form.serie}
+          aoMudar={(v) => mudar('serie', v)}
+          erro={erros.serie}
+          dica="Cada computador usa uma série própria (1 a 49999)."
+        />
+      )}
+      {campos.has('proximoNumero') && (
+        <Campo
+          id="proximoNumero"
+          rotulo="Próximo número"
+          valor={form.proximoNumero}
+          aoMudar={(v) => mudar('proximoNumero', v)}
+          erro={erros.proximoNumero}
+          dica="Para continuar a numeração de outro emissor. Só avança."
+        />
+      )}
+    </div>
+  )
+}
+
+function Seletor({
+  id,
+  rotulo,
+  valor,
+  opcoes,
+  aoMudar,
+  erro,
+}: {
+  id: string
+  rotulo: string
+  valor: string
+  opcoes: aplicacao.Opcao[]
+  aoMudar: (v: string) => void
+  erro?: string
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{rotulo}</Label>
+      <Select value={valor} onValueChange={aoMudar}>
+        <SelectTrigger id={id} className="w-full" aria-invalid={erro ? true : undefined}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {opcoes.map((o) => (
+            <SelectItem key={o.valor} value={o.valor}>
+              {o.rotulo}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {erro && <p className="text-destructive text-xs">{erro}</p>}
+    </div>
+  )
+}

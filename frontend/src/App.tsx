@@ -1,57 +1,71 @@
-import { useEffect, useState } from 'react'
+import { Lock } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 
-import { Badge } from '@/components/ui/badge'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
-import { Ambiente, Versao } from '../wailsjs/go/main/App'
-import type { main } from '../wailsjs/go/models'
+import { FaixaAmbiente } from '@/components/FaixaAmbiente'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Toaster } from '@/components/ui/sonner'
+import { api, type aplicacao } from '@/lib/backend'
+import { CadastroCliente } from '@/telas/cliente/CadastroCliente'
+import { ListaClientes } from '@/telas/ListaClientes'
+import { TelaCofre } from '@/telas/TelaCofre'
 
-// Tela provisória da Etapa 1: só confirma que o app sobe e mostra o ambiente.
-// As telas reais (Clientes, Lançar notas, Revisão...) chegam nas próximas etapas.
-// O frontend não decide nada: ambiente, rótulo e regras vêm do backend em Go.
+type Tela = { nome: 'lista' } | { nome: 'cliente'; id: number | null }
+
+// Casca do app: faixa de ambiente, cofre e navegação entre telas.
+// Quem decide o que é permitido é sempre o backend.
 export default function App() {
-  const [versao, setVersao] = useState('')
-  const [ambiente, setAmbiente] = useState<main.InfoAmbiente | null>(null)
+  const [estado, setEstado] = useState<aplicacao.Estado | null>(null)
+  const [tela, setTela] = useState<Tela>({ nome: 'lista' })
 
-  useEffect(() => {
-    Versao().then(setVersao)
-    Ambiente().then(setAmbiente)
+  const atualizar = useCallback(() => {
+    api.Estado().then(setEstado)
   }, [])
 
-  const producao = ambiente?.producao ?? false
+  useEffect(atualizar, [atualizar])
+
+  async function bloquear() {
+    await api.Bloquear()
+    setTela({ nome: 'lista' })
+    atualizar()
+  }
+
+  let conteudo
+  if (!estado) {
+    conteudo = null
+  } else if (estado.erro) {
+    conteudo = (
+      <div className="flex flex-1 items-center justify-center p-6">
+        <Alert variant="destructive" className="max-w-lg">
+          <AlertTitle>O app não pode abrir</AlertTitle>
+          <AlertDescription>{estado.erro}</AlertDescription>
+        </Alert>
+      </div>
+    )
+  } else if (!estado.cofreAberto) {
+    conteudo = <TelaCofre criado={estado.cofreCriado} aoAbrir={atualizar} />
+  } else if (tela.nome === 'cliente') {
+    conteudo = <CadastroCliente key={tela.id ?? 'novo'} id={tela.id} aoVoltar={() => setTela({ nome: 'lista' })} />
+  } else {
+    conteudo = <ListaClientes aoAbrir={(id) => setTela({ nome: 'cliente', id })} />
+  }
 
   return (
-    <div className="flex min-h-svh flex-col">
-      <div
-        className={
-          producao
-            ? 'bg-red-600 py-1 text-center text-sm font-semibold text-white'
-            : 'bg-orange-500 py-1 text-center text-sm font-semibold text-white'
-        }
-      >
-        {ambiente?.rotulo ?? '…'}
-      </div>
-      <main className="flex flex-1 items-center justify-center p-6">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Emissor NFS-e</CardTitle>
-            <CardDescription>
-              Etapa 1: prova técnica de assinatura e envio da DPS.
-            </CardDescription>
-          </CardHeader>
-          <Separator />
-          <CardContent className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Versão</span>
-            <Badge variant="secondary">{versao || '…'}</Badge>
-          </CardContent>
-        </Card>
-      </main>
+    <div className="bg-background flex min-h-svh flex-col">
+      <FaixaAmbiente ambiente={estado?.ambiente} />
+      <header className="flex items-center justify-between border-b px-6 py-3">
+        <button className="text-left" onClick={() => setTela({ nome: 'lista' })}>
+          <span className="font-semibold">Emissor NFS-e</span>
+          <span className="text-muted-foreground ml-2 text-xs">v{estado?.versao}</span>
+        </button>
+        {estado?.cofreAberto && (
+          <Button variant="ghost" size="sm" onClick={bloquear}>
+            <Lock /> Bloquear
+          </Button>
+        )}
+      </header>
+      <main className="flex flex-1 flex-col">{conteudo}</main>
+      <Toaster richColors position="bottom-right" />
     </div>
   )
 }

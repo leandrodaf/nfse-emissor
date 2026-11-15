@@ -1,0 +1,245 @@
+// Package clientes tem as regras do cadastro de clientes (prestadores):
+// validação campo a campo, situação do certificado e o que falta para o
+// cliente ficar "pronto para emitir". Não acessa banco nem rede.
+package clientes
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/documento"
+	"github.com/leandrodaf/nfse-emissor/internal/dps"
+)
+
+// MunicipioPadrao é Diadema/SP (código IBGE conferido na API do IBGE).
+const MunicipioPadrao = "3513801"
+
+// DiasAvisoVencimento: a partir de quantos dias antes do vencimento o selo fica amarelo.
+const DiasAvisoVencimento = 30
+
+// Cliente é o prestador de serviço que emite as notas.
+type Cliente struct {
+	ID                 int64
+	CNPJ               string
+	RazaoSocial        string
+	InscricaoMunicipal string
+	Email              string
+	Telefone           string
+	// Municipio é o código IBGE do município emissor (cLocEmi).
+	Municipio string
+	Regime    dps.Regime
+	// Apuracao e PercentualTributosSN só valem para ME/EPP.
+	Apuracao             dps.RegimeApuracao
+	PercentualTributosSN *dps.Percentual
+	// Serie da DPS usada por este computador (1 a 49999).
+	Serie    int
+	Ambiente ambiente.Ambiente
+}
+
+// Servico prestado pelo cliente, usado como padrão ao lançar notas.
+type Servico struct {
+	ID        int64
+	ClienteID int64
+	// Apelido é como o CSV e a tela se referem ao serviço ("Corte").
+	Apelido                  string
+	CodigoTributacaoNacional string
+	CodigoNBS                string
+	Descricao                string
+	ValorPadrao              *dps.Centavos
+	Padrao                   bool
+}
+
+// Certificado é o resumo do A1 guardado no cofre (sem a chave).
+type Certificado struct {
+	Titular   string
+	Emissor   string
+	CNPJ      string
+	ValidoDe  time.Time
+	ValidoAte time.Time
+}
+
+// ErrosCampo liga o nome do campo (o mesmo usado na tela) à mensagem.
+type ErrosCampo map[string]string
+
+func (e ErrosCampo) Error() string {
+	partes := make([]string, 0, len(e))
+	for _, campo := range slices.Sorted(maps.Keys(e)) {
+		partes = append(partes, campo+": "+e[campo])
+	}
+	return "cadastro inválido: " + strings.Join(partes, "; ")
+}
+
+// Normalizar limpa e valida o cliente. Campos que não se aplicam ao regime
+// são zerados (MEI não tem apuração nem % do Simples). Devolve nil se estiver tudo certo.
+func (c *Cliente) Normalizar() ErrosCampo {
+	erros := ErrosCampo{}
+
+	if cnpj, err := documento.NormalizarCNPJ(c.CNPJ); err != nil {
+		erros["cnpj"] = err.Error()
+	} else {
+		c.CNPJ = cnpj
+	}
+
+	c.RazaoSocial = strings.Join(strings.Fields(c.RazaoSocial), " ")
+	if n := utf8.RuneCountInString(c.RazaoSocial); n < 2 || n > 300 {
+		erros["razaoSocial"] = "informe a razão social (até 300 caracteres)"
+	}
+
+	c.InscricaoMunicipal = strings.TrimSpace(c.InscricaoMunicipal)
+	if utf8.RuneCountInString(c.InscricaoMunicipal) > 15 {
+		erros["inscricaoMunicipal"] = "a inscrição municipal tem até 15 caracteres"
+	}
+
+	c.Email = strings.TrimSpace(c.Email)
+	if c.Email != "" && (!strings.Contains(c.Email, "@") || strings.ContainsAny(c.Email, " ,;") || utf8.RuneCountInString(c.Email) > 80) {
+		erros["email"] = "e-mail inválido"
+	}
+	c.Telefone = strings.TrimSpace(c.Telefone)
+
+	if c.Municipio == "" {
+		c.Municipio = MunicipioPadrao
+	}
+	if !soDigitos(c.Municipio, 7) {
+		erros["municipio"] = "código IBGE do município tem 7 dígitos"
+	}
+
+	switch c.Regime {
+	case dps.MEI:
+		c.Apuracao = 0
+		c.PercentualTributosSN = nil
+	case dps.MEEPP:
+		switch c.Apuracao {
+		case dps.ApuracaoTudoPeloSN, dps.ApuracaoISSForaDoSN, dps.ApuracaoTudoForaDoSN:
+		default:
+			erros["apuracao"] = "ME/EPP precisa do regime de apuração do Simples"
+		}
+		if p := c.PercentualTributosSN; p != nil && (*p < 0 || *p > 9999) {
+			erros["percentualTributosSN"] = "o percentual vai de 0,00% a 99,99%"
+		}
+	default:
+		erros["regime"] = "escolha MEI ou ME/EPP"
+	}
+
+	if c.Serie == 0 {
+		c.Serie = 1
+	}
+	if c.Serie < dps.SerieMinima || c.Serie > dps.SerieMaxima {
+		erros["serie"] = fmt.Sprintf("a série vai de %d a %d", dps.SerieMinima, dps.SerieMaxima)
+	}
+
+	if c.Ambiente == 0 {
+		c.Ambiente = ambiente.Padrao
+	}
+	if !c.Ambiente.Valido() {
+		erros["ambiente"] = "ambiente inválido"
+	}
+
+	if len(erros) > 0 {
+		return erros
+	}
+	return nil
+}
+
+// Normalizar limpa e valida o serviço.
+func (s *Servico) Normalizar() ErrosCampo {
+	erros := ErrosCampo{}
+	s.Apelido = strings.Join(strings.Fields(s.Apelido), " ")
+	if n := utf8.RuneCountInString(s.Apelido); n < 1 || n > 40 {
+		erros["apelido"] = "dê um apelido curto ao serviço (até 40 caracteres), ex.: Corte"
+	}
+	s.CodigoTributacaoNacional = documento.Limpar(s.CodigoTributacaoNacional)
+	if !soDigitos(s.CodigoTributacaoNacional, 6) {
+		erros["codigoTributacaoNacional"] = "o código de tributação nacional tem 6 dígitos (cabeleireiro: 060101)"
+	}
+	s.CodigoNBS = documento.Limpar(s.CodigoNBS)
+	if s.CodigoNBS != "" && !soDigitos(s.CodigoNBS, 9) {
+		erros["codigoNBS"] = "o código NBS tem 9 dígitos"
+	}
+	s.Descricao = strings.TrimSpace(s.Descricao)
+	if n := utf8.RuneCountInString(s.Descricao); n < 1 || n > 2000 {
+		erros["descricao"] = "informe a descrição padrão (até 2000 caracteres)"
+	}
+	if v := s.ValorPadrao; v != nil && *v <= 0 {
+		erros["valorPadrao"] = "o valor padrão deve ser maior que zero (ou deixe em branco)"
+	}
+	if len(erros) > 0 {
+		return erros
+	}
+	return nil
+}
+
+// SituacaoCertificado é a cor do selo na lista de clientes.
+type SituacaoCertificado string
+
+const (
+	CertificadoOK           SituacaoCertificado = "ok"             // verde
+	CertificadoVenceEmBreve SituacaoCertificado = "vence_em_breve" // amarelo
+	CertificadoVencido      SituacaoCertificado = "vencido"        // vermelho
+	CertificadoOutroCNPJ    SituacaoCertificado = "outro_cnpj"     // vermelho
+	CertificadoAusente      SituacaoCertificado = "ausente"        // vermelho
+)
+
+// Situacao do certificado do cliente na data agora.
+func Situacao(cert *Certificado, cnpjCliente string, agora time.Time) SituacaoCertificado {
+	switch {
+	case cert == nil:
+		return CertificadoAusente
+	case cert.CNPJ != cnpjCliente:
+		return CertificadoOutroCNPJ
+	case !agora.Before(cert.ValidoAte) || agora.Before(cert.ValidoDe):
+		return CertificadoVencido
+	case cert.ValidoAte.Sub(agora) <= DiasAvisoVencimento*24*time.Hour:
+		return CertificadoVenceEmBreve
+	default:
+		return CertificadoOK
+	}
+}
+
+// Pendencias lista o que falta para o cliente poder emitir, em frases curtas
+// para a tela ("falta código NBS"). Lista vazia = pronto para emitir.
+func Pendencias(c Cliente, servicos []Servico, cert *Certificado, agora time.Time) []string {
+	var p []string
+	switch Situacao(cert, c.CNPJ, agora) {
+	case CertificadoAusente:
+		p = append(p, "falta o certificado")
+	case CertificadoVencido:
+		p = append(p, "certificado vencido")
+	case CertificadoOutroCNPJ:
+		p = append(p, "certificado de outro CNPJ")
+	}
+	if c.Regime == dps.MEEPP && c.PercentualTributosSN == nil {
+		p = append(p, "falta o % aproximado de tributos do Simples")
+	}
+	var padrao *Servico
+	for i := range servicos {
+		if servicos[i].Padrao {
+			padrao = &servicos[i]
+		}
+	}
+	switch {
+	case len(servicos) == 0:
+		p = append(p, "falta cadastrar um serviço")
+	case padrao == nil:
+		p = append(p, "falta escolher o serviço padrão")
+	case padrao.CodigoNBS == "":
+		p = append(p, "falta código NBS no serviço padrão")
+	}
+	return p
+}
+
+func soDigitos(s string, tamanho int) bool {
+	if len(s) != tamanho {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
