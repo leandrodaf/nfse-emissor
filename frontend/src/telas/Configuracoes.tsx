@@ -1,8 +1,9 @@
-import { CheckCircle2, ExternalLink, KeyRound, Mail, Send, ShieldCheck, Users, Wand2 } from 'lucide-react'
+import { CheckCircle2, DatabaseBackup, ExternalLink, KeyRound, Mail, Send, ShieldCheck, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { Campo } from '@/components/Campo'
+import { SecaoBackup } from '@/components/SecaoBackup'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -39,7 +40,7 @@ export function Configuracoes() {
     <div className="mx-auto grid w-full max-w-4xl gap-5 p-6">
       <div>
         <h1 className="text-xl font-semibold">Configurações</h1>
-        <p className="text-muted-foreground text-sm">Ambiente de cada cliente, conta de e-mail e senha mestra.</p>
+        <p className="text-muted-foreground text-sm">Ambiente de cada cliente, e-mail, backup e senha mestra.</p>
       </div>
       {tela.simulador && (
         <Alert>
@@ -49,6 +50,17 @@ export function Configuracoes() {
       <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
       {/* Recria o formulário quando o backend devolve a conta salva. */}
       <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <DatabaseBackup className="size-4" /> Backup
+          </CardTitle>
+          <CardDescription>Cópia criptografada do banco, das notas e dos certificados, todo dia e depois de cada lote em produção.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SecaoBackup />
+        </CardContent>
+      </Card>
       <SecaoSenha />
       <Card>
         <CardHeader>

@@ -16,9 +16,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/backup"
 	"github.com/leandrodaf/nfse-emissor/internal/carteiro"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
@@ -53,11 +55,17 @@ type Config struct {
 	// conferir a conta, enquanto os resumos aos clientes ficam simulados.
 	EnviarEmailTeste func(ctx context.Context, c email.Conta, m email.Mensagem) error
 	// TLSEmail: autoridades para o servidor de e-mail (nil = as do sistema; os testes passam a sua).
-	TLSEmail         *tls.Config
-	EsperasEmail     []time.Duration
-	EsperasFila      []time.Duration
-	IntervaloIncerta time.Duration
-	OciosoFila       time.Duration
+	TLSEmail     *tls.Config
+	EsperasEmail []time.Duration
+	// EscolherPasta abre o seletor de pasta do sistema ("" se cancelado).
+	EscolherPasta func(titulo string) (string, error)
+	// KDFBackup substitui o Argon2 da senha de backup (os testes usam um leve).
+	KDFBackup *backup.KDF
+	// IntervaloGuardiao: de quanto em quanto tempo o backup automático confere (padrão 1 min).
+	IntervaloGuardiao time.Duration
+	EsperasFila       []time.Duration
+	IntervaloIncerta  time.Duration
+	OciosoFila        time.Duration
 }
 
 // App é o serviço exposto ao frontend. Seguro para várias goroutines (o
@@ -82,6 +90,14 @@ type App struct {
 	pararPreparador context.CancelFunc
 	preparadorFeito chan struct{}
 	resumosMu       sync.Mutex
+
+	// Backup automático (guardião) e restauração.
+	caminhoBanco  string
+	backupMu      sync.Mutex
+	backupPedido  atomic.Int64 // hora (UnixNano) do pedido de backup depois de lote/fechamento
+	guardiaoMu    sync.Mutex
+	pararGuardiao context.CancelFunc
+	guardiaoFeito chan struct{}
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -122,7 +138,7 @@ func Iniciar(a *App, ctx context.Context) {
 			a.erroBanco = fmt.Errorf("criar a pasta de dados: %w", err)
 			return
 		}
-		a.pasta = filepath.Dir(caminho)
+		a.pasta, a.caminhoBanco = filepath.Dir(caminho), caminho
 		a.banco, a.erroBanco = store.Abrir(ctx, caminho)
 		if a.erroBanco == nil {
 			// Cancelamento que estava sendo enviado quando o app fechou: incerto.
@@ -133,6 +149,7 @@ func Iniciar(a *App, ctx context.Context) {
 
 // Encerrar para a fila, fecha o banco e apaga a chave do cofre da memória.
 func Encerrar(a *App) {
+	a.desligarGuardiao()
 	a.pararCarteiro()
 	a.pararFila()
 	a.cfg.Cofre.Fechar()

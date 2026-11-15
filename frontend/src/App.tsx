@@ -5,6 +5,7 @@ import { BarraCliente } from '@/components/BarraCliente'
 import { FaixaAmbiente } from '@/components/FaixaAmbiente'
 import { FilaStatus } from '@/components/FilaStatus'
 import { ProtecaoDeErro } from '@/components/ProtecaoDeErro'
+import { RodapeBackup } from '@/components/RodapeBackup'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -24,6 +25,8 @@ import { Revisao } from '@/telas/notas/Revisao'
 import { PrimeirosPassos } from '@/telas/PrimeirosPassos'
 import { TelaCofre } from '@/telas/TelaCofre'
 
+import { EventsOn } from '../wailsjs/runtime/runtime'
+
 const INICIO: Tela = { nome: 'clientes' }
 
 // Casca do app: faixa de ambiente, cofre, menu, barra do cliente e histórico
@@ -38,6 +41,8 @@ export default function App() {
     api.Estado().then(setEstado)
   }, [])
   useEffect(atualizar, [atualizar])
+  // O guardião do backup avisa quando termina a conferência depois de uma restauração.
+  useEffect(() => EventsOn('backup', atualizar), [atualizar])
 
   // Ir para uma tela empilha no histórico; as telas do menu (Clientes, Envios) recomeçam o caminho.
   const navegar = useCallback((nova: Tela) => {
@@ -139,7 +144,11 @@ export default function App() {
           <BarraCliente tela={tela} clienteID={clienteDa(tela)} navegar={navegar} />
         </ProtecaoDeErro>
       )}
+      {estado?.aviso && (
+        <div className="bg-amber-50 px-6 py-2 text-sm text-amber-900">{estado.aviso}</div>
+      )}
       <main className="flex flex-1 flex-col">{conteudo}</main>
+      {estado?.cofreAberto && !estado.primeirosPassos && <RodapeBackup aoAbrir={() => navegar({ nome: 'configuracoes' })} />}
       <Toaster richColors position="bottom-right" />
     </div>
   )

@@ -33,6 +33,8 @@ func (a *App) PrimeirosPassos() (*TelaPrimeirosPassos, error) {
 	t := &TelaPrimeirosPassos{Dispensado: disp == "sim", Passos: []PassoInicial{
 		{Chave: "email", Titulo: "Seu e-mail", Feito: conta.Configurada(),
 			Descricao: "Os resumos das notas e do honorário saem pela sua conta, no seu nome."},
+		{Chave: "backup", Titulo: "Backup", Feito: a.statusBackup(a.ctx).Configurado,
+			Descricao: "Uma cópia criptografada de tudo, todo dia, numa pasta que você escolhe (pode ser a do Google Drive no computador)."},
 	}}
 	for _, p := range t.Passos {
 		if !p.Feito {
