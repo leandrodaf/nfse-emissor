@@ -58,7 +58,9 @@ type App struct {
 	erroBanco error
 
 	filaMu sync.Mutex
-	fila   *fila.Fila
+	// honMu serializa fechamento e ajustes de honorário.
+	honMu sync.Mutex
+	fila  *fila.Fila
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
