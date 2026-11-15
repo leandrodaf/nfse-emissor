@@ -186,6 +186,8 @@ type TelaLancamento struct {
 	Total       string       `json:"total"`
 	NovaLinha   NotaLinha    `json:"novaLinha"`
 	Ambiente    InfoAmbiente `json:"ambiente"`
+	// Faixa do honorário no mês ("28 de 30 notas na faixa 1"); vazio sem plano.
+	Faixa string `json:"faixa"`
 }
 
 // Lancamento devolve os rascunhos do cliente.
@@ -207,7 +209,7 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 		ClienteID: cli.ID, RazaoSocial: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ),
 		Pronto: len(pend) == 0, Pendencias: orVazio(pend), Servicos: opcoesServico(servicos),
 		Rascunhos: make([]NotaLinha, 0, len(rascunhos)), NovaLinha: a.linhaNova(),
-		Ambiente: a.infoAmbiente(cli.Ambiente),
+		Ambiente: a.infoAmbiente(cli.Ambiente), Faixa: a.contadorFaixa(clienteID),
 	}
 	var total int64
 	for _, n := range rascunhos {

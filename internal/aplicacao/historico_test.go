@@ -24,7 +24,7 @@ func (c *cenarioEmissao) emitir(t *testing.T, id int64, valores ...string) []Ite
 			c.app.ResponderPergunta(id, it.Nota.ID, p.Chave)
 		}
 	}
-	if r := c.app.Emitir(id, 0); !r.OK {
+	if r := c.app.Emitir(id, len(valores)); !r.OK {
 		t.Fatal(r)
 	}
 	limite := time.Now().Add(10 * time.Second)

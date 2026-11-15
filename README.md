@@ -37,7 +37,8 @@ internal/importacao    CSV e colagem do Excel (encoding, separador, valores e da
 internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
 internal/emissao       nota → DPS assinada e conferida (único caminho para gerar DPS)
 internal/evento        pedido de cancelamento (evento e101101) assinado e conferido no XSD
-internal/documentos    PDF da nota (DANFSe com QR code), planilha CSV do mês e ZIP de XMLs
+internal/documentos    PDF da nota (DANFSe com QR code), demonstrativo do honorário, planilha CSV e ZIP de XMLs
+internal/honorario     cálculo do honorário por faixa (plano com vigência, quem conta, ajustes)
 internal/fila          envio em segundo plano (goroutines), idempotente e com novas tentativas
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
 internal/certdev       AC e certificados de teste do perfil dev
@@ -142,4 +143,8 @@ Em desenvolvimento.
 - Etapa 4: histórico com filtros e totais, detalhe da nota com linha do tempo
   (auditoria), PDF e XML, cancelamento seguro (consulta antes de repetir) e
   exportações do mês (planilha e XMLs).
+- Etapa 5: honorários — plano por cliente (faixas, mensalidade, mínimo,
+  vigência), Tela 6 com prévia e "Fechar mês" (números congelados,
+  demonstrativo em PDF, pendente/cobrado/pago), ajuste no mês seguinte para
+  cancelamento feito depois do fechamento e contador da faixa na Tela 2.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

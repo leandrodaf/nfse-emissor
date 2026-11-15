@@ -333,3 +333,15 @@ func traduzirUnico(err error) error {
 		return err
 	}
 }
+
+// DefinirAmbiente troca o ambiente de emissão do cliente (1 produção, 2 produção restrita).
+func (s *Store) DefinirAmbiente(ctx context.Context, clienteID int64, amb ambiente.Ambiente) error {
+	r, err := s.db.ExecContext(ctx, `UPDATE clientes SET ambiente = ?, atualizado_em = ? WHERE id = ?`, int(amb), agoraTexto(s), clienteID)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return fmt.Errorf("cliente %d não encontrado", clienteID)
+	}
+	return nil
+}

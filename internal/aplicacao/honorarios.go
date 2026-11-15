@@ -1,0 +1,778 @@
+package aplicacao
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/documentos"
+	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
+	"github.com/leandrodaf/nfse-emissor/internal/honorario"
+	"github.com/leandrodaf/nfse-emissor/internal/store"
+)
+
+// ---------- Plano do cliente (aba Honorário do cadastro) ----------
+
+// PlanoForm é o formulário do plano (valores em texto, como digitados).
+type PlanoForm struct {
+	Vigencia         string `json:"vigencia"`
+	ValorAte         string `json:"valorAte"`
+	Limite           string `json:"limite"`
+	ValorAcima       string `json:"valorAcima"`
+	Mensalidade      string `json:"mensalidade"`
+	Minimo           string `json:"minimo"`
+	CanceladasContam bool   `json:"canceladasContam"`
+}
+
+// PlanoLinha é um plano já gravado.
+type PlanoLinha struct {
+	Vigencia    string `json:"vigencia"`
+	Rotulo      string `json:"rotulo"` // "desde novembro/2026"
+	Descricao   string `json:"descricao"`
+	Vigente     bool   `json:"vigente"`
+	PodeRemover bool   `json:"podeRemover"`
+}
+
+// MesHonorario é uma linha do histórico do cliente (o que pagou mês a mês).
+type MesHonorario struct {
+	Mes         string `json:"mes"`
+	Rotulo      string `json:"rotulo"`
+	Notas       int    `json:"notas"`
+	Total       string `json:"total"`
+	Status      string `json:"status"`
+	StatusTexto string `json:"statusTexto"`
+	Cor         string `json:"cor"`
+}
+
+// TelaHonorarioCliente é a aba Honorário do cadastro.
+type TelaHonorarioCliente struct {
+	Form      PlanoForm      `json:"form"`
+	Vigencias []Opcao        `json:"vigencias"`
+	Planos    []PlanoLinha   `json:"planos"`
+	Historico []MesHonorario `json:"historico"`
+	// MesAtual: faixa e prévia do mês corrente ("" sem plano).
+	MesAtual string `json:"mesAtual"`
+	Aviso    string `json:"aviso"`
+}
+
+// HonorarioDoCliente monta a aba Honorário.
+func (a *App) HonorarioDoCliente(clienteID int64) (*TelaHonorarioCliente, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	ctx := a.ctx
+	cli, err := a.banco.BuscarCliente(ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	planos, err := a.banco.PlanosDoCliente(ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	ultimo, err := a.banco.UltimoMesFechado(ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	atual := a.mesAtual()
+	t := &TelaHonorarioCliente{Planos: []PlanoLinha{}, Historico: []MesHonorario{}}
+
+	// Vigências possíveis: do mês seguinte ao último fechado (no mínimo 12 meses
+	// para trás) até 12 meses à frente.
+	primeiro := honorario.MesesAte(atual, 13)[12]
+	if ultimo != "" && proximoMes(ultimo) > primeiro {
+		primeiro = proximoMes(ultimo)
+	}
+	for _, m := range mesesEntre(primeiro, proximoMes(atual), 12) {
+		t.Vigencias = append(t.Vigencias, Opcao{Valor: m, Rotulo: rotuloMes(m)})
+	}
+
+	vigente := honorario.PlanoDoMes(planos, atual)
+	for _, p := range planos {
+		t.Planos = append(t.Planos, PlanoLinha{
+			Vigencia: p.Vigencia, Rotulo: "desde " + rotuloMes(p.Vigencia), Descricao: descreverPlano(p),
+			Vigente: vigente != nil && p.Vigencia == vigente.Vigencia, PodeRemover: ultimo == "" || p.Vigencia > ultimo,
+		})
+	}
+
+	// Formulário: parte do plano vigente (reajuste) ou de um plano em branco,
+	// valendo a partir do primeiro mês ainda aberto.
+	t.Form = PlanoForm{CanceladasContam: true, Limite: "0"}
+	if vigente != nil {
+		t.Form = formDoPlano(*vigente)
+	}
+	t.Form.Vigencia = atual
+	if ultimo != "" && atual <= ultimo {
+		t.Form.Vigencia = proximoMes(ultimo)
+	}
+
+	if vigente != nil {
+		m, err := a.calcularMes(ctx, cli, atual)
+		if err != nil {
+			return nil, err
+		}
+		t.MesAtual = fmt.Sprintf("%s · prévia de %s: %s", honorario.Faixa(*vigente, m.calculo.Notas), rotuloMes(atual),
+			formato.Reais(m.calculo.Total))
+	} else {
+		t.Aviso = "Sem plano: o honorário deste cliente não é calculado."
+	}
+	if cli.Ambiente != 1 {
+		t.Aviso = strings.TrimSpace(t.Aviso + " O cliente está no ambiente de testes: notas de teste nunca entram no honorário.")
+	}
+
+	fechs, err := a.banco.Fechamentos(ctx, clienteID, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range fechs {
+		txt, cor := textoStatus(f.Status)
+		t.Historico = append(t.Historico, MesHonorario{Mes: f.Mes, Rotulo: rotuloMes(f.Mes), Notas: f.Calculo.Notas,
+			Total: formato.Reais(f.Calculo.Total), Status: f.Status, StatusTexto: txt, Cor: cor})
+	}
+	return t, nil
+}
+
+// SalvarPlano grava o plano do cliente a partir da vigência escolhida.
+func (a *App) SalvarPlano(clienteID int64, f PlanoForm) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	p, erros := planoDoForm(f)
+	if e := p.Validar(); e != nil {
+		for k, v := range e {
+			if _, ja := erros[k]; !ja {
+				erros[k] = v
+			}
+		}
+	}
+	if len(erros) > 0 {
+		return errosCampo(erros)
+	}
+	if err := a.banco.SalvarPlano(a.ctx, clienteID, p); err != nil {
+		if errors.Is(err, store.ErrVigenciaFechada) {
+			return errosCampo(map[string]string{"vigencia": err.Error()})
+		}
+		return falha(err)
+	}
+	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Plano de honorário salvo", clienteID, 0,
+		"desde "+rotuloMes(p.Vigencia)+": "+descreverPlano(p))
+	return Resultado{OK: true}
+}
+
+// RemoverPlano apaga um plano que ainda não valeu em mês fechado.
+func (a *App) RemoverPlano(clienteID int64, vigencia string) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	if err := a.banco.RemoverPlano(a.ctx, clienteID, vigencia); err != nil {
+		return falha(err)
+	}
+	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Plano de honorário removido", clienteID, 0, "desde "+rotuloMes(vigencia))
+	return Resultado{OK: true}
+}
+
+// contadorFaixa é o aviso da Tela 2: "28 de 30 notas na faixa 1".
+// Vazio quando o cliente não tem plano.
+func (a *App) contadorFaixa(clienteID int64) string {
+	if a.pronto() != nil {
+		return ""
+	}
+	ctx := a.ctx
+	cli, err := a.banco.BuscarCliente(ctx, clienteID)
+	if err != nil {
+		return ""
+	}
+	if cli.Ambiente != 1 {
+		return "Ambiente de testes: estas notas não entram no honorário"
+	}
+	m, err := a.calcularMes(ctx, cli, a.mesAtual())
+	if err != nil || m.plano == nil {
+		return ""
+	}
+	return "Honorário: " + honorario.Faixa(*m.plano, m.calculo.Notas)
+}
+
+// ---------- Tela 6: Honorários do mês ----------
+
+// LinhaHonorario é um cliente na tabela do mês.
+type LinhaHonorario struct {
+	ClienteID   int64  `json:"clienteId"`
+	Cliente     string `json:"cliente"`
+	CNPJ        string `json:"cnpj"`
+	Notas       int    `json:"notas"`
+	Faixa1      int    `json:"faixa1"`
+	Faixa2      int    `json:"faixa2"`
+	Honorario   string `json:"honorario"`
+	Detalhe     string `json:"detalhe"`
+	SemPlano    bool   `json:"semPlano"`
+	Fechado     bool   `json:"fechado"`
+	Status      string `json:"status"`
+	StatusTexto string `json:"statusTexto"`
+	Cor         string `json:"cor"`
+}
+
+// TelaHonorarios é a Tela 6.
+type TelaHonorarios struct {
+	Mes        string           `json:"mes"`
+	MesRotulo  string           `json:"mesRotulo"`
+	Meses      []Opcao          `json:"meses"`
+	Status     []Opcao          `json:"status"`
+	Linhas     []LinhaHonorario `json:"linhas"`
+	Total      string           `json:"total"`
+	Recebido   string           `json:"recebido"`
+	AReceber   string           `json:"aReceber"`
+	PodeFechar bool             `json:"podeFechar"`
+	// PorQueNaoFecha explica o botão desabilitado ("" se pode).
+	PorQueNaoFecha string `json:"porQueNaoFecha"`
+	// Lembrete do dia 1: mês anterior ainda aberto.
+	Lembrete string `json:"lembrete"`
+	Previa   bool   `json:"previa"`
+}
+
+// Honorarios monta a Tela 6 do mês ("" = mês passado, que é o que se fecha).
+func (a *App) Honorarios(mes string) (*TelaHonorarios, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	ctx := a.ctx
+	a.honMu.Lock()
+	defer a.honMu.Unlock()
+	if err := a.reconciliarAjustes(ctx); err != nil {
+		return nil, err
+	}
+	atual := a.mesAtual()
+	anterior := honorario.MesesAte(atual, 2)[1]
+	if mes == "" {
+		mes = anterior
+	}
+	if _, err := time.Parse("2006-01", mes); err != nil {
+		return nil, fmt.Errorf("mês inválido")
+	}
+	t := &TelaHonorarios{Mes: mes, MesRotulo: rotuloMes(mes), Linhas: []LinhaHonorario{}, Previa: mes >= atual}
+	for _, m := range honorario.MesesAte(atual, 13) {
+		r := rotuloMes(m)
+		if m == atual {
+			r += " (em andamento)"
+		}
+		t.Meses = append(t.Meses, Opcao{Valor: m, Rotulo: r})
+	}
+	for _, s := range []string{honorario.Pendente, honorario.Cobrado, honorario.Pago} {
+		txt, _ := textoStatus(s)
+		t.Status = append(t.Status, Opcao{Valor: s, Rotulo: txt})
+	}
+
+	clis, err := a.banco.ListarClientes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var total, recebido int64
+	abertos, comPlano := 0, 0
+	for i := range clis {
+		cli := &clis[i]
+		l := LinhaHonorario{ClienteID: cli.ID, Cliente: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ)}
+		if f, err := a.banco.FechamentoDoMes(ctx, cli.ID, mes); err == nil {
+			l.Fechado, l.Status = true, f.Status
+			l.Notas, l.Faixa1, l.Faixa2 = f.Calculo.Notas, f.Calculo.Faixa1, f.Calculo.Faixa2
+			l.Honorario = formato.Reais(f.Calculo.Total)
+			l.Detalhe = detalheCalculo(f.Calculo, contarTeste(f.Notas))
+			total += f.Calculo.Total
+			if f.Status == honorario.Pago {
+				recebido += f.Calculo.Total
+			}
+			comPlano++
+		} else if !errors.Is(err, store.ErrSemFechamento) {
+			return nil, err
+		} else {
+			m, err := a.calcularMes(ctx, cli, mes)
+			if err != nil {
+				return nil, err
+			}
+			if m.plano == nil {
+				l.SemPlano, l.Honorario, l.Detalhe = true, "—", "sem plano de honorário"
+				l.Notas = len(m.contam) + len(m.naoContam)
+			} else {
+				comPlano++
+				abertos++
+				l.Notas, l.Faixa1, l.Faixa2 = m.calculo.Notas, m.calculo.Faixa1, m.calculo.Faixa2
+				l.Honorario = formato.Reais(m.calculo.Total)
+				l.Detalhe = detalheCalculo(m.calculo, len(m.teste))
+				total += m.calculo.Total
+			}
+		}
+		l.StatusTexto, l.Cor = textoStatus(l.Status)
+		if !l.Fechado {
+			l.StatusTexto, l.Cor = "Aberto", "cinza"
+			if l.SemPlano {
+				l.StatusTexto = ""
+			}
+		}
+		t.Linhas = append(t.Linhas, l)
+	}
+	t.Total, t.Recebido, t.AReceber = formato.Reais(total), formato.Reais(recebido), formato.Reais(total-recebido)
+
+	switch {
+	case mes >= atual:
+		t.PorQueNaoFecha = "O mês ainda não terminou: os números são uma prévia."
+	case comPlano == 0:
+		t.PorQueNaoFecha = "Nenhum cliente tem plano de honorário: cadastre na aba Honorário do cliente."
+	case abertos == 0:
+		t.PorQueNaoFecha = "Mês já fechado para todos os clientes com plano."
+	default:
+		t.PodeFechar = true
+	}
+
+	// Lembrete de fechamento (spec: dia 1 de cada mês): mês passado ainda aberto.
+	if mes != anterior {
+		if ab, err := a.clientesAbertos(ctx, clis, anterior); err == nil && ab > 0 {
+			t.Lembrete = fmt.Sprintf("%s ainda não foi fechado (%s).", primeiraMaiuscula(rotuloMes(anterior)), plural(ab, "cliente", "clientes"))
+		}
+	} else if t.PodeFechar {
+		t.Lembrete = fmt.Sprintf("%s terminou: confira os números e feche o mês.", primeiraMaiuscula(rotuloMes(anterior)))
+	}
+	return t, nil
+}
+
+// ResultadoFechamento do botão "Fechar mês".
+type ResultadoFechamento struct {
+	Resultado
+	Mensagem string   `json:"mensagem"`
+	Avisos   []string `json:"avisos"`
+}
+
+// FecharMes congela o mês de todos os clientes com plano. Cada cliente fecha
+// uma vez só (o banco recusa o segundo); quem tem cancelamento sem resposta
+// fica para depois.
+func (a *App) FecharMes(mes string) ResultadoFechamento {
+	if err := a.pronto(); err != nil {
+		return ResultadoFechamento{Resultado: falha(err)}
+	}
+	ctx := a.ctx
+	a.honMu.Lock()
+	defer a.honMu.Unlock()
+	if _, err := time.Parse("2006-01", mes); err != nil {
+		return ResultadoFechamento{Resultado: falha(errors.New("mês inválido"))}
+	}
+	if mes >= a.mesAtual() {
+		return ResultadoFechamento{Resultado: falha(errors.New("o mês ainda não terminou; só dá para fechar mês passado"))}
+	}
+	if err := a.reconciliarAjustes(ctx); err != nil {
+		return ResultadoFechamento{Resultado: falha(err)}
+	}
+	clis, err := a.banco.ListarClientes(ctx)
+	if err != nil {
+		return ResultadoFechamento{Resultado: falha(err)}
+	}
+	r := ResultadoFechamento{Avisos: []string{}}
+	fechados := 0
+	usuario := usuarioDoSistema()
+	for i := range clis {
+		cli := &clis[i]
+		if _, err := a.banco.FechamentoDoMes(ctx, cli.ID, mes); err == nil {
+			continue
+		}
+		m, err := a.calcularMes(ctx, cli, mes)
+		if err != nil {
+			return ResultadoFechamento{Resultado: falha(err)}
+		}
+		if m.plano == nil {
+			continue
+		}
+		if n, err := a.banco.CancelamentosEmAndamento(ctx, cli.ID, mes); err != nil {
+			return ResultadoFechamento{Resultado: falha(err)}
+		} else if n > 0 {
+			r.Avisos = append(r.Avisos, fmt.Sprintf("%s ficou aberto: %s sem resposta do governo. Confira no Histórico e feche de novo.",
+				cli.RazaoSocial, plural(n, "cancelamento", "cancelamentos")))
+			continue
+		}
+		f := &store.Fechamento{ClienteID: cli.ID, Mes: mes, Plano: *m.plano, Calculo: m.calculo, Ajustes: m.ajustes, Usuario: usuario}
+		for _, n := range m.todas {
+			f.Notas = append(f.Notas, store.NotaFechada{Nota: n, Contou: honorario.Conta(*m.plano, n)})
+		}
+		if f.Notas == nil {
+			f.Notas = []store.NotaFechada{}
+		}
+		if err := a.banco.GravarFechamento(ctx, f); err != nil {
+			if errors.Is(err, store.ErrMesJaFechado) {
+				continue
+			}
+			return ResultadoFechamento{Resultado: falha(fmt.Errorf("%s: %w", cli.RazaoSocial, err))}
+		}
+		_ = a.banco.Auditar(ctx, usuario, "Mês fechado", cli.ID, 0,
+			fmt.Sprintf("%s: %d notas, honorário %s", rotuloMes(mes), m.calculo.Notas, formato.Reais(m.calculo.Total)))
+		fechados++
+	}
+	r.OK = true
+	switch fechados {
+	case 0:
+		r.Mensagem = "Nenhum cliente fechado."
+	default:
+		r.Mensagem = fmt.Sprintf("%s fechado para %s. Os demonstrativos estão prontos.", primeiraMaiuscula(rotuloMes(mes)),
+			plural(fechados, "cliente", "clientes"))
+	}
+	return r
+}
+
+// MudarStatusHonorario marca o mês do cliente como pendente, cobrado ou pago.
+func (a *App) MudarStatusHonorario(clienteID int64, mes, status string) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	if err := a.banco.MudarStatusFechamento(a.ctx, clienteID, mes, status); err != nil {
+		return falha(err)
+	}
+	txt, _ := textoStatus(status)
+	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Honorário: "+strings.ToLower(txt), clienteID, 0, rotuloMes(mes))
+	return Resultado{OK: true}
+}
+
+// SalvarDemonstrativo grava o PDF do demonstrativo do cliente no mês
+// (congelado se o mês foi fechado; senão, uma prévia).
+func (a *App) SalvarDemonstrativo(clienteID int64, mes string) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	d, err := a.demonstrativo(a.ctx, clienteID, mes)
+	if err != nil {
+		return falha(err)
+	}
+	pdf, err := documentos.DemonstrativoPDF(*d)
+	if err != nil {
+		return falha(err)
+	}
+	cli, _ := a.banco.BuscarCliente(a.ctx, clienteID)
+	return a.salvar(fmt.Sprintf("honorario-%s-%s.pdf", cli.CNPJ, mes), pdf)
+}
+
+// ---------- Por dentro ----------
+
+type mesCalculado struct {
+	plano     *honorario.Plano
+	todas     []honorario.Nota
+	contam    []honorario.Nota
+	naoContam []honorario.Nota
+	teste     []honorario.Nota
+	ajustes   []store.Ajuste
+	calculo   honorario.Calculo
+}
+
+// calcularMes conta as notas do mês (nunca um contador guardado) e aplica o plano.
+func (a *App) calcularMes(ctx context.Context, cli *clientes.Cliente, mes string) (*mesCalculado, error) {
+	planos, err := a.banco.PlanosDoCliente(ctx, cli.ID)
+	if err != nil {
+		return nil, err
+	}
+	m := &mesCalculado{plano: honorario.PlanoDoMes(planos, mes)}
+	if m.todas, err = a.banco.NotasDoMes(ctx, cli.ID, mes); err != nil {
+		return nil, err
+	}
+	p := honorario.Plano{}
+	if m.plano != nil {
+		p = *m.plano
+	}
+	m.contam, m.naoContam, m.teste = honorario.Contar(p, m.todas)
+	if m.plano == nil {
+		return m, nil
+	}
+	if m.ajustes, err = a.banco.AjustesPendentes(ctx, cli.ID, mes); err != nil {
+		return nil, err
+	}
+	var aj int64
+	for _, x := range m.ajustes {
+		aj += x.Valor
+	}
+	m.calculo = honorario.Calcular(p, len(m.contam), aj)
+	return m, nil
+}
+
+// reconciliarAjustes procura notas contadas em meses fechados que foram
+// canceladas depois e deixaram de contar, e grava o ajuste (uma vez por nota).
+// Chamar com honMu travado: o valor depende de quantos ajustes o mês já tem.
+func (a *App) reconciliarAjustes(ctx context.Context) error {
+	cands, err := a.banco.CandidatasAjuste(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range cands {
+		n := c.Nota.Nota
+		n.Cancelada, n.OrigemCancelamento = true, c.Origem
+		if honorario.Conta(c.Fechamento.Plano, n) {
+			continue // cancelamento a pedido do cliente que continua contando
+		}
+		ja, err := a.banco.AjustesDoMesOrigem(ctx, c.Fechamento.ClienteID, c.Fechamento.Mes)
+		if err != nil {
+			return err
+		}
+		contadas := 0
+		for _, x := range c.Fechamento.Notas {
+			if x.Contou {
+				contadas++
+			}
+		}
+		valor := honorario.AjusteDeCancelamento(c.Fechamento.Plano, contadas, ja)
+		desc := fmt.Sprintf("Nota nº %d de %s cancelada depois do fechamento (%s)", n.Numero, rotuloMes(c.Fechamento.Mes),
+			strings.ToLower(textoOrigem(c.Origem)))
+		if err := a.banco.CriarAjuste(ctx, store.Ajuste{ClienteID: c.Fechamento.ClienteID, NotaID: n.ID,
+			MesOrigem: c.Fechamento.Mes, Valor: valor, Descricao: desc}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *App) clientesAbertos(ctx context.Context, clis []clientes.Cliente, mes string) (int, error) {
+	n := 0
+	for i := range clis {
+		if _, err := a.banco.FechamentoDoMes(ctx, clis[i].ID, mes); err == nil {
+			continue
+		}
+		planos, err := a.banco.PlanosDoCliente(ctx, clis[i].ID)
+		if err != nil {
+			return 0, err
+		}
+		if honorario.PlanoDoMes(planos, mes) != nil {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (a *App) demonstrativo(ctx context.Context, clienteID int64, mes string) (*documentos.Demonstrativo, error) {
+	cli, err := a.banco.BuscarCliente(ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	d := &documentos.Demonstrativo{Cliente: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ), Mes: rotuloMes(mes)}
+	var (
+		plano   honorario.Plano
+		calc    honorario.Calculo
+		lista   []store.NotaFechada
+		ajustes []store.Ajuste
+	)
+	if f, err := a.banco.FechamentoDoMes(ctx, clienteID, mes); err == nil {
+		plano, calc, lista, ajustes = f.Plano, f.Calculo, f.Notas, f.Ajustes
+		d.Status, _ = textoStatus(f.Status)
+	} else if errors.Is(err, store.ErrSemFechamento) {
+		a.honMu.Lock()
+		err := a.reconciliarAjustes(ctx)
+		a.honMu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+		m, err := a.calcularMes(ctx, cli, mes)
+		if err != nil {
+			return nil, err
+		}
+		if m.plano == nil {
+			return nil, errors.New("o cliente não tem plano de honorário neste mês")
+		}
+		plano, calc, ajustes, d.Previa = *m.plano, m.calculo, m.ajustes, true
+		for _, n := range m.todas {
+			lista = append(lista, store.NotaFechada{Nota: n, Contou: honorario.Conta(plano, n)})
+		}
+	} else {
+		return nil, err
+	}
+
+	d.Plano = linhasPlano(plano)
+	if calc.Faixa1 > 0 || plano.Limite > 0 {
+		d.Linhas = append(d.Linhas, documentos.LinhaDemonstrativo{
+			Descricao: fmt.Sprintf("Faixa 1: %s × %s", plural(calc.Faixa1, "nota", "notas"), formato.Reais(plano.ValorAte)),
+			Valor:     formato.Reais(calc.ValorFaixa1)})
+	}
+	if calc.Faixa2 > 0 {
+		d.Linhas = append(d.Linhas, documentos.LinhaDemonstrativo{
+			Descricao: fmt.Sprintf("Faixa 2: %s × %s", plural(calc.Faixa2, "nota", "notas"), formato.Reais(plano.ValorAcima)),
+			Valor:     formato.Reais(calc.ValorFaixa2)})
+	}
+	if calc.Mensalidade > 0 {
+		d.Linhas = append(d.Linhas, documentos.LinhaDemonstrativo{Descricao: "Mensalidade fixa", Valor: formato.Reais(calc.Mensalidade)})
+	}
+	if calc.ComplementoMinimo > 0 {
+		d.Linhas = append(d.Linhas, documentos.LinhaDemonstrativo{
+			Descricao: "Complemento até o valor mínimo de " + formato.Reais(plano.Minimo), Valor: formato.Reais(calc.ComplementoMinimo)})
+	}
+	for _, aj := range ajustes {
+		d.Linhas = append(d.Linhas, documentos.LinhaDemonstrativo{Descricao: "Ajuste: " + aj.Descricao, Valor: formato.Reais(aj.Valor)})
+	}
+	d.Total = formato.Reais(calc.Total)
+
+	contam, teste := 0, 0
+	for _, n := range lista {
+		situacao := "Emitida"
+		if n.Cancelada {
+			situacao = "Cancelada"
+		}
+		conta := "não"
+		switch {
+		case n.Contou:
+			conta, contam = "sim", contam+1
+		case !n.Producao:
+			conta, teste = "teste", teste+1
+		}
+		d.Notas = append(d.Notas, documentos.NotaDemonstrativo{Numero: strconv.FormatInt(n.Numero, 10),
+			Emitida: n.EmitidaEm.In(dps.FusoBrasilia).Format("02/01/2006 15:04"), Tomador: n.Tomador,
+			Valor: formato.Reais(n.Valor), Situacao: situacao, Conta: conta})
+	}
+	d.Notas2 = plural(len(lista), "nota", "notas") + " · " + fmt.Sprint(contam) + map[bool]string{true: " conta", false: " contam"}[contam == 1]
+	d.Obs = append(d.Obs, "O mês do honorário é o da data de emissão (horário de Brasília).")
+	if teste > 0 {
+		d.Obs = append(d.Obs, "Notas de teste (produção restrita) nunca entram no honorário.")
+	}
+	if plano.CanceladasContam {
+		d.Obs = append(d.Obs, "Nota cancelada entra só quando o cancelamento foi pedido pelo cliente; erro do escritório não entra.")
+	} else {
+		d.Obs = append(d.Obs, "Notas canceladas não entram no honorário.")
+	}
+	return d, nil
+}
+
+func (a *App) mesAtual() string { return honorario.MesDe(a.cfg.Agora(), dps.FusoBrasilia) }
+
+func planoDoForm(f PlanoForm) (honorario.Plano, map[string]string) {
+	erros := map[string]string{}
+	p := honorario.Plano{Vigencia: strings.TrimSpace(f.Vigencia), CanceladasContam: f.CanceladasContam}
+	dinheiro := func(campo, v string, dst *int64) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return
+		}
+		n, err := formato.LerCentesimos(v)
+		if err != nil {
+			erros[campo] = err.Error()
+			return
+		}
+		*dst = n
+	}
+	dinheiro("valorAte", f.ValorAte, &p.ValorAte)
+	dinheiro("valorAcima", f.ValorAcima, &p.ValorAcima)
+	dinheiro("mensalidade", f.Mensalidade, &p.Mensalidade)
+	dinheiro("minimo", f.Minimo, &p.Minimo)
+	if v := strings.TrimSpace(f.Limite); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			erros["limite"] = "informe um número inteiro de notas (0 = sem segunda faixa)"
+		} else {
+			p.Limite = n
+		}
+	}
+	return p, erros
+}
+
+func formDoPlano(p honorario.Plano) PlanoForm {
+	return PlanoForm{Vigencia: p.Vigencia, ValorAte: formato.Decimal(p.ValorAte), Limite: strconv.Itoa(p.Limite),
+		ValorAcima: formato.Decimal(p.ValorAcima), Mensalidade: formato.Decimal(p.Mensalidade), Minimo: formato.Decimal(p.Minimo),
+		CanceladasContam: p.CanceladasContam}
+}
+
+func linhasPlano(p honorario.Plano) []string {
+	l := []string{descreverFaixas(p)}
+	if p.Mensalidade > 0 {
+		l = append(l, "Mensalidade fixa de "+formato.Reais(p.Mensalidade))
+	}
+	if p.Minimo > 0 {
+		l = append(l, "Valor mínimo no mês: "+formato.Reais(p.Minimo))
+	}
+	l = append(l, "Plano vigente desde "+rotuloMes(p.Vigencia))
+	return l
+}
+
+func descreverFaixas(p honorario.Plano) string {
+	if p.Limite == 0 {
+		return formato.Reais(p.ValorAcima) + " por nota"
+	}
+	return fmt.Sprintf("%s por nota até %d notas; %s por nota acima", formato.Reais(p.ValorAte), p.Limite, formato.Reais(p.ValorAcima))
+}
+
+func descreverPlano(p honorario.Plano) string {
+	s := descreverFaixas(p)
+	if p.Mensalidade > 0 {
+		s += " + mensalidade " + formato.Reais(p.Mensalidade)
+	}
+	if p.Minimo > 0 {
+		s += " · mínimo " + formato.Reais(p.Minimo)
+	}
+	if p.CanceladasContam {
+		s += " · canceladas a pedido do cliente contam"
+	} else {
+		s += " · canceladas não contam"
+	}
+	return s
+}
+
+func detalheCalculo(c honorario.Calculo, teste int) string {
+	var p []string
+	if c.Mensalidade > 0 {
+		p = append(p, "mensalidade "+formato.Reais(c.Mensalidade))
+	}
+	if c.ComplementoMinimo > 0 {
+		p = append(p, "mínimo aplicado")
+	}
+	if c.Ajustes != 0 {
+		p = append(p, "ajuste "+formato.Reais(c.Ajustes))
+	}
+	if teste > 0 {
+		p = append(p, plural(teste, "nota", "notas")+" de teste não "+map[bool]string{true: "entra", false: "entram"}[teste == 1])
+	}
+	return strings.Join(p, " · ")
+}
+
+func contarTeste(l []store.NotaFechada) int {
+	n := 0
+	for _, x := range l {
+		if !x.Producao {
+			n++
+		}
+	}
+	return n
+}
+
+func textoStatus(s string) (string, string) {
+	switch s {
+	case honorario.Pago:
+		return "Pago", "verde"
+	case honorario.Cobrado:
+		return "Cobrado", "azul"
+	default:
+		return "Pendente", "amarelo"
+	}
+}
+
+func rotuloMes(mes string) string {
+	t, err := time.Parse("2006-01", mes)
+	if err != nil {
+		return mes
+	}
+	return nomeMesAno(t)
+}
+
+func proximoMes(mes string) string {
+	t, err := time.Parse("2006-01", mes)
+	if err != nil {
+		return mes
+	}
+	return t.AddDate(0, 1, 0).Format("2006-01")
+}
+
+// mesesEntre lista de 'ini' até 'fim' mais 'extra' meses, em ordem crescente.
+func mesesEntre(ini, fim string, extra int) []string {
+	var l []string
+	for m := ini; m <= fim; m = proximoMes(m) {
+		l = append(l, m)
+	}
+	for range extra - 1 {
+		l = append(l, proximoMes(l[len(l)-1]))
+	}
+	return l
+}
+
+func primeiraMaiuscula(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	return strings.ToUpper(string(r[0])) + string(r[1:])
+}
