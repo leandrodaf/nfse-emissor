@@ -160,6 +160,7 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-libxml2
             mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-nsis
 
       - name: MINGW64 no PATH (Windows)
         if: runner.os == 'Windows'
