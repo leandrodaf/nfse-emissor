@@ -265,3 +265,27 @@ func TestProducaoExigeDigitarQuantidade(t *testing.T) {
 		t.Fatalf("com a quantidade certa: %+v", r)
 	}
 }
+
+func TestNavegacaoCabecalhoEEnvios(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	id := c.clientePronto(t)
+	_ = c.app.SalvarNota(id, NotaLinha{DataServico: hoje(), Valor: "85,00", ServicoID: "0"})
+	_ = c.app.SalvarNota(id, NotaLinha{DataServico: hoje(), Valor: "90,00", ServicoID: "0"})
+	cab, err := c.app.Cabecalho(id)
+	if err != nil || !cab.Pronto || cab.Rascunhos != 2 || cab.RazaoSocial != "Salão da Ana" {
+		t.Fatalf("cabeçalho: %+v %v", cab, err)
+	}
+	if e, _ := c.app.Envios(); len(e) != 0 {
+		t.Fatalf("sem envio ainda: %+v", e)
+	}
+	_ = c.app.PausarFila()
+	_ = c.app.Emitir(id, 0)
+	cab, _ = c.app.Cabecalho(id)
+	if cab.Rascunhos != 0 || cab.NaFila != 2 {
+		t.Fatalf("depois de emitir (fila pausada): %+v", cab)
+	}
+	envios, _ := c.app.Envios()
+	if len(envios) != 1 || envios[0].NaFila != 2 || envios[0].Cor != "amarelo" || envios[0].Resumo != "2 na fila" {
+		t.Fatalf("envios: %+v", envios)
+	}
+}

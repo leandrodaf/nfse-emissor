@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, CircleCheck, Info, Send } from 'lucide-react'
+import { CircleAlert, CircleCheck, FilePlus2, Info, Send } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -12,14 +12,14 @@ import { cn } from '@/lib/utils'
 
 type Props = {
   clienteID: number
-  aoVoltar: () => void
+  aoCorrigir: () => void
   aoEmitir: () => void
 }
 
 const rotuloSituacao: Record<string, string> = { pronta: 'Pronta', pendente: 'Responder', bloqueada: 'Bloqueada' }
 
 // Tela 3: revisão do lote. Só notas verdes saem; perguntas são respondidas uma a uma.
-export function Revisao({ clienteID, aoVoltar, aoEmitir }: Props) {
+export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
   const [rev, setRev] = useState<aplicacao.TelaRevisao | null>(null)
   const [confirmando, setConfirmando] = useState(false)
 
@@ -46,21 +46,25 @@ export function Revisao({ clienteID, aoVoltar, aoEmitir }: Props) {
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={aoVoltar} aria-label="Voltar">
-            <ArrowLeft />
-          </Button>
-          <div>
-            <h1 className="text-xl font-semibold">Revisão · {rev.razaoSocial}</h1>
-            <p className="text-muted-foreground text-sm">
-              {rev.quantidade} notas · {rev.total} · {rev.prontas} prontas · {rev.pendentes} para responder · {rev.bloqueadas} bloqueadas
-            </p>
-          </div>
+        <div>
+          <h1 className="text-xl font-semibold">Revisão</h1>
+          <p className="text-muted-foreground text-sm">
+            {rev.quantidade} notas · {rev.total} · {rev.prontas} prontas · {rev.pendentes} para responder · {rev.bloqueadas} bloqueadas
+          </p>
         </div>
         <Button onClick={() => setConfirmando(true)} disabled={rev.prontas === 0}>
           <Send /> Emitir {rev.prontas} notas
         </Button>
       </div>
+
+      {rev.itens.length === 0 && (
+        <div className="text-muted-foreground grid justify-items-center gap-3 rounded-lg border py-10 text-sm">
+          Nenhuma nota em rascunho para revisar.
+          <Button variant="outline" size="sm" onClick={aoCorrigir}>
+            <FilePlus2 /> Lançar notas
+          </Button>
+        </div>
+      )}
 
       <div className="grid gap-2">
         {rev.itens.map((it) => (
@@ -89,7 +93,7 @@ export function Revisao({ clienteID, aoVoltar, aoEmitir }: Props) {
                 </p>
                 {!p.respondida && (
                   <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={aoVoltar}>
+                    <Button size="sm" variant="outline" onClick={aoCorrigir}>
                       Corrigir
                     </Button>
                     <Button size="sm" onClick={() => responder(it.nota.id, p.chave)}>

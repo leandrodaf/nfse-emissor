@@ -73,15 +73,13 @@ func main() {
 		BackgroundColour: &options.RGBA{R: 255, G: 255, B: 255, A: 1},
 		// Uma janela só: duas instâncias teriam duas filas e poderiam duplicar
 		// numeração (risco nº 1 da spec). A segunda só traz a primeira para frente.
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "br.nfse-emissor.app",
-			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
-				if ctxJanela != nil {
-					runtime.WindowUnminimise(ctxJanela)
-					runtime.Show(ctxJanela)
-				}
-			},
-		},
+		// No wails dev a trava fica desligada (ver instancia_dev.go).
+		SingleInstanceLock: travaDeInstancia(func() {
+			if ctxJanela != nil {
+				runtime.WindowUnminimise(ctxJanela)
+				runtime.Show(ctxJanela)
+			}
+		}),
 		OnStartup: func(ctx context.Context) {
 			ctxJanela = ctx
 			aplicacao.Iniciar(app, ctx)

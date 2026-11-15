@@ -1,41 +1,57 @@
-import { Lock } from 'lucide-react'
+import { ArrowLeft, Lock } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { BarraCliente } from '@/components/BarraCliente'
 import { FaixaAmbiente } from '@/components/FaixaAmbiente'
 import { FilaStatus } from '@/components/FilaStatus'
+import { ProtecaoDeErro } from '@/components/ProtecaoDeErro'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { api, type aplicacao } from '@/lib/backend'
+import { clienteDa, mesmaTela, type Tela } from '@/lib/navegacao'
+import { cn } from '@/lib/utils'
 import { CadastroCliente } from '@/telas/cliente/CadastroCliente'
+import { Envios } from '@/telas/Envios'
 import { ListaClientes } from '@/telas/ListaClientes'
 import { LancarNotas } from '@/telas/notas/LancarNotas'
 import { ResultadoLote } from '@/telas/notas/ResultadoLote'
 import { Revisao } from '@/telas/notas/Revisao'
 import { TelaCofre } from '@/telas/TelaCofre'
 
-type Tela =
-  | { nome: 'lista' }
-  | { nome: 'cliente'; id: number | null }
-  | { nome: 'lancar'; id: number }
-  | { nome: 'revisao'; id: number }
-  | { nome: 'resultado'; id: number }
+const INICIO: Tela = { nome: 'clientes' }
 
-// Casca do app: faixa de ambiente, cofre e navegação entre telas.
+// Casca do app: faixa de ambiente, cofre, menu, barra do cliente e histórico
+// de navegação (o "voltar" volta para a tela anterior de verdade).
 // Quem decide o que é permitido é sempre o backend.
 export default function App() {
   const [estado, setEstado] = useState<aplicacao.Estado | null>(null)
-  const [tela, setTela] = useState<Tela>({ nome: 'lista' })
+  const [historico, setHistorico] = useState<Tela[]>([INICIO])
+  const tela = historico[historico.length - 1]
 
   const atualizar = useCallback(() => {
     api.Estado().then(setEstado)
   }, [])
-
   useEffect(atualizar, [atualizar])
+
+  // Ir para uma tela empilha no histórico; as telas do menu (Clientes, Envios) recomeçam o caminho.
+  const navegar = useCallback((nova: Tela) => {
+    setHistorico((h) => {
+      if (mesmaTela(h[h.length - 1], nova)) return h
+      if (nova.nome === 'clientes') return [INICIO]
+      if (nova.nome === 'envios') return [INICIO, nova]
+      return [...h, nova].slice(-30)
+    })
+  }, [])
+
+  const voltar = useCallback(() => setHistorico((h) => (h.length > 1 ? h.slice(0, -1) : h)), [])
+
+  // Troca a tela atual sem empilhar (ex.: cliente novo que acabou de ganhar id).
+  const substituir = useCallback((nova: Tela) => setHistorico((h) => [...h.slice(0, -1), nova]), [])
 
   async function bloquear() {
     await api.Bloquear()
-    setTela({ nome: 'lista' })
+    setHistorico([INICIO])
     atualizar()
   }
 
@@ -53,54 +69,110 @@ export default function App() {
     )
   } else if (!estado.cofreAberto) {
     conteudo = <TelaCofre criado={estado.cofreCriado} aoAbrir={atualizar} />
-  } else if (tela.nome === 'cliente') {
-    conteudo = <CadastroCliente key={tela.id ?? 'novo'} id={tela.id} aoVoltar={() => setTela({ nome: 'lista' })} />
-  } else if (tela.nome === 'lancar') {
-    const id = tela.id
-    conteudo = (
-      <LancarNotas
-        clienteID={id}
-        aoRevisar={() => setTela({ nome: 'revisao', id })}
-        aoAbrirCadastro={() => setTela({ nome: 'cliente', id })}
-      />
-    )
-  } else if (tela.nome === 'revisao') {
-    const id = tela.id
-    conteudo = (
-      <Revisao clienteID={id} aoVoltar={() => setTela({ nome: 'lancar', id })} aoEmitir={() => setTela({ nome: 'resultado', id })} />
-    )
-  } else if (tela.nome === 'resultado') {
-    const id = tela.id
-    conteudo = <ResultadoLote clienteID={id} aoVoltar={() => setTela({ nome: 'lancar', id })} />
   } else {
     conteudo = (
-      <ListaClientes
-        aoAbrir={(id) => setTela({ nome: 'cliente', id })}
-        aoLancar={(id) => setTela({ nome: 'lancar', id })}
-        aoResultado={(id) => setTela({ nome: 'resultado', id })}
-      />
+      <ProtecaoDeErro key={`${tela.nome}-${'id' in tela ? tela.id : ''}`} aoVoltarAoInicio={() => navegar({ nome: 'clientes' })}>
+        <ConteudoDaTela tela={tela} navegar={navegar} substituir={substituir} />
+      </ProtecaoDeErro>
     )
   }
+
+  const naAreaDoCliente = Boolean(estado?.cofreAberto) && 'id' in tela
 
   return (
     <div className="bg-background flex min-h-svh flex-col">
       <FaixaAmbiente ambiente={estado?.ambiente} />
-      <header className="flex items-center justify-between border-b px-6 py-3">
-        <button className="text-left" onClick={() => setTela({ nome: 'lista' })}>
-          <span className="font-semibold">Emissor NFS-e</span>
-          <span className="text-muted-foreground ml-2 text-xs">v{estado?.versao}</span>
-        </button>
+      <header className="flex items-center justify-between gap-4 border-b px-6 py-2.5">
+        <div className="flex items-center gap-6">
+          <span className="font-semibold">
+            Emissor NFS-e <span className="text-muted-foreground text-xs font-normal">v{estado?.versao}</span>
+          </span>
+          {estado?.cofreAberto && (
+            <nav className="flex items-center gap-1 text-sm" aria-label="Menu">
+              <ItemMenu ativo={tela.nome === 'clientes' || naAreaDoCliente} onClick={() => navegar({ nome: 'clientes' })}>
+                Clientes
+              </ItemMenu>
+              <ItemMenu ativo={tela.nome === 'envios'} onClick={() => navegar({ nome: 'envios' })}>
+                Envios
+              </ItemMenu>
+              {historico.length > 1 && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground ml-2" onClick={voltar}>
+                  <ArrowLeft /> Voltar
+                </Button>
+              )}
+            </nav>
+          )}
+        </div>
         {estado?.cofreAberto && (
           <div className="flex items-center gap-3">
-            <FilaStatus />
+            <FilaStatus aoAbrir={() => navegar({ nome: 'envios' })} />
             <Button variant="ghost" size="sm" onClick={bloquear}>
               <Lock /> Bloquear
             </Button>
           </div>
         )}
       </header>
+      {naAreaDoCliente && (
+        <ProtecaoDeErro key={`barra-${clienteDa(tela)}`} aoVoltarAoInicio={() => navegar({ nome: 'clientes' })}>
+          <BarraCliente tela={tela} clienteID={clienteDa(tela)} navegar={navegar} />
+        </ProtecaoDeErro>
+      )}
       <main className="flex flex-1 flex-col">{conteudo}</main>
       <Toaster richColors position="bottom-right" />
     </div>
   )
+}
+
+function ItemMenu({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn('rounded-md px-3 py-1.5', ativo ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground')}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ConteudoDaTela({ tela, navegar, substituir }: { tela: Tela; navegar: (t: Tela) => void; substituir: (t: Tela) => void }) {
+  switch (tela.nome) {
+    case 'envios':
+      return <Envios navegar={navegar} />
+    case 'cadastro':
+      return <CadastroCliente key={tela.id ?? 'novo'} id={tela.id} aoCriar={(id) => substituir({ nome: 'cadastro', id })} />
+    case 'lancar': {
+      const id = tela.id
+      return (
+        <LancarNotas
+          key={id}
+          clienteID={id}
+          aoRevisar={() => navegar({ nome: 'revisao', id })}
+          aoAbrirCadastro={() => navegar({ nome: 'cadastro', id })}
+        />
+      )
+    }
+    case 'revisao': {
+      const id = tela.id
+      return (
+        <Revisao
+          key={id}
+          clienteID={id}
+          aoCorrigir={() => navegar({ nome: 'lancar', id })}
+          aoEmitir={() => navegar({ nome: 'resultado', id })}
+        />
+      )
+    }
+    case 'resultado': {
+      const id = tela.id
+      return <ResultadoLote key={id} clienteID={id} aoLancar={() => navegar({ nome: 'lancar', id })} />
+    }
+    default:
+      return (
+        <ListaClientes
+          aoAbrir={(id) => navegar({ nome: 'cadastro', id })}
+          aoLancar={(id) => navegar({ nome: 'lancar', id })}
+          aoResultado={(id) => navegar({ nome: 'resultado', id })}
+        />
+      )
+  }
 }

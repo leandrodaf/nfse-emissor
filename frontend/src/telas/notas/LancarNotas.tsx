@@ -59,10 +59,8 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
     <div className="mx-auto grid w-full max-w-7xl gap-4 p-6" onPaste={colar}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Lançar notas · {tela.razaoSocial}</h1>
-          <p className="text-muted-foreground text-sm">
-            {tela.cnpj} · {tela.total}
-          </p>
+          <h1 className="text-xl font-semibold">Lançar notas</h1>
+          <p className="text-muted-foreground text-sm">{tela.total} em rascunho</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => api.ModeloCSV()}>

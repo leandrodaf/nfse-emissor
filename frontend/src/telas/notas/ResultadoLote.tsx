@@ -1,4 +1,4 @@
-import { ArrowLeft, RotateCcw, Undo2 } from 'lucide-react'
+import { FilePlus2, RotateCcw, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -11,11 +11,11 @@ import { useEventosDaFila } from '@/lib/eventos'
 
 type Props = {
   clienteID: number
-  aoVoltar: () => void
+  aoLancar: () => void
 }
 
 // Tela 4: resultado do lote, atualizado em tempo real pelos eventos da fila.
-export function ResultadoLote({ clienteID, aoVoltar }: Props) {
+export function ResultadoLote({ clienteID, aoLancar }: Props) {
   const [tela, setTela] = useState<aplicacao.TelaResultado | null>(null)
 
   const carregar = useCallback(() => {
@@ -51,14 +51,14 @@ export function ResultadoLote({ clienteID, aoVoltar }: Props) {
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-4 p-6">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={aoVoltar} aria-label="Voltar">
-          <ArrowLeft />
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Resultado · {tela.razaoSocial}</h1>
+          <h1 className="text-xl font-semibold">Resultado</h1>
           <p className="text-muted-foreground text-sm">{tela.resumo} (últimas 24 horas)</p>
         </div>
+        <Button variant="outline" onClick={aoLancar}>
+          <FilePlus2 /> Lançar mais notas
+        </Button>
       </div>
 
       <div className="rounded-lg border">
