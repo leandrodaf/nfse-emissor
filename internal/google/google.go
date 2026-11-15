@@ -172,7 +172,7 @@ func (g *Google) Conectar(ctx context.Context, abrir func(url string) error, esc
 		if res.err != nil {
 			msg = "Não deu certo: " + res.err.Error() + ". Volte ao app e tente de novo."
 		}
-		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>Notável</title>
+		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>Notefy</title>
 <body style="font-family:system-ui;display:grid;place-items:center;height:90vh"><p style="font-size:1.2rem">%s</p></body>`, html.EscapeString(msg))
 		select {
 		case ch <- res:

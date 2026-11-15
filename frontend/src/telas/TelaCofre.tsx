@@ -45,7 +45,7 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
         <CardHeader className="items-center text-center">
           {/* Ícone do app no estilo dos ícones do macOS. */}
           <img src={icone} alt="" className="mx-auto mb-2 size-20" draggable={false} />
-          <CardTitle className="text-[17px]">{criado ? 'Notável está bloqueado' : 'Crie a senha mestra'}</CardTitle>
+          <CardTitle className="text-[17px]">{criado ? 'Notefy está bloqueado' : 'Crie a senha mestra'}</CardTitle>
           <CardDescription>
             {criado
               ? 'Digite a senha mestra para abrir os clientes e certificados.'

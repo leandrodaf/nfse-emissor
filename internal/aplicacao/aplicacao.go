@@ -36,7 +36,7 @@ import (
 // binário) continuam "nfse-emissor": trocá-los faria o app perder o cofre e
 // os dados de quem já usa.
 const (
-	NomeApp  = "Notável"
+	NomeApp  = "Notefy"
 	Autor    = "Leandro Ferreira"
 	AutorURL = "https://github.com/leandrodaf"
 )

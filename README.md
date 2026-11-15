@@ -1,10 +1,10 @@
-# Notável
+# Notefy
 
 Aplicativo desktop (Wails + Go) para escritório de contabilidade emitir NFS-e de vários clientes pela API do Emissor Nacional da NFS-e.
 
 Criado por **Leandro Ferreira** — [github.com/leandrodaf](https://github.com/leandrodaf).
 
-> O nome na tela é "Notável"; os nomes internos (repositório, binário, pasta de dados e entrada no cofre do sistema) continuam `nfse-emissor` para não perder dados de quem já usa.
+> O nome na tela é "Notefy"; os nomes internos (repositório, binário, pasta de dados e entrada no cofre do sistema) continuam `nfse-emissor` para não perder dados de quem já usa.
 
 ## O que faz
 

@@ -35,7 +35,7 @@ func TestEntrarComGoogleEmailEDrive(t *testing.T) {
 	if i := c.app.ContaGoogle(); !i.Conectado || !i.UsaEmail || !i.UsaDrive || i.Email != "ana@gmail.com" {
 		t.Fatalf("depois: %+v", i)
 	}
-	if len(g.Enviados) != 1 || !strings.Contains(string(g.Enviados[0]), "Not=C3=A1vel") {
+	if len(g.Enviados) != 1 || !strings.Contains(string(g.Enviados[0]), "Notefy") {
 		t.Fatalf("e-mail de teste pela Gmail API: %d", len(g.Enviados))
 	}
 	// Backup direto no Drive, só com a senha de backup.

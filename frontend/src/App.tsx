@@ -125,7 +125,7 @@ export default function App() {
               )}
             </>
           ) : (
-            <span className="text-[13px] font-semibold">Notável</span>
+            <span className="text-[13px] font-semibold">Notefy</span>
           )}
         </header>
         {estado?.cofreAberto && <AvisoConexao />}

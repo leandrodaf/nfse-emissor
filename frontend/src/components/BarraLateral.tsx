@@ -26,7 +26,7 @@ export function BarraLateral({ tela, navegar, bloquear, versao, mac }: Props) {
         {!mac && (
           <span className="flex items-center gap-2 text-[13px] font-semibold">
             <img src={icone} alt="" className="size-5" draggable={false} />
-            Notável <span className="text-muted-foreground text-[11px] font-normal">{versao}</span>
+            Notefy <span className="text-muted-foreground text-[11px] font-normal">{versao}</span>
           </span>
         )}
       </div>

@@ -29,7 +29,7 @@ var (
 		Passos: []Passo{
 			{Texto: "Ative a verificação em duas etapas da conta Google (se ainda não estiver ativa).",
 				Link: "https://myaccount.google.com/signinoptions/twosv", RotuloLink: "Abrir verificação em duas etapas"},
-			{Texto: "Abra a página de senhas de app, digite o nome \"Notável\" e clique em Criar.",
+			{Texto: "Abra a página de senhas de app, digite o nome \"Notefy\" e clique em Criar.",
 				Link: "https://myaccount.google.com/apppasswords", RotuloLink: "Abrir senhas de app do Google"},
 			{Texto: "Copie a senha de 16 letras que o Google mostrar e cole no campo abaixo. Ela só aparece uma vez."},
 		}}
