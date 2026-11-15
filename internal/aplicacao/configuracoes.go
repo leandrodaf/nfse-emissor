@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -230,6 +231,10 @@ func (a *App) TestarEmail() ResultadoConexao {
 		Texto: "Este é um e-mail de teste enviado pelo Emissor NFS-e.\n\nSe chegou, a conta está pronta para mandar os resumos aos clientes.\n"}
 	if err := a.cfg.EnviarEmail(ctx, c, m); err != nil {
 		return ResultadoConexao{Titulo: "O e-mail não foi enviado", Detalhes: []string{err.Error()}}
+	}
+	if a.cfg.RotuloAmbiente != "" {
+		return ResultadoConexao{OK: true, Titulo: "E-mail de teste gravado (simulador)",
+			Detalhes: []string{"Nada saiu pela internet: o e-mail está em " + filepath.Join(a.pasta, "emails-simulados") + "."}}
 	}
 	return ResultadoConexao{OK: true, Titulo: "E-mail de teste enviado", Detalhes: []string{"Confira a caixa de entrada de " + c.Remetente + "."}}
 }

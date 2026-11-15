@@ -286,12 +286,16 @@ func GravarEmPasta(pasta string) func(ctx context.Context, c Conta, m Mensagem) 
 		if err := os.MkdirAll(pasta, 0o700); err != nil {
 			return err
 		}
+		chave := m.Chave
+		if chave == "" {
+			chave = "avulso"
+		}
 		nome := time.Now().Format("20060102-150405.000") + "-" + strings.Map(func(r rune) rune {
 			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
 				return r
 			}
 			return '-'
-		}, strings.ToLower(m.Chave)) + ".eml"
+		}, strings.ToLower(chave)) + ".eml"
 		return os.WriteFile(filepath.Join(pasta, nome), corpo, 0o600)
 	}
 }

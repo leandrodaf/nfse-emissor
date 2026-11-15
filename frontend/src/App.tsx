@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock } from 'lucide-react'
+import { ArrowLeft, Lock, Settings } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { BarraCliente } from '@/components/BarraCliente'
@@ -12,6 +12,7 @@ import { api, type aplicacao } from '@/lib/backend'
 import { clienteDa, mesmaTela, type Tela } from '@/lib/navegacao'
 import { cn } from '@/lib/utils'
 import { CadastroCliente } from '@/telas/cliente/CadastroCliente'
+import { Configuracoes } from '@/telas/Configuracoes'
 import { Envios } from '@/telas/Envios'
 import { DetalheNota } from '@/telas/historico/DetalheNota'
 import { Historico } from '@/telas/historico/Historico'
@@ -42,7 +43,7 @@ export default function App() {
     setHistorico((h) => {
       if (mesmaTela(h[h.length - 1], nova)) return h
       if (nova.nome === 'clientes') return [INICIO]
-      if (nova.nome === 'envios' || nova.nome === 'historico' || nova.nome === 'honorarios') return [INICIO, nova]
+      if (['envios', 'historico', 'honorarios', 'configuracoes'].includes(nova.nome)) return [INICIO, nova]
       return [...h, nova].slice(-30)
     })
   }, [])
@@ -115,6 +116,15 @@ export default function App() {
         {estado?.cofreAberto && (
           <div className="flex items-center gap-3">
             <FilaStatus aoAbrir={() => navegar({ nome: 'envios' })} />
+            <Button
+              variant={tela.nome === 'configuracoes' ? 'secondary' : 'ghost'}
+              size="icon"
+              aria-label="Configurações"
+              title="Configurações"
+              onClick={() => navegar({ nome: 'configuracoes' })}
+            >
+              <Settings />
+            </Button>
             <Button variant="ghost" size="sm" onClick={bloquear}>
               <Lock /> Bloquear
             </Button>
@@ -149,6 +159,8 @@ function ConteudoDaTela({ tela, navegar, substituir }: { tela: Tela; navegar: (t
       return <Envios navegar={navegar} />
     case 'historico':
       return <Historico navegar={navegar} />
+    case 'configuracoes':
+      return <Configuracoes />
     case 'honorarios':
       return <Honorarios navegar={navegar} />
     case 'notas':

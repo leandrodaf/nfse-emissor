@@ -8,6 +8,7 @@ export type Tela =
   | { nome: 'resultado'; id: number }
   | { nome: 'historico' }
   | { nome: 'honorarios' }
+  | { nome: 'configuracoes' }
   | { nome: 'notas'; id: number }
   | { nome: 'nota'; id: number; notaId: number }
 

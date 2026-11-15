@@ -1,0 +1,286 @@
+import { KeyRound, Mail, Send, ShieldCheck, Users } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
+
+import { Campo } from '@/components/Campo'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api, type aplicacao } from '@/lib/backend'
+
+// Configurações: uma tela só, aberta pela engrenagem.
+export function Configuracoes() {
+  const [tela, setTela] = useState<aplicacao.TelaConfiguracoes | null>(null)
+
+  const carregar = useCallback(() => {
+    api
+      .Configuracoes()
+      .then(setTela)
+      .catch((e) => toast.error(String(e)))
+  }, [])
+  useEffect(carregar, [carregar])
+
+  if (!tela) {
+    return (
+      <div className="mx-auto grid w-full max-w-4xl gap-3 p-6">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="mx-auto grid w-full max-w-4xl gap-5 p-6">
+      <div>
+        <h1 className="text-xl font-semibold">Configurações</h1>
+        <p className="text-muted-foreground text-sm">Ambiente de cada cliente, conta de e-mail e senha mestra.</p>
+      </div>
+      {tela.simulador && (
+        <Alert>
+          <AlertDescription>{tela.simulador}</AlertDescription>
+        </Alert>
+      )}
+      <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
+      {/* Recria o formulário quando o backend devolve a conta salva. */}
+      <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />
+      <SecaoSenha />
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="size-4" /> Sobre
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-muted-foreground grid gap-1 text-sm">
+          <span>Versão {tela.versao}</span>
+          <span className="break-all">Dados em {tela.pastaDados}</span>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function SecaoAmbiente({ clientes, aoMudar }: { clientes: aplicacao.AmbienteCliente[]; aoMudar: () => void }) {
+  const [confirmar, setConfirmar] = useState<aplicacao.AmbienteCliente | null>(null)
+  const [mudando, setMudando] = useState(false)
+
+  async function mudar(c: aplicacao.AmbienteCliente) {
+    setMudando(true)
+    try {
+      const r = await api.MudarAmbiente(c.clienteId, !c.producao)
+      if (r.erro) toast.error(r.erro, { duration: 10_000 })
+      if (r.ok) toast.success(c.producao ? 'Cliente de volta aos testes' : 'Cliente em produção')
+      setConfirmar(null)
+      aoMudar()
+    } finally {
+      setMudando(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Users className="size-4" /> Ambiente por cliente
+        </CardTitle>
+        <CardDescription>Testes (produção restrita) é o padrão. Passar para produção exige uma nota de teste emitida com sucesso.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {clientes.length === 0 && <p className="text-muted-foreground text-sm">Nenhum cliente cadastrado.</p>}
+        {clientes.map((c) => (
+          <div key={c.clienteId} className="flex flex-wrap items-center gap-3 rounded-md border p-3">
+            <div className="min-w-56 flex-1">
+              <div className="flex items-center gap-2 font-medium">
+                {c.cliente}
+                <Badge variant={c.producao ? 'destructive' : 'secondary'}>{c.ambiente}</Badge>
+              </div>
+              <div className="text-muted-foreground text-xs">
+                {c.cnpj} · {c.notas}
+              </div>
+              <div className="text-muted-foreground mt-1 text-xs">{c.motivo}</div>
+            </div>
+            <Button variant={c.producao ? 'outline' : 'default'} size="sm" disabled={!c.podeMudar} onClick={() => setConfirmar(c)}>
+              {c.acao}
+            </Button>
+          </div>
+        ))}
+      </CardContent>
+      {confirmar && (
+        <Dialog open onOpenChange={(a) => !a && setConfirmar(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {confirmar.acao}: {confirmar.cliente}
+              </DialogTitle>
+              <DialogDescription>{confirmar.motivo}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirmar(null)}>
+                Voltar
+              </Button>
+              <Button variant={confirmar.producao ? 'default' : 'destructive'} onClick={() => mudar(confirmar)} disabled={mudando}>
+                {confirmar.acao}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </Card>
+  )
+}
+
+function SecaoEmail({ tela, aoMudar }: { tela: aplicacao.TelaConfiguracoes; aoMudar: () => void }) {
+  const [f, setF] = useState(tela.email)
+  const [erros, setErros] = useState<Record<string, string>>({})
+  const [ocupado, setOcupado] = useState(false)
+  const [teste, setTeste] = useState<aplicacao.ResultadoConexao | null>(null)
+
+  const mudar = (campo: keyof aplicacao.EmailForm, valor: string) => {
+    setF({ ...f, [campo]: valor } as aplicacao.EmailForm)
+    setErros(({ [campo]: _, ...resto }) => resto)
+  }
+
+  async function salvar() {
+    setOcupado(true)
+    try {
+      const r = await api.SalvarEmail(f)
+      setErros(r.erros ?? {})
+      if (r.erro) toast.error(r.erro)
+      if (r.ok) {
+        toast.success('Conta de e-mail salva')
+        setF({ ...f, senha: '' })
+        aoMudar()
+      }
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  async function testar() {
+    setOcupado(true)
+    setTeste(null)
+    try {
+      setTeste(await api.TestarEmail())
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Mail className="size-4" /> E-mail
+        </CardTitle>
+        <CardDescription>Os resumos saem pela sua conta, no seu nome. No Gmail, use uma senha de app.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Campo id="servidor" rotulo="Servidor SMTP" valor={f.servidor} aoMudar={(v) => mudar('servidor', v)} erro={erros.servidor} placeholder="smtp.gmail.com" />
+          <Campo id="porta" rotulo="Porta" valor={f.porta} aoMudar={(v) => mudar('porta', v)} erro={erros.porta} />
+          <div className="grid content-start gap-1.5">
+            <Label htmlFor="seguranca">Segurança</Label>
+            <select
+              id="seguranca"
+              className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+              value={f.seguranca}
+              onChange={(e) => mudar('seguranca', e.target.value)}
+            >
+              {tela.segurancas.map((o) => (
+                <option key={o.valor} value={o.valor}>
+                  {o.rotulo}
+                </option>
+              ))}
+            </select>
+            {erros.seguranca && <p className="text-destructive text-xs">{erros.seguranca}</p>}
+          </div>
+          <Campo id="usuario" rotulo="Usuário" valor={f.usuario} aoMudar={(v) => mudar('usuario', v)} erro={erros.usuario} placeholder="voce@gmail.com" />
+          <Campo
+            id="senha"
+            rotulo="Senha"
+            tipo="password"
+            valor={f.senha}
+            aoMudar={(v) => mudar('senha', v)}
+            erro={erros.senha}
+            dica={f.temSenha ? 'guardada no cofre; deixe em branco para manter' : undefined}
+          />
+          <div />
+          <Campo id="remetente" rotulo="E-mail do remetente" valor={f.remetente} aoMudar={(v) => mudar('remetente', v)} erro={erros.remetente} />
+          <Campo id="nome" rotulo="Nome do remetente" valor={f.nome} aoMudar={(v) => mudar('nome', v)} erro={erros.nome} placeholder="Escritório da Ana" />
+        </div>
+        {teste && (
+          <Alert variant={teste.ok ? 'default' : 'destructive'}>
+            <AlertDescription>
+              <span className="font-medium">{teste.titulo}</span>
+              {teste.detalhes.map((d) => (
+                <span key={d} className="block text-xs">
+                  {d}
+                </span>
+              ))}
+            </AlertDescription>
+          </Alert>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={testar} disabled={ocupado || !tela.emailConfigurado}>
+            <Send /> Enviar e-mail de teste
+          </Button>
+          <Button onClick={salvar} disabled={ocupado}>
+            Salvar
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function SecaoSenha() {
+  const [f, setF] = useState({ atual: '', nova: '', confirmacao: '' })
+  const [erros, setErros] = useState<Record<string, string>>({})
+  const [ocupado, setOcupado] = useState(false)
+
+  const mudar = (campo: keyof typeof f, valor: string) => {
+    setF({ ...f, [campo]: valor })
+    setErros(({ [campo]: _, ...resto }) => resto)
+  }
+
+  async function trocar() {
+    setOcupado(true)
+    try {
+      const r = await api.TrocarSenhaMestra(f.atual, f.nova, f.confirmacao)
+      setErros(r.erros ?? {})
+      if (r.erro) toast.error(r.erro)
+      if (r.ok) {
+        toast.success('Senha mestra trocada')
+        setF({ atual: '', nova: '', confirmacao: '' })
+      }
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <KeyRound className="size-4" /> Senha mestra
+        </CardTitle>
+        <CardDescription>Abre o app e protege os certificados. Se for perdida, os certificados guardados precisam ser importados de novo.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Campo id="atual" rotulo="Senha atual" tipo="password" valor={f.atual} aoMudar={(v) => mudar('atual', v)} erro={erros.atual} />
+          <Campo id="nova" rotulo="Nova senha" tipo="password" valor={f.nova} aoMudar={(v) => mudar('nova', v)} erro={erros.nova} />
+          <Campo id="confirmacao" rotulo="Repita a nova" tipo="password" valor={f.confirmacao} aoMudar={(v) => mudar('confirmacao', v)} erro={erros.confirmacao} />
+        </div>
+        <div className="flex justify-end">
+          <Button onClick={trocar} disabled={ocupado || !f.atual || !f.nova}>
+            Trocar senha
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
