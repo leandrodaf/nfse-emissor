@@ -24,6 +24,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/carteiro"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
+	"github.com/leandrodaf/nfse-emissor/internal/conexao"
 	"github.com/leandrodaf/nfse-emissor/internal/email"
 	"github.com/leandrodaf/nfse-emissor/internal/fila"
 	"github.com/leandrodaf/nfse-emissor/internal/google"
@@ -64,6 +65,9 @@ type Config struct {
 	GoogleEndpoints google.Endpoints
 	// AbrirNavegador abre um endereço no navegador do sistema (login do Google).
 	AbrirNavegador func(url string) error
+	// SondarConexao confere se há internet (no app: conexao.SondarTCP). nil =
+	// sem monitor (sempre "com internet"; os testes usam assim ou um falso).
+	SondarConexao func(ctx context.Context) error
 	// EscolherPasta abre o seletor de pasta do sistema ("" se cancelado).
 	EscolherPasta func(titulo string) (string, error)
 	// KDFBackup substitui o Argon2 da senha de backup (os testes usam um leve).
@@ -107,6 +111,8 @@ type App struct {
 	guardiaoFeito chan struct{}
 
 	google *google.Google // nil = build sem login do Google
+
+	conexao *conexao.Monitor // nil = sem monitor
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -126,6 +132,9 @@ func Nova(cfg Config) *App {
 		cfg.OpcoesSefin = func(a ambiente.Ambiente) sefin.Opcoes { return sefin.Opcoes{Ambiente: a} }
 	}
 	a := &App{cfg: cfg, ctx: context.Background()}
+	if cfg.SondarConexao != nil {
+		a.conexao = conexao.Novo(conexao.Opcoes{Sondar: cfg.SondarConexao, AoMudar: a.aoMudarConexao})
+	}
 	if cfg.Google.Disponivel() {
 		a.google = google.Novo(cfg.Google, cfg.GoogleEndpoints, nil)
 	}
@@ -153,6 +162,9 @@ func Iniciar(a *App, ctx context.Context) {
 		}
 		a.pasta, a.caminhoBanco = filepath.Dir(caminho), caminho
 		a.banco, a.erroBanco = store.Abrir(ctx, caminho)
+		if a.conexao != nil {
+			a.conexao.Iniciar(ctx)
+		}
 		if a.erroBanco == nil {
 			// Cancelamento que estava sendo enviado quando o app fechou: incerto.
 			a.erroBanco = a.banco.RecuperarEventos(ctx)
@@ -162,6 +174,9 @@ func Iniciar(a *App, ctx context.Context) {
 
 // Encerrar para a fila, fecha o banco e apaga a chave do cofre da memória.
 func Encerrar(a *App) {
+	if a.conexao != nil {
+		a.conexao.Parar()
+	}
 	a.desligarGuardiao()
 	a.pararCarteiro()
 	a.pararFila()

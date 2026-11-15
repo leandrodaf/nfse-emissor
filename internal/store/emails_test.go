@@ -136,3 +136,21 @@ func TestLotesTerminados(t *testing.T) {
 		t.Fatal("lote antes do início não conta")
 	}
 }
+
+func TestDevolverEmailSemContarTentativa(t *testing.T) {
+	s, cli := comCliente(t)
+	ctx := context.Background()
+	e := &Email{Chave: "lote:1:y", ClienteID: cli, Tipo: "lote", Referencia: "y", Estado: EmailNaFila, Para: "a@b.com", Assunto: "a", Corpo: "b"}
+	_ = s.CriarEmail(ctx, e)
+	p, _ := s.PegarProximoEmail(ctx, time.Now())
+	if p.Tentativas != 1 {
+		t.Fatal(p.Tentativas)
+	}
+	if err := s.DevolverEmail(ctx, e.ID, "sem internet"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.BuscarEmail(ctx, e.ID)
+	if got.Estado != EmailNaFila || got.Tentativas != 0 || got.Mensagem != "sem internet" {
+		t.Fatalf("devolvido: %+v", got)
+	}
+}

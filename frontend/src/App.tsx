@@ -1,6 +1,7 @@
 import { ArrowLeft, Lock, Settings } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { AvisoConexao } from '@/components/AvisoConexao'
 import { BarraCliente } from '@/components/BarraCliente'
 import { FaixaAmbiente } from '@/components/FaixaAmbiente'
 import { FilaStatus } from '@/components/FilaStatus'
@@ -144,6 +145,7 @@ export default function App() {
           <BarraCliente tela={tela} clienteID={clienteDa(tela)} navegar={navegar} />
         </ProtecaoDeErro>
       )}
+      {estado?.cofreAberto && <AvisoConexao />}
       {estado?.aviso && (
         <div className="bg-amber-50 px-6 py-2 text-sm text-amber-900">{estado.aviso}</div>
       )}

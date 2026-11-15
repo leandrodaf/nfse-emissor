@@ -374,3 +374,17 @@ func (s *Store) listarNotasOnde(ctx context.Context, cond string, args ...any) (
 	}
 	return l, rows.Err()
 }
+
+// DevolverEmail põe de volta na fila um e-mail que não saiu por falta de
+// internet, sem contar a tentativa.
+func (s *Store) DevolverEmail(ctx context.Context, id int64, mensagem string) error {
+	r, err := s.db.ExecContext(ctx, `UPDATE emails SET estado = 'na_fila', tentativas = max(tentativas - 1, 0), mensagem = ?,
+		proxima_tentativa = NULL, atualizado_em = ? WHERE id = ? AND estado = 'enviando'`, mensagem, agoraTexto(s), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return ErrEmailNaoMuda
+	}
+	return nil
+}
