@@ -98,7 +98,7 @@ export default function App() {
 
   return (
     <div className="flex h-svh overflow-hidden">
-      {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} versao={estado?.versao ?? ''} mac={mac} />}
+      {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} mac={mac} />}
       <div className={cn('flex min-w-0 flex-1 flex-col', comMenu ? 'bg-background' : 'bg-[var(--janela)]')}>
         <FaixaAmbiente ambiente={estado?.ambiente} />
         {/* Barra de ferramentas: arrasta a janela, voltar, caminho e abas do cliente. */}

@@ -11,13 +11,12 @@ type Props = {
   tela: Tela
   navegar: Navegar
   bloquear: () => void
-  versao: string
   mac: boolean
 }
 
 // Barra lateral no estilo do Finder/Mail: translúcida no Mac (o vidro vem da
 // janela), itens com ícone, o selecionado em destaque, e embaixo o que é do app.
-export function BarraLateral({ tela, navegar, bloquear, versao, mac }: Props) {
+export function BarraLateral({ tela, navegar, bloquear, mac }: Props) {
   const areaDoCliente = 'id' in tela
   return (
     <aside className="bg-sidebar text-sidebar-foreground flex w-56 shrink-0 flex-col border-r border-[var(--sidebar-border)]">
@@ -26,7 +25,7 @@ export function BarraLateral({ tela, navegar, bloquear, versao, mac }: Props) {
         {!mac && (
           <span className="flex items-center gap-2 text-[13px] font-semibold">
             <img src={icone} alt="" className="size-5" draggable={false} />
-            Notefy <span className="text-muted-foreground text-[11px] font-normal">{versao}</span>
+            Notefy
           </span>
         )}
       </div>
