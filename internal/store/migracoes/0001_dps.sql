@@ -19,6 +19,8 @@ CREATE TABLE dps (
     estado         TEXT    NOT NULL CHECK (estado IN ('assinada', 'enviando', 'incerta', 'emitida', 'rejeitada')),
     xml_assinado   BLOB    NOT NULL,
     chave_acesso   TEXT    UNIQUE,
+    -- XML da NFS-e autorizada: fonte da verdade (o PDF é regerado a partir dele).
+    nfse_xml       BLOB,
     versao         INTEGER NOT NULL DEFAULT 1,
     criado_em      TEXT    NOT NULL,
     atualizado_em  TEXT    NOT NULL,

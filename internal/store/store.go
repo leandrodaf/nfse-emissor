@@ -69,6 +69,7 @@ type Registro struct {
 	Estado      Estado
 	XMLAssinado []byte
 	ChaveAcesso string
+	NFSeXML     []byte
 	Versao      int64
 	CriadoEm    time.Time
 }
@@ -239,9 +240,9 @@ func (s *Store) Buscar(ctx context.Context, id string) (*Registro, error) {
 		criadoEm string
 	)
 	err := s.db.QueryRowContext(ctx, `SELECT id, ambiente, cnpj, municipio, serie, numero, estado,
-		xml_assinado, chave_acesso, versao, criado_em FROM dps WHERE id = ?`, id).
+		xml_assinado, chave_acesso, nfse_xml, versao, criado_em FROM dps WHERE id = ?`, id).
 		Scan(&reg.ID, &amb, &reg.CNPJ, &reg.Municipio, &reg.Serie, &reg.Numero, &estado,
-			&reg.XMLAssinado, &chave, &reg.Versao, &criadoEm)
+			&reg.XMLAssinado, &chave, &reg.NFSeXML, &reg.Versao, &criadoEm)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNaoEncontrada
 	}
@@ -273,6 +274,24 @@ func (s *Store) MudarEstado(ctx context.Context, id string, de, para Estado, cha
 		string(para), chave, s.agora().UTC().Format(time.RFC3339Nano), id, string(de))
 	if err != nil {
 		return fmt.Errorf("mudar estado da DPS: %w", err)
+	}
+	return conferirAfetadas(ctx, s, res, id)
+}
+
+// RegistrarNFSe marca a DPS como Emitida guardando a chave de acesso e o
+// XML da NFS-e autorizada devolvido pela Sefin.
+func (s *Store) RegistrarNFSe(ctx context.Context, id string, de Estado, chaveAcesso string, nfseXML []byte) error {
+	if !permitida(de, Emitida) {
+		return fmt.Errorf("%w: %s → %s", ErrTransicao, de, Emitida)
+	}
+	if chaveAcesso == "" {
+		return errors.New("DPS emitida precisa da chave de acesso da NFS-e")
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE dps SET estado = ?, chave_acesso = ?, nfse_xml = ?,
+		versao = versao + 1, atualizado_em = ? WHERE id = ? AND estado = ?`,
+		string(Emitida), chaveAcesso, nfseXML, s.agora().UTC().Format(time.RFC3339Nano), id, string(de))
+	if err != nil {
+		return fmt.Errorf("registrar NFS-e: %w", err)
 	}
 	return conferirAfetadas(ctx, s, res, id)
 }

@@ -226,3 +226,20 @@ func TestRecusaPastaSincronizada(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistrarNFSe(t *testing.T) {
+	s := abrir(t, filepath.Join(t.TempDir(), "nfse.db"))
+	ctx := context.Background()
+	r, _ := s.Reservar(ctx, reserva, montadorOK)
+	if err := s.RegistrarNFSe(ctx, r.ID, Assinada, "CHAVE", []byte("<NFSe/>")); !errors.Is(err, ErrTransicao) {
+		t.Fatalf("assinada → emitida deveria ser recusada, veio %v", err)
+	}
+	_ = s.MudarEstado(ctx, r.ID, Assinada, Enviando, "")
+	if err := s.RegistrarNFSe(ctx, r.ID, Enviando, "CHAVE", []byte("<NFSe/>")); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := s.Buscar(ctx, r.ID)
+	if e.Estado != Emitida || e.ChaveAcesso != "CHAVE" || string(e.NFSeXML) != "<NFSe/>" {
+		t.Fatalf("NFS-e não registrada: %+v", e)
+	}
+}
