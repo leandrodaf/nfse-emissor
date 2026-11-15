@@ -26,8 +26,25 @@ func main() {
 		println("NFSE_EMISSOR_PERFIL inválido: use letras minúsculas, números e hífen")
 		os.Exit(2)
 	}
-	app := aplicacao.Nova(aplicacao.Config{Versao: Versao, Perfil: perfil})
 	var ctxJanela context.Context
+	app := aplicacao.Nova(aplicacao.Config{
+		Versao: Versao,
+		Perfil: perfil,
+		// Avisos em tempo real para a tela (ex.: andamento da fila).
+		Eventos: func(nome string, dados any) {
+			if ctxJanela != nil {
+				runtime.EventsEmit(ctxJanela, nome, dados)
+			}
+		},
+		// "Salvar como" nativo de cada sistema.
+		SalvarArquivo: func(nome string, conteudo []byte) (string, error) {
+			caminho, err := runtime.SaveFileDialog(ctxJanela, runtime.SaveDialogOptions{DefaultFilename: nome})
+			if err != nil || caminho == "" {
+				return "", err
+			}
+			return caminho, os.WriteFile(caminho, conteudo, 0o644)
+		},
+	})
 
 	err := wails.Run(&options.App{
 		Title:     "Emissor NFS-e",

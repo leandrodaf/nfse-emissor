@@ -1,0 +1,831 @@
+package aplicacao
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os/user"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/cert"
+	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/fila"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
+	"github.com/leandrodaf/nfse-emissor/internal/importacao"
+	"github.com/leandrodaf/nfse-emissor/internal/notas"
+	"github.com/leandrodaf/nfse-emissor/internal/revisao"
+	"github.com/leandrodaf/nfse-emissor/internal/sefin"
+	"github.com/leandrodaf/nfse-emissor/internal/store"
+)
+
+// EventoFila é o nome do evento que a tela escuta para atualizar em tempo real.
+const EventoFila = "fila:nota"
+
+// ---------- Fila: liga e desliga junto com o cofre ----------
+
+func (a *App) iniciarFila() {
+	a.filaMu.Lock()
+	defer a.filaMu.Unlock()
+	if a.fila != nil || a.banco == nil {
+		return
+	}
+	a.fila = fila.Nova(fila.Config{
+		Banco:            a.banco,
+		Certificado:      a.abrirCertificado,
+		Sefin:            a.clienteSefin,
+		VersaoAplicativo: "nfse-emissor " + a.cfg.Versao,
+		Agora:            a.cfg.Agora,
+		Notificar: func(e fila.Evento) {
+			if a.cfg.Eventos != nil {
+				a.cfg.Eventos(EventoFila, e)
+			}
+		},
+		Esperas:          a.cfg.EsperasFila,
+		IntervaloIncerta: a.cfg.IntervaloIncerta,
+		Ocioso:           a.cfg.OciosoFila,
+	})
+	if err := a.fila.Iniciar(a.ctx); err != nil {
+		a.fila = nil
+	}
+}
+
+func (a *App) pararFila() {
+	a.filaMu.Lock()
+	f := a.fila
+	a.fila = nil
+	a.filaMu.Unlock()
+	if f != nil {
+		f.Parar()
+	}
+}
+
+func (a *App) acordarFila() {
+	a.filaMu.Lock()
+	defer a.filaMu.Unlock()
+	if a.fila != nil {
+		a.fila.Acordar()
+	}
+}
+
+func (a *App) clienteSefin(c *cert.Certificado, amb ambiente.Ambiente) (*sefin.Cliente, error) {
+	op := a.cfg.OpcoesSefin(amb)
+	op.UserAgent = "nfse-emissor/" + a.cfg.Versao
+	return sefin.Novo(c.TLS(), op)
+}
+
+// SituacaoFila para o rodapé/cabeçalho.
+type SituacaoFila struct {
+	Ligada      bool   `json:"ligada"`
+	Pausada     bool   `json:"pausada"`
+	EmAndamento int    `json:"emAndamento"`
+	NaFila      int    `json:"naFila"`
+	Atencao     int    `json:"atencao"`
+	Texto       string `json:"texto"`
+}
+
+// SituacaoDaFila resume a fila de todos os clientes.
+func (a *App) SituacaoDaFila() (SituacaoFila, error) {
+	if err := a.pronto(); err != nil {
+		return SituacaoFila{}, err
+	}
+	var s SituacaoFila
+	a.filaMu.Lock()
+	if a.fila != nil {
+		f := a.fila.Situacao()
+		s.Ligada, s.Pausada, s.EmAndamento = true, f.Pausada, f.EmAndamento
+	}
+	a.filaMu.Unlock()
+	lista, err := a.banco.ListarNotas(a.ctx, store.FiltroNotas{Estados: []notas.Estado{notas.NaFila, notas.Atencao}})
+	if err != nil {
+		return s, err
+	}
+	for _, n := range lista {
+		if n.Estado == notas.NaFila {
+			s.NaFila++
+		} else {
+			s.Atencao++
+		}
+	}
+	switch {
+	case !s.Ligada:
+		s.Texto = "Fila desligada"
+	case s.Pausada:
+		s.Texto = fmt.Sprintf("Fila pausada (%d na fila)", s.NaFila)
+	case s.NaFila > 0:
+		s.Texto = fmt.Sprintf("Enviando: %d na fila", s.NaFila)
+	default:
+		s.Texto = "Fila vazia"
+	}
+	if s.Atencao > 0 {
+		s.Texto += fmt.Sprintf(" · %d precisam de atenção", s.Atencao)
+	}
+	return s, nil
+}
+
+// PausarFila pausa os envios (o que está saindo termina).
+func (a *App) PausarFila() Resultado {
+	return a.comFila(func(f *fila.Fila) error { return f.Pausar(a.ctx) })
+}
+
+// RetomarFila retoma os envios.
+func (a *App) RetomarFila() Resultado {
+	return a.comFila(func(f *fila.Fila) error { return f.Retomar(a.ctx) })
+}
+
+func (a *App) comFila(fn func(*fila.Fila) error) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	a.filaMu.Lock()
+	f := a.fila
+	a.filaMu.Unlock()
+	if f == nil {
+		return falha(errors.New("a fila está desligada"))
+	}
+	if err := fn(f); err != nil {
+		return falha(err)
+	}
+	return Resultado{OK: true}
+}
+
+// ---------- Tela 2: Lançar notas ----------
+
+// NotaLinha é uma nota como a tela mostra e edita (texto).
+type NotaLinha struct {
+	ID           int64  `json:"id"`
+	DataServico  string `json:"dataServico"`
+	Valor        string `json:"valor"`
+	ServicoID    string `json:"servicoId"` // "0" = padrão
+	Descricao    string `json:"descricao"`
+	TomadorDoc   string `json:"tomadorDoc"`
+	TomadorNome  string `json:"tomadorNome"`
+	TomadorEmail string `json:"tomadorEmail"`
+	// Só para exibir:
+	ValorExibicao string `json:"valorExibicao"`
+	Servico       string `json:"servico"`
+	Origem        string `json:"origem"`
+	Mensagem      string `json:"mensagem"`
+	Numerada      bool   `json:"numerada"`
+}
+
+// TelaLancamento traz o que a tela de lançamento precisa.
+type TelaLancamento struct {
+	ClienteID   int64        `json:"clienteId"`
+	RazaoSocial string       `json:"razaoSocial"`
+	CNPJ        string       `json:"cnpj"`
+	Pronto      bool         `json:"pronto"`
+	Pendencias  []string     `json:"pendencias"`
+	Servicos    []Opcao      `json:"servicos"`
+	Rascunhos   []NotaLinha  `json:"rascunhos"`
+	Total       string       `json:"total"`
+	NovaLinha   NotaLinha    `json:"novaLinha"`
+	Ambiente    InfoAmbiente `json:"ambiente"`
+}
+
+// Lancamento devolve os rascunhos do cliente.
+func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	ctx := a.ctx
+	cli, servicos, certInfo, err := a.dadosCliente(ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	rascunhos, err := a.banco.ListarNotas(ctx, store.FiltroNotas{ClienteID: clienteID, Estados: []notas.Estado{notas.Rascunho}})
+	if err != nil {
+		return nil, err
+	}
+	pend := clientes.Pendencias(*cli, servicos, certInfo, a.cfg.Agora())
+	t := &TelaLancamento{
+		ClienteID: cli.ID, RazaoSocial: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ),
+		Pronto: len(pend) == 0, Pendencias: orVazio(pend), Servicos: opcoesServico(servicos),
+		Rascunhos: make([]NotaLinha, 0, len(rascunhos)), NovaLinha: a.linhaNova(),
+		Ambiente: infoAmbiente(cli.Ambiente),
+	}
+	var total int64
+	for _, n := range rascunhos {
+		t.Rascunhos = append(t.Rascunhos, paraLinha(n, servicos))
+		total += int64(n.Valor)
+	}
+	t.Total = fmt.Sprintf("%d notas · %s", len(rascunhos), formato.Reais(total))
+	return t, nil
+}
+
+func (a *App) linhaNova() NotaLinha {
+	return NotaLinha{DataServico: formato.Data(a.cfg.Agora()), ServicoID: "0"}
+}
+
+// SalvarNota grava um rascunho (nova linha ou edição).
+func (a *App) SalvarNota(clienteID int64, l NotaLinha) ResultadoSalvar {
+	if err := a.pronto(); err != nil {
+		return ResultadoSalvar{Resultado: falha(err)}
+	}
+	n, erros := daLinha(l, a.cfg.Agora())
+	n.ClienteID = clienteID
+	if e := n.Normalizar(a.cfg.Agora()); e != nil {
+		for k, v := range e {
+			if _, ja := erros[k]; !ja {
+				erros[k] = v
+			}
+		}
+	}
+	if len(erros) > 0 {
+		return ResultadoSalvar{Resultado: errosCampo(erros)}
+	}
+	if err := a.banco.SalvarNota(a.ctx, n); err != nil {
+		return ResultadoSalvar{Resultado: falha(err)}
+	}
+	return ResultadoSalvar{Resultado: Resultado{OK: true}, ID: n.ID}
+}
+
+// RemoverNota apaga um rascunho ainda sem número.
+func (a *App) RemoverNota(clienteID, notaID int64) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	if err := a.banco.RemoverNota(a.ctx, clienteID, notaID); err != nil {
+		return falha(err)
+	}
+	return Resultado{OK: true}
+}
+
+// ResultadoImportacao da colagem ou do CSV.
+type ResultadoImportacao struct {
+	OK         bool     `json:"ok"`
+	Importadas int      `json:"importadas"`
+	Erros      []string `json:"erros"`
+	Erro       string   `json:"erro,omitempty"`
+}
+
+// ColarDoExcel cria rascunhos a partir de um trecho copiado do Excel.
+// dataPadrao (dd/mm/aaaa) vale para linhas sem data.
+func (a *App) ColarDoExcel(clienteID int64, texto, dataPadrao string) ResultadoImportacao {
+	if err := a.pronto(); err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
+	padrao, err := time.ParseInLocation("02/01/2006", strings.TrimSpace(dataPadrao), dps.FusoBrasilia)
+	if err != nil {
+		padrao = a.cfg.Agora()
+	}
+	r, err := importacao.LerColagem(texto, padrao, a.cfg.Agora())
+	if err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
+	lista, erros, err := a.resolverLinhas(a.ctx, clienteID, r, notas.OrigemColagem)
+	if err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
+	if len(erros) > 0 {
+		return ResultadoImportacao{Erros: erros}
+	}
+	for i := range lista {
+		if err := a.banco.SalvarNota(a.ctx, &lista[i]); err != nil {
+			return ResultadoImportacao{Erro: err.Error(), Importadas: i}
+		}
+	}
+	return ResultadoImportacao{OK: true, Importadas: len(lista), Erros: []string{}}
+}
+
+// PreviaImportacao mostra as primeiras linhas já interpretadas, antes de gravar.
+type PreviaImportacao struct {
+	OK          bool        `json:"ok"`
+	Erro        string      `json:"erro,omitempty"`
+	Primeiras   []NotaLinha `json:"primeiras"`
+	TotalLinhas int         `json:"totalLinhas"`
+	Total       string      `json:"total"`
+	// Erros por linha: com qualquer erro, nada é importado.
+	Erros   []string `json:"erros"`
+	Duvidas int      `json:"duvidas"`
+}
+
+// PreverImportacao lê o CSV sem gravar e mostra as 3 primeiras linhas interpretadas.
+func (a *App) PreverImportacao(clienteID int64, arquivoBase64 string) PreviaImportacao {
+	if err := a.pronto(); err != nil {
+		return PreviaImportacao{Erro: err.Error()}
+	}
+	dados, r, err := a.lerCSV(arquivoBase64)
+	_ = dados
+	if err != nil {
+		return PreviaImportacao{Erro: err.Error()}
+	}
+	lista, erros, err := a.resolverLinhas(a.ctx, clienteID, r, notas.OrigemCSV)
+	if err != nil {
+		return PreviaImportacao{Erro: err.Error()}
+	}
+	_, servicos, _, _ := a.dadosCliente(a.ctx, clienteID)
+	p := PreviaImportacao{OK: len(erros) == 0, TotalLinhas: len(r.Linhas), Erros: orVazio(erros), Primeiras: []NotaLinha{}}
+	var total int64
+	for i, n := range lista {
+		total += int64(n.Valor)
+		p.Duvidas += len(n.AlertasImportacao)
+		if i < 3 {
+			p.Primeiras = append(p.Primeiras, paraLinha(store.NotaComDPS{Nota: n}, servicos))
+		}
+	}
+	p.Total = fmt.Sprintf("%d notas · %s", len(lista), formato.Reais(total))
+	return p
+}
+
+// ConfirmarImportacao grava as notas do CSV. O mesmo arquivo não entra duas vezes.
+func (a *App) ConfirmarImportacao(clienteID int64, nomeArquivo, arquivoBase64 string) ResultadoImportacao {
+	if err := a.pronto(); err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
+	_, r, err := a.lerCSV(arquivoBase64)
+	if err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
+	lista, erros, err := a.resolverLinhas(a.ctx, clienteID, r, notas.OrigemCSV)
+	if err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
+	if len(erros) > 0 {
+		return ResultadoImportacao{Erros: erros}
+	}
+	if _, err := a.banco.ImportarNotas(a.ctx, store.Importacao{ClienteID: clienteID, Hash: r.Hash, NomeArquivo: nomeArquivo}, lista); err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
+	return ResultadoImportacao{OK: true, Importadas: len(lista), Erros: []string{}}
+}
+
+// ModeloCSV abre o "salvar como" para guardar o modelo de CSV.
+func (a *App) ModeloCSV() Resultado {
+	if a.cfg.SalvarArquivo == nil {
+		return falha(errors.New("salvar arquivo não está disponível aqui"))
+	}
+	caminho, err := a.cfg.SalvarArquivo("modelo-notas.csv", importacao.Modelo())
+	if err != nil {
+		return falha(err)
+	}
+	if caminho == "" {
+		return Resultado{}
+	}
+	return Resultado{OK: true}
+}
+
+func (a *App) lerCSV(arquivoBase64 string) ([]byte, *importacao.Resultado, error) {
+	if _, depois, ok := strings.Cut(arquivoBase64, ";base64,"); ok {
+		arquivoBase64 = depois
+	}
+	if len(arquivoBase64) > 20<<20 {
+		return nil, nil, errors.New("arquivo grande demais (máximo 15 MB)")
+	}
+	dados, err := base64.StdEncoding.DecodeString(strings.TrimSpace(arquivoBase64))
+	if err != nil {
+		return nil, nil, errors.New("não foi possível ler o arquivo")
+	}
+	r, err := importacao.LerCSV(dados, a.cfg.Agora())
+	return dados, r, err
+}
+
+// resolverLinhas liga cada linha ao cliente e ao serviço. Erros de qualquer
+// linha impedem a importação inteira (o arquivo é corrigido e importado de novo).
+func (a *App) resolverLinhas(ctx context.Context, clienteID int64, r *importacao.Resultado, origem string) ([]notas.Nota, []string, error) {
+	cli, err := a.banco.BuscarCliente(ctx, clienteID)
+	if err != nil {
+		return nil, nil, err
+	}
+	servicos, err := a.banco.ListarServicos(ctx, clienteID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var (
+		lista []notas.Nota
+		erros []string
+	)
+	for _, l := range r.Linhas {
+		msgs := append([]string(nil), l.Erros...)
+		if l.CNPJPrestador != "" && l.CNPJPrestador != cli.CNPJ {
+			msgs = append(msgs, fmt.Sprintf("o CNPJ do prestador (%s) é de outro cliente, não de %s",
+				formato.CNPJ(l.CNPJPrestador), cli.RazaoSocial))
+		}
+		n := l.Nota
+		n.ClienteID, n.Origem, n.Linha = clienteID, origem, l.Numero
+		if l.Servico != "" {
+			idx := slices.IndexFunc(servicos, func(s clientes.Servico) bool { return strings.EqualFold(s.Apelido, l.Servico) })
+			if idx < 0 {
+				msgs = append(msgs, fmt.Sprintf("serviço '%s' não está cadastrado neste cliente", l.Servico))
+			} else {
+				n.ServicoID = servicos[idx].ID
+			}
+		}
+		if len(msgs) > 0 {
+			erros = append(erros, fmt.Sprintf("Linha %d: %s", l.Numero, strings.Join(msgs, "; ")))
+			continue
+		}
+		lista = append(lista, n)
+	}
+	return lista, erros, nil
+}
+
+// ---------- Tela 3: Revisão ----------
+
+// Pergunta da revisão para a tela.
+type PerguntaRevisao struct {
+	Chave      string `json:"chave"`
+	Texto      string `json:"texto"`
+	Respondida bool   `json:"respondida"`
+}
+
+// ItemRevisao é uma linha da revisão.
+type ItemRevisao struct {
+	Nota      NotaLinha         `json:"nota"`
+	Situacao  string            `json:"situacao"` // pronta | pendente | bloqueada
+	Cor       string            `json:"cor"`      // verde | amarelo | vermelho
+	Bloqueios []string          `json:"bloqueios"`
+	Perguntas []PerguntaRevisao `json:"perguntas"`
+	Avisos    []string          `json:"avisos"`
+}
+
+// TelaRevisao é o lote em revisão.
+type TelaRevisao struct {
+	ClienteID    int64         `json:"clienteId"`
+	RazaoSocial  string        `json:"razaoSocial"`
+	Ambiente     InfoAmbiente  `json:"ambiente"`
+	Itens        []ItemRevisao `json:"itens"`
+	Quantidade   int           `json:"quantidade"`
+	Total        string        `json:"total"`
+	Prontas      int           `json:"prontas"`
+	Pendentes    int           `json:"pendentes"`
+	Bloqueadas   int           `json:"bloqueadas"`
+	TotalProntas string        `json:"totalProntas"`
+	// ExigeDigitar: em produção, a confirmação pede para digitar a quantidade.
+	ExigeDigitar bool `json:"exigeDigitar"`
+	// Confirmacao é o texto da pergunta final ("Emitir 30 notas de ... ?").
+	Confirmacao string `json:"confirmacao"`
+}
+
+// Revisao confere todos os rascunhos do cliente.
+func (a *App) Revisao(clienteID int64) (*TelaRevisao, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	itens, cli, err := a.revisar(a.ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	t := &TelaRevisao{ClienteID: clienteID, RazaoSocial: cli.RazaoSocial, Ambiente: infoAmbiente(cli.Ambiente),
+		Itens: make([]ItemRevisao, 0, len(itens)), ExigeDigitar: cli.Ambiente == ambiente.Producao}
+	var total, totalProntas int64
+	for _, it := range itens {
+		t.Itens = append(t.Itens, it.tela)
+		total += int64(it.nota.Valor)
+		switch it.situacao {
+		case revisao.Pronta:
+			t.Prontas++
+			totalProntas += int64(it.nota.Valor)
+		case revisao.Pendente:
+			t.Pendentes++
+		default:
+			t.Bloqueadas++
+		}
+	}
+	t.Quantidade = len(itens)
+	t.Total = formato.Reais(total)
+	t.TotalProntas = formato.Reais(totalProntas)
+	t.Confirmacao = fmt.Sprintf("Emitir %d notas de %s, total %s, em %s?", t.Prontas, cli.RazaoSocial,
+		t.TotalProntas, cli.Ambiente.Rotulo())
+	return t, nil
+}
+
+type itemInterno struct {
+	nota      notas.Nota
+	situacao  revisao.Situacao
+	perguntas map[string]string
+	tela      ItemRevisao
+}
+
+func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *clientes.Cliente, error) {
+	cli, servicos, certInfo, err := a.dadosCliente(ctx, clienteID)
+	if err != nil {
+		return nil, nil, err
+	}
+	agora := a.cfg.Agora()
+	rascunhos, err := a.banco.ListarNotas(ctx, store.FiltroNotas{ClienteID: clienteID, Estados: []notas.Estado{notas.Rascunho}})
+	if err != nil {
+		return nil, nil, err
+	}
+	inicio := notas.Competencia(agora).AddDate(0, -revisao.MesesHistorico, 0)
+	hist, err := a.banco.HistoricoCliente(ctx, clienteID, inicio, revisao.MesesHistorico)
+	if err != nil {
+		return nil, nil, err
+	}
+	respondidas, err := a.banco.Confirmadas(ctx, clienteID)
+	if err != nil {
+		return nil, nil, err
+	}
+	lote := make([]notas.Nota, 0, len(rascunhos))
+	for _, r := range rascunhos {
+		lote = append(lote, r.Nota)
+	}
+	rc := revisao.Contexto{
+		Cliente: *cli, Servicos: servicos, Certificado: certInfo, Agora: agora,
+		MediaValor: hist.MediaValor, QtdHistorico: hist.QtdNotas,
+		NomePorDocumento: hist.NomePorDocumento, Existentes: hist.Existentes, Lote: lote,
+	}
+	var itens []itemInterno
+	for _, r := range rascunhos {
+		v := revisao.Verificar(r.Nota, rc)
+		situacao := revisao.SituacaoDe(v, respondidas[r.ID])
+		it := itemInterno{nota: r.Nota, situacao: situacao, perguntas: map[string]string{}}
+		it.tela = ItemRevisao{Nota: paraLinha(r, servicos), Situacao: string(situacao), Cor: corDe(situacao),
+			Bloqueios: []string{}, Perguntas: []PerguntaRevisao{}, Avisos: []string{}}
+		for _, x := range v {
+			switch x.Nivel {
+			case revisao.Bloqueia:
+				it.tela.Bloqueios = append(it.tela.Bloqueios, x.Mensagem)
+			case revisao.Pergunta:
+				it.perguntas[x.Chave] = x.Mensagem
+				it.tela.Perguntas = append(it.tela.Perguntas, PerguntaRevisao{Chave: x.Chave, Texto: x.Mensagem,
+					Respondida: respondidas[r.ID][x.Chave]})
+			case revisao.Avisa:
+				it.tela.Avisos = append(it.tela.Avisos, x.Mensagem)
+			}
+		}
+		itens = append(itens, it)
+	}
+	return itens, cli, nil
+}
+
+// ResponderPergunta grava "sim, está certo" para uma pergunta da nota.
+func (a *App) ResponderPergunta(clienteID, notaID int64, chave string) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	itens, _, err := a.revisar(a.ctx, clienteID)
+	if err != nil {
+		return falha(err)
+	}
+	for _, it := range itens {
+		if it.nota.ID != notaID {
+			continue
+		}
+		texto, ok := it.perguntas[chave]
+		if !ok {
+			return falha(errors.New("essa pergunta não vale mais para esta nota (os dados mudaram)"))
+		}
+		if err := a.banco.Confirmar(a.ctx, notaID, chave, texto, usuarioDoSistema()); err != nil {
+			return falha(err)
+		}
+		return Resultado{OK: true}
+	}
+	return falha(errors.New("nota não está em revisão"))
+}
+
+// ResultadoEmissao do botão "Emitir".
+type ResultadoEmissao struct {
+	OK           bool   `json:"ok"`
+	Enfileiradas int    `json:"enfileiradas"`
+	Erro         string `json:"erro,omitempty"`
+}
+
+// Emitir manda para a fila as notas prontas do cliente. Confere tudo de novo
+// aqui (a tela pode estar desatualizada). Em produção, quantidadeDigitada
+// tem de ser igual ao número de notas prontas.
+func (a *App) Emitir(clienteID int64, quantidadeDigitada int) ResultadoEmissao {
+	if err := a.pronto(); err != nil {
+		return ResultadoEmissao{Erro: err.Error()}
+	}
+	itens, cli, err := a.revisar(a.ctx, clienteID)
+	if err != nil {
+		return ResultadoEmissao{Erro: err.Error()}
+	}
+	var ids []int64
+	for _, it := range itens {
+		if it.situacao == revisao.Pronta {
+			ids = append(ids, it.nota.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return ResultadoEmissao{Erro: "nenhuma nota pronta para emitir (responda as perguntas ou corrija os bloqueios)"}
+	}
+	if cli.Ambiente == ambiente.Producao && quantidadeDigitada != len(ids) {
+		return ResultadoEmissao{Erro: fmt.Sprintf("para emitir em PRODUÇÃO, digite a quantidade de notas: %d", len(ids))}
+	}
+	k, err := a.banco.Enfileirar(a.ctx, clienteID, ids)
+	if err != nil {
+		return ResultadoEmissao{Erro: err.Error()}
+	}
+	a.acordarFila()
+	return ResultadoEmissao{OK: true, Enfileiradas: k}
+}
+
+// ---------- Tela 4: Resultado do lote ----------
+
+// ItemResultado é uma nota no resultado do lote.
+type ItemResultado struct {
+	Nota        NotaLinha `json:"nota"`
+	Estado      string    `json:"estado"` // texto para a tela
+	Cor         string    `json:"cor"`    // verde | amarelo | vermelho | cinza
+	Numero      string    `json:"numero"`
+	ChaveAcesso string    `json:"chaveAcesso"`
+	PodeVoltar  bool      `json:"podeVoltar"` // atenção: pode voltar para a fila
+	PodeTirar   bool      `json:"podeTirar"`  // na fila e ainda sem número
+}
+
+// TelaResultado é o andamento das notas enviadas recentemente.
+type TelaResultado struct {
+	ClienteID   int64           `json:"clienteId"`
+	RazaoSocial string          `json:"razaoSocial"`
+	Itens       []ItemResultado `json:"itens"`
+	Emitidas    int             `json:"emitidas"`
+	NaFila      int             `json:"naFila"`
+	Atencao     int             `json:"atencao"`
+	Rejeitadas  int             `json:"rejeitadas"`
+	Resumo      string          `json:"resumo"`
+}
+
+// ResultadoLote mostra as notas na fila, em atenção e as enviadas nas últimas 24 horas.
+func (a *App) ResultadoLote(clienteID int64) (*TelaResultado, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	cli, servicos, _, err := a.dadosCliente(a.ctx, clienteID)
+	if err != nil {
+		return nil, err
+	}
+	lista, err := a.banco.ListarNotas(a.ctx, store.FiltroNotas{ClienteID: clienteID,
+		EnfileiradasDesde: a.cfg.Agora().Add(-24 * time.Hour)})
+	if err != nil {
+		return nil, err
+	}
+	t := &TelaResultado{ClienteID: clienteID, RazaoSocial: cli.RazaoSocial, Itens: []ItemResultado{}}
+	for _, n := range lista {
+		it := ItemResultado{Nota: paraLinha(n, servicos), ChaveAcesso: n.ChaveAcesso}
+		if n.DPSNumero > 0 {
+			it.Numero = strconv.FormatInt(n.DPSNumero, 10)
+		}
+		switch {
+		case n.Estado == notas.Emitida:
+			it.Estado, it.Cor = "Emitida", "verde"
+			t.Emitidas++
+		case n.Estado == notas.Atencao:
+			it.Estado, it.Cor, it.PodeVoltar = "Precisa de atenção", "vermelho", true
+			t.Atencao++
+		case n.Estado == notas.Rascunho && n.DPSEstado == store.Rejeitada:
+			it.Estado, it.Cor = "Rejeitada — voltou ao rascunho", "vermelho"
+			t.Rejeitadas++
+		case n.Estado == notas.NaFila:
+			it.Estado, it.Cor = textoNaFila(n), "amarelo"
+			it.PodeTirar = n.DPSID == ""
+			t.NaFila++
+		default:
+			continue
+		}
+		t.Itens = append(t.Itens, it)
+	}
+	t.Resumo = fmt.Sprintf("%d emitidas · %d na fila · %d rejeitadas · %d precisam de atenção",
+		t.Emitidas, t.NaFila, t.Rejeitadas, t.Atencao)
+	return t, nil
+}
+
+// VoltarParaFila devolve à fila notas que precisavam de atenção (mesmo número).
+func (a *App) VoltarParaFila(clienteID int64, ids []int64) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	if _, err := a.banco.Enfileirar(a.ctx, clienteID, ids); err != nil {
+		return falha(err)
+	}
+	a.acordarFila()
+	return Resultado{OK: true}
+}
+
+// TirarDaFila devolve ao rascunho notas que ainda não foram numeradas.
+func (a *App) TirarDaFila(clienteID int64, ids []int64) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	k, err := a.banco.TirarDaFila(a.ctx, clienteID, ids)
+	if err != nil {
+		return falha(err)
+	}
+	if k < len(ids) {
+		return Resultado{OK: k > 0, Erro: "algumas notas já foram numeradas e não podem mais sair da fila"}
+	}
+	return Resultado{OK: true}
+}
+
+// ---------- auxiliares ----------
+
+func (a *App) dadosCliente(ctx context.Context, clienteID int64) (*clientes.Cliente, []clientes.Servico, *clientes.Certificado, error) {
+	cli, err := a.banco.BuscarCliente(ctx, clienteID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	servicos, err := a.banco.ListarServicos(ctx, clienteID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	certInfo, err := a.certificadoInfo(ctx, clienteID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return cli, servicos, certInfo, nil
+}
+
+func textoNaFila(n store.NotaComDPS) string {
+	switch n.DPSEstado {
+	case store.Enviando:
+		return "Enviando…"
+	case store.Incerta:
+		return "Conferindo com o governo"
+	}
+	if n.Mensagem != "" {
+		return "Aguardando nova tentativa"
+	}
+	return "Na fila"
+}
+
+func corDe(s revisao.Situacao) string {
+	switch s {
+	case revisao.Pronta:
+		return "verde"
+	case revisao.Pendente:
+		return "amarelo"
+	default:
+		return "vermelho"
+	}
+}
+
+func opcoesServico(servicos []clientes.Servico) []Opcao {
+	op := []Opcao{{Valor: "0", Rotulo: "Padrão"}}
+	for _, s := range servicos {
+		rot := s.Apelido
+		if s.Padrao {
+			rot += " (padrão)"
+		}
+		op = append(op, Opcao{Valor: strconv.FormatInt(s.ID, 10), Rotulo: rot})
+	}
+	return op
+}
+
+func paraLinha(n store.NotaComDPS, servicos []clientes.Servico) NotaLinha {
+	l := NotaLinha{
+		ID: n.ID, DataServico: formato.Data(n.DataServico), Valor: formato.Decimal(int64(n.Valor)),
+		ServicoID: strconv.FormatInt(n.ServicoID, 10), Descricao: n.Descricao,
+		TomadorNome: n.TomadorNome, TomadorEmail: n.TomadorEmail, ValorExibicao: formato.Reais(int64(n.Valor)),
+		Origem: n.Origem, Mensagem: n.Mensagem, Numerada: n.DPSID != "",
+	}
+	switch len(n.TomadorDoc) {
+	case 14:
+		l.TomadorDoc = formato.CNPJ(n.TomadorDoc)
+	case 11:
+		d := n.TomadorDoc
+		l.TomadorDoc = d[:3] + "." + d[3:6] + "." + d[6:9] + "-" + d[9:]
+	default:
+		l.TomadorDoc = n.TomadorDoc
+	}
+	if s, ok := revisao.ServicoDaNota(n.Nota, servicos); ok {
+		l.Servico = s.Apelido
+	} else {
+		l.Servico = "—"
+	}
+	return l
+}
+
+func daLinha(l NotaLinha, agora time.Time) (*notas.Nota, map[string]string) {
+	erros := map[string]string{}
+	n := &notas.Nota{ID: l.ID, Descricao: l.Descricao, TomadorDoc: l.TomadorDoc, TomadorNome: l.TomadorNome,
+		TomadorEmail: l.TomadorEmail, Origem: notas.OrigemManual}
+	if d := strings.TrimSpace(l.DataServico); d != "" {
+		t, err := time.ParseInLocation("02/01/2006", d, dps.FusoBrasilia)
+		if err != nil {
+			erros["dataServico"] = "use dd/mm/aaaa"
+		}
+		n.DataServico = t
+	}
+	if v := strings.TrimSpace(l.Valor); v != "" {
+		c, alerta, err := importacao.LerValor(v)
+		switch {
+		case err != nil:
+			erros["valor"] = err.Error()
+		case alerta != "":
+			erros["valor"] = "valor ambíguo: escreva com vírgula decimal, ex.: 1200,00"
+		}
+		n.Valor = c
+	}
+	if s := strings.TrimSpace(l.ServicoID); s != "" {
+		id, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			erros["servicoId"] = "serviço inválido"
+		}
+		n.ServicoID = id
+	}
+	_ = agora
+	return n, erros
+}
+
+func usuarioDoSistema() string {
+	if u, err := user.Current(); err == nil && u.Username != "" {
+		return u.Username
+	}
+	return "desconhecido"
+}
