@@ -79,8 +79,12 @@ func TestBackupERestauracao(t *testing.T) {
 	})
 	arquivoBackup, _ := os.ReadFile(copiasNa(t, pasta)[0])
 
-	// Nota emitida DEPOIS da cópia: a restauração precisa pular o número dela.
+	// Notas emitidas DEPOIS da cópia: a restauração precisa pular os números delas.
 	c.emitir(t, id, "85,00", "90,00")
+	esperar(t, "as três notas emitidas", func() bool {
+		h, _ := c.app.Historico(FiltroHistorico{ClienteID: id})
+		return h != nil && h.Quantidade == 3
+	})
 	// Um dia depois o guardião faz a cópia diária sozinho.
 	deslocamento.Store(int64(25 * time.Hour))
 	esperar(t, "cópia diária", func() bool { return len(copiasNa(t, pasta)) == 2 })
