@@ -326,6 +326,8 @@ func (a *App) ImportarCertificado(clienteID int64, pfxBase64, senha string) Resu
 	}); err != nil {
 		return ResultadoCertificado{Erro: err.Error()}
 	}
+	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Certificado importado", clienteID, 0,
+		fmt.Sprintf("%s, emitido por %s, válido até %s", info.Titular, info.Emissor, info.ValidoAte.Format("02/01/2006")))
 	return ResultadoCertificado{OK: true, Certificado: resumoCertificado(&info, cli.CNPJ, a.cfg.Agora())}
 }
 

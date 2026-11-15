@@ -95,6 +95,10 @@ func Iniciar(a *App, ctx context.Context) {
 			return
 		}
 		a.banco, a.erroBanco = store.Abrir(ctx, caminho)
+		if a.erroBanco == nil {
+			// Cancelamento que estava sendo enviado quando o app fechou: incerto.
+			a.erroBanco = a.banco.RecuperarEventos(ctx)
+		}
 	})
 }
 

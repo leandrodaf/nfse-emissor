@@ -613,6 +613,10 @@ func (a *App) Emitir(clienteID int64, quantidadeDigitada int) ResultadoEmissao {
 	if err != nil {
 		return ResultadoEmissao{Erro: err.Error()}
 	}
+	usuario := usuarioDoSistema()
+	for _, id := range ids {
+		_ = a.banco.Auditar(a.ctx, usuario, "Emissão confirmada na revisão", clienteID, id, a.infoAmbiente(cli.Ambiente).Rotulo)
+	}
 	a.acordarFila()
 	return ResultadoEmissao{OK: true, Enfileiradas: k}
 }
@@ -774,15 +778,7 @@ func paraLinha(n store.NotaComDPS, servicos []clientes.Servico) NotaLinha {
 		TomadorNome: n.TomadorNome, TomadorEmail: n.TomadorEmail, ValorExibicao: formato.Reais(int64(n.Valor)),
 		Origem: n.Origem, Mensagem: n.Mensagem, Numerada: n.DPSID != "",
 	}
-	switch len(n.TomadorDoc) {
-	case 14:
-		l.TomadorDoc = formato.CNPJ(n.TomadorDoc)
-	case 11:
-		d := n.TomadorDoc
-		l.TomadorDoc = d[:3] + "." + d[3:6] + "." + d[6:9] + "-" + d[9:]
-	default:
-		l.TomadorDoc = n.TomadorDoc
-	}
+	l.TomadorDoc = formatarDocumento(n.TomadorDoc)
 	if s, ok := revisao.ServicoDaNota(n.Nota, servicos); ok {
 		l.Servico = s.Apelido
 	} else {
@@ -828,4 +824,16 @@ func usuarioDoSistema() string {
 		return u.Username
 	}
 	return "desconhecido"
+}
+
+// formatarDocumento escreve CPF (000.000.000-00) ou CNPJ (00.000.000/0000-00).
+func formatarDocumento(d string) string {
+	switch len(d) {
+	case 14:
+		return formato.CNPJ(d)
+	case 11:
+		return d[:3] + "." + d[3:6] + "." + d[6:9] + "-" + d[9:]
+	default:
+		return d
+	}
 }

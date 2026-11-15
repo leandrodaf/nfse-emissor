@@ -337,7 +337,7 @@ func (f *Fila) processar(ctx context.Context, n store.NotaComDPS) {
 	case errors.As(err, &rej):
 		_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "rejeitada", err.Error())
 		_ = f.cfg.Banco.MudarEstado(ctx, reg.ID, store.Enviando, store.Rejeitada, "")
-		msg := explicar(rej)
+		msg := Explicar(rej)
 		if err := f.cfg.Banco.FinalizarNota(ctx, n.ID, notas.Rascunho, msg); err == nil {
 			f.notificar(n, "rejeitada", msg)
 		}
@@ -444,6 +444,13 @@ func (f *Fila) agendar(ctx context.Context, n store.NotaComDPS, quando time.Time
 func (f *Fila) concluir(ctx context.Context, n store.NotaComDPS, chave string) {
 	msg := "Emitida. Chave de acesso: " + chave
 	if err := f.cfg.Banco.FinalizarNota(ctx, n.ID, notas.Emitida, msg); err == nil {
+		// Registro de uso: com qual certificado a nota saiu.
+		detalhe := "Chave " + chave
+		if g, err := f.cfg.Banco.BuscarCertificado(ctx, n.ClienteID); err == nil {
+			detalhe += fmt.Sprintf("; certificado de %s, emitido por %s, válido até %s",
+				g.Titular, g.Emissor, g.ValidoAte.Format("02/01/2006"))
+		}
+		_ = f.cfg.Banco.Auditar(ctx, "fila de emissão", "Nota emitida", n.ClienteID, n.ID, detalhe)
 		f.notificar(n, "emitida", msg)
 	}
 }

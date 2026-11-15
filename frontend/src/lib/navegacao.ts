@@ -6,6 +6,9 @@ export type Tela =
   | { nome: 'lancar'; id: number }
   | { nome: 'revisao'; id: number }
   | { nome: 'resultado'; id: number }
+  | { nome: 'historico' }
+  | { nome: 'notas'; id: number }
+  | { nome: 'nota'; id: number; notaId: number }
 
 export type Navegar = (tela: Tela) => void
 
@@ -15,6 +18,7 @@ export const abasDoCliente = [
   { nome: 'lancar', rotulo: 'Lançar notas' },
   { nome: 'revisao', rotulo: 'Revisão' },
   { nome: 'resultado', rotulo: 'Resultado' },
+  { nome: 'notas', rotulo: 'Notas emitidas' },
 ] as const
 
 export function clienteDa(tela: Tela): number | null {
@@ -22,5 +26,7 @@ export function clienteDa(tela: Tela): number | null {
 }
 
 export function mesmaTela(a: Tela, b: Tela): boolean {
-  return a.nome === b.nome && clienteDa(a) === clienteDa(b)
+  const notaA = 'notaId' in a ? a.notaId : null
+  const notaB = 'notaId' in b ? b.notaId : null
+  return a.nome === b.nome && clienteDa(a) === clienteDa(b) && notaA === notaB
 }

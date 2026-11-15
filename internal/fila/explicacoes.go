@@ -31,11 +31,12 @@ var oQueFazer = map[string]string{
 	"E0714": "A assinatura foi recusada. Avise o suporte (pode ser o padrão de assinatura).",
 	"E0715": "O certificado da assinatura foi recusado (vencido, revogado ou cadeia inválida). Troque o certificado.",
 	"E1235": "O XML não passou no esquema do governo. Avise o suporte.",
+	"E0840": "O prazo de cancelamento do município passou. Fale com a prefeitura ou emita nota de substituição.",
 }
 
-// explicar monta a mensagem da rejeição para a tela: código, descrição do
+// Explicar monta a mensagem da rejeição para a tela: código, descrição do
 // governo e o que fazer.
-func explicar(rej *sefin.Rejeicao) string {
+func Explicar(rej *sefin.Rejeicao) string {
 	var partes []string
 	for _, m := range rej.Mensagens {
 		texto := m.String()

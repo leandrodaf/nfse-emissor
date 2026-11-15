@@ -45,11 +45,20 @@ type compilado struct {
 	err     error
 }
 
-var porAmbiente sync.Map // ambiente.Ambiente → *compilado
+var porAmbiente sync.Map // chaveEsquema → *compilado
 
 // ValidarDPS confere o XML (assinado ou não) contra o esquema DPS_v1.01 do ambiente.
 func ValidarDPS(amb ambiente.Ambiente, xml []byte) error {
-	esq, err := esquemaDPS(amb)
+	return validar(amb, "DPS_v1.01.xsd", xml)
+}
+
+// ValidarPedidoEvento confere um pedido de registro de evento (ex.: cancelamento).
+func ValidarPedidoEvento(amb ambiente.Ambiente, xml []byte) error {
+	return validar(amb, "pedRegEvento_v1.01.xsd", xml)
+}
+
+func validar(amb ambiente.Ambiente, arquivo string, xml []byte) error {
+	esq, err := esquema(amb, arquivo)
 	if err != nil {
 		return err
 	}
@@ -59,14 +68,19 @@ func ValidarDPS(amb ambiente.Ambiente, xml []byte) error {
 	return nil
 }
 
-func esquemaDPS(amb ambiente.Ambiente) (*esquemaC, error) {
+type chaveEsquema struct {
+	amb     ambiente.Ambiente
+	arquivo string
+}
+
+func esquema(amb ambiente.Ambiente, arquivo string) (*esquemaC, error) {
 	pasta, err := pastaDoAmbiente(amb)
 	if err != nil {
 		return nil, err
 	}
-	v, _ := porAmbiente.LoadOrStore(amb, &compilado{})
+	v, _ := porAmbiente.LoadOrStore(chaveEsquema{amb, arquivo}, &compilado{})
 	c := v.(*compilado)
-	c.uma.Do(func() { c.esquema, c.err = compilarDoEmbed(pasta, "DPS_v1.01.xsd") })
+	c.uma.Do(func() { c.esquema, c.err = compilarDoEmbed(pasta, arquivo) })
 	return c.esquema, c.err
 }
 

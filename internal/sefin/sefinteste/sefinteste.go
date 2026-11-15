@@ -22,6 +22,9 @@ const (
 	RecusarAcesso = simulador.RecusarAcesso
 )
 
+// ChaveDe é a chave de acesso que o governo falso gera para o Id da DPS.
+func ChaveDe(id string) string { return simulador.ChaveDe(id) }
+
 // Novo sobe o governo falso e o desliga no fim do teste.
 func Novo(t testing.TB) *Governo {
 	t.Helper()

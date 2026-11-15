@@ -1,0 +1,584 @@
+package aplicacao
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/documentos"
+	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/evento"
+	"github.com/leandrodaf/nfse-emissor/internal/fila"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
+	"github.com/leandrodaf/nfse-emissor/internal/notas"
+	"github.com/leandrodaf/nfse-emissor/internal/revisao"
+	"github.com/leandrodaf/nfse-emissor/internal/sefin"
+	"github.com/leandrodaf/nfse-emissor/internal/store"
+)
+
+// ---------- Tela 5: Histórico ----------
+
+// FiltroHistorico como a tela manda.
+type FiltroHistorico struct {
+	ClienteID int64  `json:"clienteId"` // 0 = todos
+	Mes       string `json:"mes"`       // AAAA-MM; "" = todos
+	Situacao  string `json:"situacao"`  // "" | emitida | cancelada
+	Tomador   string `json:"tomador"`
+}
+
+// ItemHistorico é uma linha do histórico.
+type ItemHistorico struct {
+	NotaID      int64  `json:"notaId"`
+	ClienteID   int64  `json:"clienteId"`
+	Cliente     string `json:"cliente"`
+	DataServico string `json:"dataServico"`
+	EmitidaEm   string `json:"emitidaEm"`
+	Numero      string `json:"numero"`
+	ChaveAcesso string `json:"chaveAcesso"`
+	Tomador     string `json:"tomador"`
+	Valor       string `json:"valor"`
+	Situacao    string `json:"situacao"`
+	Cor         string `json:"cor"`
+}
+
+// TelaHistorico traz a lista, os totais do rodapé e as opções dos filtros.
+type TelaHistorico struct {
+	Itens          []ItemHistorico `json:"itens"`
+	Quantidade     int             `json:"quantidade"`
+	TotalEmitido   string          `json:"totalEmitido"`
+	Canceladas     int             `json:"canceladas"`
+	TotalCancelado string          `json:"totalCancelado"`
+	Clientes       []Opcao         `json:"clientes"`
+	Meses          []Opcao         `json:"meses"`
+	Situacoes      []Opcao         `json:"situacoes"`
+}
+
+// Historico das notas emitidas, filtrável.
+func (a *App) Historico(f FiltroHistorico) (*TelaHistorico, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	itens, err := a.banco.ListarHistorico(a.ctx, store.FiltroHistorico{
+		ClienteID: f.ClienteID, Mes: f.Mes, Situacao: f.Situacao, Tomador: f.Tomador})
+	if err != nil {
+		return nil, err
+	}
+	t := &TelaHistorico{Itens: make([]ItemHistorico, 0, len(itens)), Meses: a.opcoesMeses(),
+		Situacoes: []Opcao{{Valor: "", Rotulo: "Todas"}, {Valor: "emitida", Rotulo: "Ativas"}, {Valor: "cancelada", Rotulo: "Canceladas"}}}
+	var total, cancelado int64
+	for _, it := range itens {
+		situacao, cor := situacaoNota(it.EstadoCancelamento)
+		t.Itens = append(t.Itens, ItemHistorico{
+			NotaID: it.ID, ClienteID: it.ClienteID, Cliente: it.RazaoSocial,
+			DataServico: formato.Data(it.DataServico), EmitidaEm: dataHora(it.EmitidaEm),
+			Numero: strconv.FormatInt(it.DPSNumero, 10), ChaveAcesso: it.ChaveAcesso,
+			Tomador: tomadorTexto(it.TomadorNome, formatarDocumento(it.TomadorDoc)), Valor: formato.Reais(int64(it.Valor)),
+			Situacao: situacao, Cor: cor,
+		})
+		if it.EstadoCancelamento == store.EventoRegistrado {
+			t.Canceladas++
+			cancelado += int64(it.Valor)
+		} else {
+			total += int64(it.Valor)
+		}
+	}
+	t.Quantidade = len(itens)
+	t.TotalEmitido = formato.Reais(total)
+	t.TotalCancelado = formato.Reais(cancelado)
+	lista, err := a.banco.ListarClientes(a.ctx)
+	if err != nil {
+		return nil, err
+	}
+	t.Clientes = []Opcao{{Valor: "0", Rotulo: "Todos os clientes"}}
+	for _, c := range lista {
+		t.Clientes = append(t.Clientes, Opcao{Valor: strconv.FormatInt(c.ID, 10), Rotulo: c.RazaoSocial})
+	}
+	return t, nil
+}
+
+func (a *App) opcoesMeses() []Opcao {
+	op := []Opcao{{Valor: "", Rotulo: "Todos os meses"}}
+	inicio := time.Date(a.cfg.Agora().In(dps.FusoBrasilia).Year(), a.cfg.Agora().In(dps.FusoBrasilia).Month(), 1, 0, 0, 0, 0, dps.FusoBrasilia)
+	for i := range 13 {
+		m := inicio.AddDate(0, -i, 0)
+		op = append(op, Opcao{Valor: m.Format("2006-01"), Rotulo: nomeMesAno(m)})
+	}
+	return op
+}
+
+// ---------- Detalhe da nota ----------
+
+// PassoLinhaDoTempo é um acontecimento da nota.
+type PassoLinhaDoTempo struct {
+	Quando  string `json:"quando"`
+	Texto   string `json:"texto"`
+	Detalhe string `json:"detalhe"`
+}
+
+// InfoCancelamento para a tela.
+type InfoCancelamento struct {
+	Estado        string `json:"estado"` // texto
+	Cor           string `json:"cor"`
+	Motivo        string `json:"motivo"`
+	Justificativa string `json:"justificativa"`
+	Origem        string `json:"origem"`
+	Mensagem      string `json:"mensagem"`
+}
+
+// DetalheNota é tudo o que a tela da nota mostra.
+type DetalheNota struct {
+	NotaID       int64               `json:"notaId"`
+	ClienteID    int64               `json:"clienteId"`
+	Cliente      string              `json:"cliente"`
+	CNPJ         string              `json:"cnpj"`
+	Numero       string              `json:"numero"`
+	Serie        string              `json:"serie"`
+	ChaveAcesso  string              `json:"chaveAcesso"`
+	DataServico  string              `json:"dataServico"`
+	EmitidaEm    string              `json:"emitidaEm"`
+	Tomador      string              `json:"tomador"`
+	TomadorEmail string              `json:"tomadorEmail"`
+	Servico      string              `json:"servico"`
+	Descricao    string              `json:"descricao"`
+	Valor        string              `json:"valor"`
+	Situacao     string              `json:"situacao"`
+	Cor          string              `json:"cor"`
+	Ambiente     InfoAmbiente        `json:"ambiente"`
+	Cancelamento *InfoCancelamento   `json:"cancelamento"`
+	LinhaDoTempo []PassoLinhaDoTempo `json:"linhaDoTempo"`
+	PodeCancelar bool                `json:"podeCancelar"`
+	TemXML       bool                `json:"temXml"`
+	Motivos      []Opcao             `json:"motivos"`
+	Origens      []Opcao             `json:"origens"`
+}
+
+// DetalheDaNota devolve a nota emitida com a linha do tempo.
+func (a *App) DetalheDaNota(notaID int64) (*DetalheNota, error) {
+	if err := a.pronto(); err != nil {
+		return nil, err
+	}
+	n, err := a.banco.BuscarNota(a.ctx, notaID)
+	if err != nil {
+		return nil, err
+	}
+	cli, servicos, _, err := a.dadosCliente(a.ctx, n.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := a.banco.Buscar(a.ctx, n.DPSID)
+	if err != nil {
+		return nil, fmt.Errorf("a nota ainda não foi emitida")
+	}
+	ev, err := a.banco.EventoDaNota(a.ctx, n.ID, evento.TipoCancelamento)
+	if err != nil {
+		return nil, err
+	}
+	linha := paraLinha(*n, servicos)
+	var estadoCanc store.EstadoEvento
+	if ev != nil {
+		estadoCanc = ev.Estado
+	}
+	situacao, cor := situacaoNota(estadoCanc)
+	d := &DetalheNota{
+		NotaID: n.ID, ClienteID: cli.ID, Cliente: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ),
+		Numero: strconv.FormatInt(reg.Numero, 10), Serie: strconv.Itoa(reg.Serie), ChaveAcesso: reg.ChaveAcesso,
+		DataServico: linha.DataServico, Tomador: tomadorTexto(n.TomadorNome, linha.TomadorDoc), TomadorEmail: n.TomadorEmail,
+		Servico: linha.Servico, Descricao: n.Descricao, Valor: linha.ValorExibicao, Situacao: situacao, Cor: cor,
+		Ambiente: a.infoAmbiente(reg.Ambiente), TemXML: len(reg.XMLAssinado) > 0,
+		PodeCancelar: n.Estado == "emitida" && (ev == nil || ev.Estado == store.EventoRejeitado || ev.Estado == store.EventoIncerto),
+		Motivos: []Opcao{{Valor: string(evento.ErroNaEmissao), Rotulo: "1 — Erro na emissão"},
+			{Valor: string(evento.ServicoNaoPrestado), Rotulo: "2 — Serviço não prestado"},
+			{Valor: string(evento.Outros), Rotulo: "9 — Outros"}},
+		Origens: []Opcao{{Valor: "cliente", Rotulo: "Pedido do cliente (entra no honorário)"},
+			{Valor: "escritorio", Rotulo: "Erro do escritório (não entra no honorário)"}},
+		LinhaDoTempo: []PassoLinhaDoTempo{},
+	}
+	if d.Descricao == "" {
+		if s, ok := servicoDe(n.ServicoID, servicos); ok {
+			d.Descricao = s.Descricao
+		}
+	}
+	if ev != nil {
+		estado, corEv := textoEvento(ev.Estado)
+		d.Cancelamento = &InfoCancelamento{Estado: estado, Cor: corEv, Motivo: evento.Motivo(ev.Motivo).Texto(),
+			Justificativa: ev.Justificativa, Origem: textoOrigem(ev.Origem), Mensagem: ev.Mensagem}
+	}
+	registros, err := a.banco.RegistrosDaNota(a.ctx, n.ID)
+	if err != nil {
+		return nil, err
+	}
+	d.LinhaDoTempo = append(d.LinhaDoTempo, PassoLinhaDoTempo{Quando: formato.Data(n.CriadoEm), Texto: "Lançada (" + origemLancamento(n.Origem) + ")"})
+	for _, r := range registros {
+		d.LinhaDoTempo = append(d.LinhaDoTempo, PassoLinhaDoTempo{Quando: dataHora(r.Quando), Texto: r.Acao + " — " + r.Usuario, Detalhe: r.Detalhe})
+	}
+	if len(registros) == 0 && reg.Estado == store.Emitida {
+		d.LinhaDoTempo = append(d.LinhaDoTempo, PassoLinhaDoTempo{Quando: d.EmitidaEm, Texto: "Emitida", Detalhe: "Chave " + reg.ChaveAcesso})
+	}
+	if lista, err := a.banco.ListarHistorico(a.ctx, store.FiltroHistorico{ClienteID: cli.ID}); err == nil {
+		for _, it := range lista {
+			if it.ID == n.ID {
+				d.EmitidaEm = dataHora(it.EmitidaEm)
+			}
+		}
+	}
+	return d, nil
+}
+
+// ---------- Cancelar ----------
+
+// ResultadoCancelamento do botão "Cancelar nota".
+type ResultadoCancelamento struct {
+	OK       bool              `json:"ok"`
+	Mensagem string            `json:"mensagem"`
+	Erro     string            `json:"erro,omitempty"`
+	Erros    map[string]string `json:"erros,omitempty"`
+}
+
+// CancelarNota pede o cancelamento ao governo (evento 101101). Sequência
+// segura (spec, "Cancelamento em dobro"): trava a nota em "cancelando"; se a
+// tentativa anterior ficou incerta, consulta os eventos da nota antes de
+// reenviar; grava o pedido assinado; envia; grava a resposta.
+func (a *App) CancelarNota(notaID int64, motivo, justificativa, origem string) ResultadoCancelamento {
+	if err := a.pronto(); err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
+	ctx := a.ctx
+	erros := map[string]string{}
+	if !evento.Motivo(motivo).Valido() {
+		erros["motivo"] = "escolha o motivo"
+	}
+	j := strings.Join(strings.Fields(justificativa), " ")
+	if n := len([]rune(j)); n < evento.JustificativaMinima || n > evento.JustificativaMaxima {
+		erros["justificativa"] = fmt.Sprintf("escreva de %d a %d caracteres", evento.JustificativaMinima, evento.JustificativaMaxima)
+	}
+	if origem != "cliente" && origem != "escritorio" {
+		erros["origem"] = "diga quem originou o cancelamento"
+	}
+	if len(erros) > 0 {
+		return ResultadoCancelamento{Erros: erros}
+	}
+	n, err := a.banco.BuscarNota(ctx, notaID)
+	if err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
+	cli, err := a.banco.BuscarCliente(ctx, n.ClienteID)
+	if err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
+	usuario := usuarioDoSistema()
+	ev, anterior, err := a.banco.IniciarEvento(ctx, store.PedidoEvento{NotaID: n.ID, Tipo: evento.TipoCancelamento,
+		Motivo: motivo, Justificativa: j, Origem: origem, Usuario: usuario})
+	if err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
+	_ = a.banco.Auditar(ctx, usuario, "Cancelamento solicitado", cli.ID, n.ID,
+		fmt.Sprintf("%s; %s; %s", evento.Motivo(motivo).Texto(), textoOrigem(origem), j))
+
+	certificado, err := a.abrirCertificado(ctx, cli.ID)
+	if err != nil {
+		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, "certificado: "+err.Error())
+		return ResultadoCancelamento{Erro: "Não deu para usar o certificado: " + err.Error()}
+	}
+	api, err := a.clienteSefin(certificado, cli.Ambiente)
+	if err != nil {
+		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, err.Error())
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
+
+	registrar := func(xmlEvento []byte, comoSoube string) ResultadoCancelamento {
+		if err := a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRegistrado, xmlEvento, ""); err != nil {
+			return ResultadoCancelamento{Erro: err.Error()}
+		}
+		_ = a.banco.Auditar(ctx, usuario, "Nota cancelada", cli.ID, n.ID, comoSoube)
+		a.notificar(n.ClienteID, n.ID, "cancelada")
+		return ResultadoCancelamento{OK: true, Mensagem: "Nota cancelada no Sistema Nacional."}
+	}
+
+	// A tentativa anterior ficou sem resposta: conferir antes de reenviar.
+	if anterior == store.EventoIncerto {
+		if x, err := api.ConsultarEvento(ctx, n.ChaveAcesso, evento.TipoCancelamento, 1); err == nil {
+			return registrar(x, "o governo já tinha registrado o cancelamento (conferido antes de reenviar)")
+		} else if !errors.Is(err, sefin.ErrEventoNaoEncontrado) {
+			_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoIncerto, nil, "não deu para conferir: "+err.Error())
+			return ResultadoCancelamento{Erro: "Não deu para conferir com o governo se o cancelamento anterior foi registrado. Tente de novo em alguns minutos."}
+		}
+	}
+
+	pedido, err := evento.PrepararCancelamento(evento.Cancelamento{
+		Ambiente: cli.Ambiente, CNPJAutor: cli.CNPJ, ChaveAcesso: n.ChaveAcesso, Motivo: evento.Motivo(motivo),
+		Justificativa: j, Agora: a.cfg.Agora(), VersaoAplic: "nfse-emissor " + a.cfg.Versao,
+	}, certificado)
+	if err != nil {
+		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, err.Error())
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
+	if err := a.banco.GravarPedidoEvento(ctx, ev.ID, pedido.ID, pedido.XML); err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
+	resp, err := api.RegistrarEvento(ctx, n.ChaveAcesso, pedido.XML)
+	var rej *sefin.Rejeicao
+	switch {
+	case err == nil:
+		return registrar(resp.XML, "registrado pelo governo")
+	case errors.As(err, &rej):
+		// Já existe? (ex.: a resposta anterior se perdeu) → confere e registra.
+		if x, e := api.ConsultarEvento(ctx, n.ChaveAcesso, evento.TipoCancelamento, 1); e == nil {
+			return registrar(x, "o governo já tinha o cancelamento registrado")
+		}
+		msg := fila.Explicar(rej)
+		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, msg)
+		_ = a.banco.Auditar(ctx, usuario, "Cancelamento recusado", cli.ID, n.ID, msg)
+		return ResultadoCancelamento{Erro: msg}
+	case errors.Is(err, sefin.ErrAcessoNegado):
+		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, err.Error())
+		return ResultadoCancelamento{Erro: "O governo recusou o certificado do cliente. " + err.Error()}
+	default:
+		msg := "O governo não respondeu. O cancelamento pode ter sido registrado: tente de novo; o app confere antes de reenviar."
+		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoIncerto, nil, msg+" ("+err.Error()+")")
+		return ResultadoCancelamento{Erro: msg}
+	}
+}
+
+func (a *App) notificar(clienteID, notaID int64, estado string) {
+	if a.cfg.Eventos != nil {
+		a.cfg.Eventos(EventoFila, fila.Evento{NotaID: notaID, ClienteID: clienteID, Estado: estado})
+	}
+}
+
+// ---------- Arquivos: PDF, XML, planilha e ZIP ----------
+
+// SalvarPDF gera o PDF da nota e abre o "salvar como".
+func (a *App) SalvarPDF(notaID int64) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	d, err := a.dadosPDF(notaID)
+	if err != nil {
+		return falha(err)
+	}
+	pdf, err := documentos.DANFSe(*d)
+	if err != nil {
+		return falha(err)
+	}
+	return a.salvar(fmt.Sprintf("NFSe-%s-%d.pdf", d.PrestadorCNPJ, d.NumeroDPS), pdf)
+}
+
+// SalvarXML grava o XML da NFS-e autorizada (ou, se o governo não devolveu,
+// o da DPS enviada).
+func (a *App) SalvarXML(notaID int64) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	n, err := a.banco.BuscarNota(a.ctx, notaID)
+	if err != nil {
+		return falha(err)
+	}
+	nfse, dpsXML, err := a.banco.NFSeDaNota(a.ctx, notaID)
+	if err != nil {
+		return falha(err)
+	}
+	if len(nfse) > 0 {
+		return a.salvar("NFSe-"+n.ChaveAcesso+".xml", nfse)
+	}
+	return a.salvar("DPS-"+n.DPSID+".xml", dpsXML)
+}
+
+// ExportarPlanilha salva a planilha CSV das notas do mês (cliente 0 = todos).
+func (a *App) ExportarPlanilha(clienteID int64, mes string) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	itens, err := a.banco.ListarHistorico(a.ctx, store.FiltroHistorico{ClienteID: clienteID, Mes: mes})
+	if err != nil {
+		return falha(err)
+	}
+	if len(itens) == 0 {
+		return falha(errors.New("nenhuma nota emitida neste filtro"))
+	}
+	linhas := make([]documentos.LinhaPlanilha, 0, len(itens))
+	cnpjs := map[int64]string{}
+	for _, it := range itens {
+		if _, ok := cnpjs[it.ClienteID]; !ok {
+			if c, err := a.banco.BuscarCliente(a.ctx, it.ClienteID); err == nil {
+				cnpjs[it.ClienteID] = c.CNPJ
+			}
+		}
+		situacao, _ := situacaoNota(it.EstadoCancelamento)
+		linhas = append(linhas, documentos.LinhaPlanilha{Cliente: it.RazaoSocial, CNPJ: cnpjs[it.ClienteID],
+			DataServico: it.DataServico, EmitidaEm: it.EmitidaEm, NumeroDPS: it.DPSNumero, ChaveAcesso: it.ChaveAcesso,
+			TomadorNome: it.TomadorNome, TomadorDoc: it.TomadorDoc, Descricao: it.Descricao, Valor: it.Valor, Situacao: situacao})
+	}
+	return a.salvar(nomeExportacao("notas", mes, ".csv"), documentos.PlanilhaCSV(linhas))
+}
+
+// ExportarXMLs salva um ZIP com os XMLs das notas do filtro.
+func (a *App) ExportarXMLs(clienteID int64, mes string) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	itens, err := a.banco.ListarHistorico(a.ctx, store.FiltroHistorico{ClienteID: clienteID, Mes: mes})
+	if err != nil {
+		return falha(err)
+	}
+	arquivos := map[string][]byte{}
+	for _, it := range itens {
+		nfse, dpsXML, err := a.banco.NFSeDaNota(a.ctx, it.ID)
+		if err != nil {
+			continue
+		}
+		if len(nfse) > 0 {
+			arquivos["NFSe-"+it.ChaveAcesso+".xml"] = nfse
+		} else {
+			arquivos["DPS-"+it.DPSID+".xml"] = dpsXML
+		}
+		if ev, _ := a.banco.EventoDaNota(a.ctx, it.ID, evento.TipoCancelamento); ev != nil && ev.Estado == store.EventoRegistrado && len(ev.XMLEvento) > 0 {
+			arquivos["Cancelamento-"+it.ChaveAcesso+".xml"] = ev.XMLEvento
+		}
+	}
+	if len(arquivos) == 0 {
+		return falha(errors.New("nenhum XML neste filtro"))
+	}
+	z, err := documentos.ZIP(arquivos)
+	if err != nil {
+		return falha(err)
+	}
+	return a.salvar(nomeExportacao("xmls", mes, ".zip"), z)
+}
+
+func (a *App) salvar(nome string, conteudo []byte) Resultado {
+	if a.cfg.SalvarArquivo == nil {
+		return falha(errors.New("salvar arquivo não está disponível aqui"))
+	}
+	caminho, err := a.cfg.SalvarArquivo(nome, conteudo)
+	if err != nil {
+		return falha(err)
+	}
+	if caminho == "" {
+		return Resultado{} // cancelado pela pessoa
+	}
+	return Resultado{OK: true}
+}
+
+func (a *App) dadosPDF(notaID int64) (*documentos.Nota, error) {
+	n, err := a.banco.BuscarNota(a.ctx, notaID)
+	if err != nil {
+		return nil, err
+	}
+	cli, servicos, _, err := a.dadosCliente(a.ctx, n.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := a.banco.Buscar(a.ctx, n.DPSID)
+	if err != nil || reg.Estado != store.Emitida {
+		return nil, errors.New("a nota ainda não foi emitida")
+	}
+	ev, _ := a.banco.EventoDaNota(a.ctx, n.ID, evento.TipoCancelamento)
+	s, _ := servicoDe(n.ServicoID, servicos)
+	descricao := n.Descricao
+	if descricao == "" {
+		descricao = s.Descricao
+	}
+	var emitida time.Time
+	if lista, err := a.banco.ListarHistorico(a.ctx, store.FiltroHistorico{ClienteID: cli.ID}); err == nil {
+		for _, it := range lista {
+			if it.ID == n.ID {
+				emitida = it.EmitidaEm
+			}
+		}
+	}
+	linha := paraLinha(*n, servicos)
+	return &documentos.Nota{
+		ChaveAcesso: reg.ChaveAcesso, NumeroDPS: reg.Numero, Serie: reg.Serie, EmitidaEm: emitida,
+		Competencia: n.DataServico, SemValorFiscal: reg.Ambiente != ambiente.Producao || a.cfg.RotuloAmbiente != "",
+		Cancelada:      ev != nil && ev.Estado == store.EventoRegistrado,
+		PrestadorRazao: cli.RazaoSocial, PrestadorCNPJ: cli.CNPJ, PrestadorIM: cli.InscricaoMunicipal,
+		PrestadorMunicipio: cli.Municipio, Regime: nomeRegime(cli.Regime),
+		TomadorNome: n.TomadorNome, TomadorDoc: linha.TomadorDoc, TomadorEmail: n.TomadorEmail,
+		CodigoTributacao: s.CodigoTributacaoNacional, CodigoNBS: s.CodigoNBS, Descricao: descricao, Valor: n.Valor,
+	}, nil
+}
+
+// ---------- auxiliares ----------
+
+func situacaoNota(e store.EstadoEvento) (string, string) {
+	switch e {
+	case store.EventoRegistrado:
+		return "Cancelada", "vermelho"
+	case store.EventoEnviando, store.EventoIncerto:
+		return "Cancelamento em andamento", "amarelo"
+	default:
+		return "Emitida", "verde"
+	}
+}
+
+func textoEvento(e store.EstadoEvento) (string, string) {
+	switch e {
+	case store.EventoRegistrado:
+		return "Cancelamento registrado", "vermelho"
+	case store.EventoEnviando:
+		return "Enviando o cancelamento…", "amarelo"
+	case store.EventoIncerto:
+		return "Sem resposta do governo — tente de novo (o app confere antes)", "amarelo"
+	default:
+		return "Cancelamento recusado", "cinza"
+	}
+}
+
+func textoOrigem(o string) string {
+	if o == "cliente" {
+		return "Pedido do cliente"
+	}
+	return "Erro do escritório"
+}
+
+func origemLancamento(o string) string {
+	switch o {
+	case "csv":
+		return "importada de CSV"
+	case "colagem":
+		return "colada do Excel"
+	default:
+		return "digitada"
+	}
+}
+
+func tomadorTexto(nome, doc string) string {
+	partes := []string{}
+	if nome != "" {
+		partes = append(partes, nome)
+	}
+	if doc != "" {
+		partes = append(partes, doc)
+	}
+	if len(partes) == 0 {
+		return "Não identificado"
+	}
+	return strings.Join(partes, " · ")
+}
+
+func dataHora(t time.Time) string {
+	if t.IsZero() {
+		return "—"
+	}
+	return t.In(dps.FusoBrasilia).Format("02/01/2006 15:04")
+}
+
+var nomesMeses = [...]string{"janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
+	"setembro", "outubro", "novembro", "dezembro"}
+
+func nomeMesAno(t time.Time) string { return nomesMeses[t.Month()-1] + "/" + strconv.Itoa(t.Year()) }
+
+func nomeExportacao(prefixo, mes, ext string) string {
+	if mes == "" {
+		mes = "todos"
+	}
+	return prefixo + "-" + mes + ext
+}
+
+func servicoDe(id int64, servicos []clientes.Servico) (clientes.Servico, bool) {
+	return revisao.ServicoDaNota(notas.Nota{ServicoID: id}, servicos)
+}
