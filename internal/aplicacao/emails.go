@@ -48,6 +48,7 @@ func (a *App) iniciarCarteiro() {
 		},
 		Esperas: a.cfg.EsperasEmail,
 		Ocioso:  a.cfg.OciosoFila,
+		Conexao: a.conexaoOuNil(),
 	})
 	if err := a.carteiro.Iniciar(a.ctx); err != nil {
 		a.carteiro = nil

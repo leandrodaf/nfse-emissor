@@ -17,6 +17,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/aplicacao"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/certdev"
+	"github.com/leandrodaf/nfse-emissor/internal/conexao"
 	"github.com/leandrodaf/nfse-emissor/internal/email"
 	"github.com/leandrodaf/nfse-emissor/internal/google"
 	"github.com/leandrodaf/nfse-emissor/internal/simulador"
@@ -64,6 +65,8 @@ func main() {
 			runtime.BrowserOpenURL(ctxJanela, url)
 			return nil
 		},
+		// Percebe quando cai a internet: o app continua e integra quando voltar.
+		SondarConexao: conexao.SondarTCP(conexao.EnderecosPadrao...),
 		// Seletor de pasta nativo (backup).
 		EscolherPasta: func(titulo string) (string, error) {
 			return runtime.OpenDirectoryDialog(ctxJanela, runtime.OpenDialogOptions{Title: titulo, CanCreateDirectories: true})

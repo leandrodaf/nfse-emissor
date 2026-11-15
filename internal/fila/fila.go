@@ -64,6 +64,14 @@ type Config struct {
 	IntervaloIncerta time.Duration
 	// Ocioso: de quanto em quanto tempo o laço olha a fila sem ter sido acordado.
 	Ocioso time.Duration
+	// Conexao (opcional): sem internet a fila espera, sem gastar tentativas.
+	Conexao Conexao
+}
+
+// Conexao informa se há internet (ver pacote conexao).
+type Conexao interface {
+	Online() bool
+	SemInternet(ctx context.Context, err error) bool
 }
 
 // Fila de emissão. Seguro para várias goroutines.
@@ -208,6 +216,10 @@ func (f *Fila) distribuir(ctx context.Context) time.Duration {
 	if f.pausada {
 		f.mu.Unlock()
 		return f.cfg.Ocioso
+	}
+	if f.cfg.Conexao != nil && !f.cfg.Conexao.Online() {
+		f.mu.Unlock()
+		return f.cfg.Ocioso // a conexão voltando acorda a fila
 	}
 	livres := f.cfg.MaxClientes - len(f.emAndamento)
 	ocupados := make([]int64, 0, len(f.emAndamento))
@@ -423,6 +435,11 @@ func (f *Fila) jaEmitida(ctx context.Context, n store.NotaComDPS, reg *store.Reg
 func (f *Fila) falhaDeComunicacao(ctx context.Context, n store.NotaComDPS, _ *store.Registro, err error) {
 	if errors.Is(err, sefin.ErrAcessoNegado) {
 		f.atencao(ctx, n, "O governo recusou o certificado do cliente. ("+err.Error()+")")
+		return
+	}
+	if f.cfg.Conexao != nil && f.cfg.Conexao.SemInternet(ctx, err) {
+		// Sem internet não conta tentativa: a nota sai quando a conexão voltar.
+		f.agendar(ctx, n, f.cfg.Agora().Add(30*time.Second), 0, "Sem internet: a nota sai sozinha quando a conexão voltar.", false)
 		return
 	}
 	if n.Tentativas >= len(f.cfg.Esperas) {

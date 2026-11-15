@@ -44,6 +44,11 @@ type Config struct {
 	Notificar func(Evento)
 	// Ocioso: de quanto em quanto tempo confere a fila sem ser acordado.
 	Ocioso time.Duration
+	// Conexao (opcional): sem internet os e-mails esperam, sem gastar tentativas.
+	Conexao interface {
+		Online() bool
+		SemInternet(ctx context.Context, err error) bool
+	}
 }
 
 // Carteiro é o trabalhador da fila de e-mails.
@@ -114,6 +119,9 @@ func (c *Carteiro) laco(ctx context.Context) {
 
 // rodada envia tudo o que está vencido e diz quanto esperar.
 func (c *Carteiro) rodada(ctx context.Context) time.Duration {
+	if c.cfg.Conexao != nil && !c.cfg.Conexao.Online() {
+		return c.cfg.Ocioso
+	}
 	for ctx.Err() == nil {
 		e, err := c.cfg.Banco.PegarProximoEmail(ctx, c.cfg.Agora())
 		if err != nil || e == nil {
@@ -143,6 +151,9 @@ func (c *Carteiro) enviar(ctx context.Context, e *store.Email) {
 	case err == nil:
 		_ = c.cfg.Banco.ConcluirEmail(gravar, e.ID, store.EmailEnviado, "", time.Time{})
 		c.cfg.Notificar(Evento{EmailID: e.ID, ClienteID: e.ClienteID, Estado: string(store.EmailEnviado)})
+	case c.cfg.Conexao != nil && c.cfg.Conexao.SemInternet(gravar, err):
+		_ = c.cfg.Banco.DevolverEmail(gravar, e.ID, "sem internet: sai sozinho quando a conexão voltar")
+		c.cfg.Notificar(Evento{EmailID: e.ID, ClienteID: e.ClienteID, Estado: string(store.EmailNaFila), Mensagem: "sem internet"})
 	case permanente(err) || e.Tentativas > len(c.cfg.Esperas):
 		_ = c.cfg.Banco.ConcluirEmail(gravar, e.ID, store.EmailFalhou, err.Error(), time.Time{})
 		c.cfg.Notificar(Evento{EmailID: e.ID, ClienteID: e.ClienteID, Estado: string(store.EmailFalhou), Mensagem: err.Error()})

@@ -59,6 +59,7 @@ func (a *App) iniciarFila() {
 		Esperas:          a.cfg.EsperasFila,
 		IntervaloIncerta: a.cfg.IntervaloIncerta,
 		Ocioso:           a.cfg.OciosoFila,
+		Conexao:          a.conexaoOuNil(),
 	})
 	if err := a.fila.Iniciar(a.ctx); err != nil {
 		a.fila = nil

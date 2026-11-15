@@ -479,6 +479,9 @@ func (a *App) rodadaGuardiao(ctx context.Context) {
 	if erro != nil && (ult == nil || erro.Quando.After(ult.Quando)) && agora.Sub(erro.Quando) < backupEsperaFalha {
 		return // sem internet, pen drive fora…: tenta de novo daqui a pouco
 	}
+	if via, _ := a.banco.Configuracao(ctx, cfgBackupVia); via == "drive" && a.conexao != nil && !a.conexao.Online() {
+		return // sem internet: o backup no Drive sai quando a conexão voltar
+	}
 	if err := a.fazerBackup(ctx); err == nil {
 		a.talvezTestarRestauracao(ctx)
 	} else {
