@@ -17,6 +17,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin/sefinteste"
+	"github.com/leandrodaf/nfse-emissor/internal/simulador"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
 
@@ -366,7 +367,7 @@ func TestGravacaoFalhaDeixaIncerta(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = c.banco.MudarEstado(ctx, outra.ID, store.Assinada, store.Enviando, "")
-	if err := c.banco.MudarEstado(ctx, outra.ID, store.Enviando, store.Emitida, "CHAVE-"+idNota); err != nil {
+	if err := c.banco.MudarEstado(ctx, outra.ID, store.Enviando, store.Emitida, simulador.ChaveDe(idNota)); err != nil {
 		t.Fatal(err)
 	}
 	c.iniciar()

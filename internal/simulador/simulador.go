@@ -12,6 +12,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -42,7 +43,11 @@ type Governo struct {
 
 	mu sync.Mutex
 	// Roteiro: comportamento de cada POST, em ordem; depois do fim, Emitir.
-	Roteiro        []Comportamento
+	Roteiro []Comportamento
+	// RoteiroEventos: comportamento de cada POST de evento (Emitir = registra).
+	RoteiroEventos []Comportamento
+	// Eventos registrados: chave de acesso + tipo → XML do pedido.
+	Eventos        map[string][]byte
 	CodigoRejeicao string
 	// Atraso de cada POST (para medir concorrência).
 	Atraso time.Duration
@@ -62,7 +67,8 @@ var reID = regexp.MustCompile(`Id="(DPS[0-9A-Z]{42})"`)
 
 // Novo sobe o governo falso em 127.0.0.1 (exige certificado de cliente).
 func Novo() *Governo {
-	g := &Governo{Emitidas: map[string]string{}, porCNPJ: map[string]int{}, CodigoRejeicao: "E0206"}
+	g := &Governo{Emitidas: map[string]string{}, porCNPJ: map[string]int{}, CodigoRejeicao: "E0206",
+		Eventos: map[string][]byte{}}
 	g.srv = httptest.NewUnstartedServer(http.HandlerFunc(g.servir))
 	g.srv.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
 	g.srv.StartTLS()
@@ -102,7 +108,33 @@ func (g *Governo) Copia() (recebidos [][]byte, emitidas map[string]string, ordem
 func (g *Governo) MarcarEmitida(id string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.Emitidas[id] = "CHAVE-" + id
+	g.Emitidas[id] = ChaveDe(id)
+}
+
+// ChaveDe gera, para o Id de uma DPS, uma chave de acesso no formato da NFS-e
+// (50 posições): município (7) + ambiente gerador (1) + tipo de inscrição (1)
+// + inscrição (14) + número da NFS-e (13) + ano e mês (4) + código (9) + DV (1).
+func ChaveDe(id string) string {
+	mun, tipo, insc := id[3:10], id[10:11], id[11:25]
+	numero := id[len(id)-13:]
+	codigo := 0
+	for _, r := range id {
+		codigo = (codigo*31 + int(r)) % 1_000_000_000
+	}
+	base := mun + "2" + tipo + insc + numero + "2611" + fmt.Sprintf("%09d", codigo)
+	soma, peso := 0, 2
+	for i := len(base) - 1; i >= 0; i-- {
+		soma += int(base[i]-'0') * peso
+		peso++
+		if peso > 9 {
+			peso = 2
+		}
+	}
+	dv := 11 - soma%11
+	if dv >= 10 {
+		dv = 0
+	}
+	return base + fmt.Sprint(dv)
 }
 
 func (g *Governo) servir(w http.ResponseWriter, r *http.Request) {
@@ -113,6 +145,8 @@ func (g *Governo) servir(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/SefinNacional/nfse":
 		g.post(w, r)
+	case strings.HasPrefix(r.URL.Path, "/SefinNacional/nfse/") && strings.Contains(r.URL.Path, "/eventos"):
+		g.eventos(w, r)
 	case strings.HasPrefix(r.URL.Path, "/SefinNacional/dps/"):
 		id := strings.TrimPrefix(r.URL.Path, "/SefinNacional/dps/")
 		g.mu.Lock()
@@ -131,6 +165,77 @@ func (g *Governo) servir(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// eventos: POST /nfse/{chave}/eventos e GET /nfse/{chave}/eventos/{tipo}/{seq}.
+func (g *Governo) eventos(w http.ResponseWriter, r *http.Request) {
+	partes := strings.Split(strings.TrimPrefix(r.URL.Path, "/SefinNacional/nfse/"), "/")
+	chave := partes[0]
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	existe := false
+	for _, c := range g.Emitidas {
+		existe = existe || c == chave
+	}
+	if !existe {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E1800","Descricao":"NFS-e não encontrada"}]}`))
+		return
+	}
+	if r.Method == http.MethodGet {
+		if len(partes) < 3 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		x, ok := g.Eventos[chave+partes[2]]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"eventoXmlGZipB64": comprimir(x)})
+		return
+	}
+	var corpo struct{ PedidoRegistroEventoXmlGZipB64 string }
+	_ = json.NewDecoder(r.Body).Decode(&corpo)
+	b, _ := base64.StdEncoding.DecodeString(corpo.PedidoRegistroEventoXmlGZipB64)
+	gz, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	pedido, _ := io.ReadAll(gz)
+	tipo := "101101"
+	acao := Emitir
+	if len(g.RoteiroEventos) > 0 {
+		acao, g.RoteiroEventos = g.RoteiroEventos[0], g.RoteiroEventos[1:]
+	}
+	_, ja := g.Eventos[chave+tipo]
+	switch {
+	case acao == Falhar:
+		http.Error(w, "indisponível", http.StatusServiceUnavailable)
+	case acao == GerarEPerder:
+		g.Eventos[chave+tipo] = pedido
+		http.Error(w, "indisponível", http.StatusServiceUnavailable)
+	case acao == Rejeitar:
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E0840","Descricao":"Prazo de cancelamento excedido (teste)"}]}`))
+	case ja:
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E0830","Descricao":"Evento já registrado para esta NFS-e"}]}`))
+	default:
+		g.Eventos[chave+tipo] = pedido
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]string{"dataHoraProcessamento": time.Now().Format(time.RFC3339),
+			"eventoXmlGZipB64": comprimir([]byte("<evento><chNFSe>" + chave + "</chNFSe><tpEvento>" + tipo + "</tpEvento></evento>"))})
+	}
+}
+
+func comprimir(b []byte) string {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write(b)
+	_ = zw.Close()
+	return base64.StdEncoding.EncodeToString(buf.Bytes())
 }
 
 func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +277,7 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 	g.porCNPJ[cnpj]--
 	_, jaExiste := g.Emitidas[id]
 	if (acao == Emitir || acao == GerarEPerder) && !jaExiste {
-		g.Emitidas[id] = "CHAVE-" + id
+		g.Emitidas[id] = ChaveDe(id)
 		g.Ordem = append(g.Ordem, id)
 	}
 	chave := g.Emitidas[id]
