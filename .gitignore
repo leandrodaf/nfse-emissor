@@ -1,0 +1,61 @@
+# --- Go ---
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+vendor/
+
+# --- Wails ---
+build/bin/
+frontend/node_modules/
+frontend/dist/
+frontend/wailsjs/
+frontend/package.json.md5
+
+# --- Node ---
+node_modules/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Dados sensíveis: NUNCA versionar ---
+# Certificados digitais
+*.pfx
+*.p12
+*.pem
+*.key
+*.crt
+*.cer
+# Banco local e backups
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+backups/
+# Notas emitidas e dados de clientes
+data/
+xml/
+pdf/
+*.csv
+!testdata/**/*.csv
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+secrets/
+config.local.*
+
+# --- Editores / SO ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
