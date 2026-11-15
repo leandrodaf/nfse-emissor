@@ -1,7 +1,20 @@
 package xsd
 
 /*
-#cgo pkg-config: libxml-2.0
+// Linux: libxml2 do sistema (pacote libxml2-dev no build; libxml2 já vem em toda distro).
+#cgo linux pkg-config: libxml-2.0
+
+// macOS: liga na libxml2 do próprio sistema (/usr/lib/libxml2.2.dylib, sempre
+// presente) com os headers do SDK da Apple (Xcode ou Command Line Tools).
+// Nada de Homebrew: o .app roda em qualquer Mac.
+#cgo darwin CFLAGS: -I/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/libxml2
+#cgo darwin CFLAGS: -I/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/libxml2
+#cgo darwin LDFLAGS: -lxml2
+
+// Windows: libxml2 do MSYS2 (MINGW64) ligada estaticamente, para o app
+// continuar sendo um .exe único. As DLLs de sistema (ws2_32, bcrypt) ficam dinâmicas.
+#cgo windows CFLAGS: -DLIBXML_STATIC
+#cgo windows LDFLAGS: -Wl,-Bstatic -lxml2 -liconv -llzma -lz -Wl,-Bdynamic -lws2_32 -lbcrypt
 #include <stdlib.h>
 #include <libxml/parser.h>
 #include <libxml/xmlschemas.h>

@@ -95,7 +95,7 @@ func Abrir(ctx context.Context, caminho string) (*Store, error) {
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Add("_pragma", "synchronous(NORMAL)")
 	q.Set("_txlock", "immediate")
-	db, err := sql.Open("sqlite", "file:"+abs+"?"+q.Encode())
+	db, err := sql.Open("sqlite", uriDoArquivo(abs)+"?"+q.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("abrir banco: %w", err)
 	}
@@ -109,6 +109,16 @@ func Abrir(ctx context.Context, caminho string) (*Store, error) {
 
 // Fechar fecha o banco.
 func (s *Store) Fechar() error { return s.db.Close() }
+
+// uriDoArquivo monta a URI file: do SQLite para Linux, macOS e Windows
+// (C:\Users\..., espaços e acentos são codificados).
+func uriDoArquivo(abs string) string {
+	caminho := filepath.ToSlash(abs)
+	if !strings.HasPrefix(caminho, "/") {
+		caminho = "/" + caminho // Windows: C:/x → /C:/x → file:///C:/x
+	}
+	return (&url.URL{Scheme: "file", Path: caminho}).String()
+}
 
 func pastaSincronizada(caminho string) bool {
 	c := strings.ToLower(filepath.ToSlash(caminho))

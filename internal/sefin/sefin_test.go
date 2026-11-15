@@ -334,3 +334,24 @@ func descompactar(t *testing.T, s string) []byte {
 	b, _ := io.ReadAll(gz)
 	return b
 }
+
+// Resposta real da Sefin sem certificado aceito: página HTML 403 do IIS.
+// Não é rejeição da DPS (nada foi processado).
+func TestAcessoNegadoNaoEhRejeicao(t *testing.T) {
+	falsa, cli := novoAmbiente(t)
+	pagina := `<!DOCTYPE html><html><head><title>403 - Forbidden: Access is denied.</title></head><body></body></html>`
+	falsa.resposta = func(w http.ResponseWriter, _ []byte) bool {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(pagina))
+		return true
+	}
+	_, err := cli.Emitir(context.Background(), []byte("<DPS/>"))
+	var rej *sefin.Rejeicao
+	if !errors.Is(err, sefin.ErrAcessoNegado) || errors.As(err, &rej) {
+		t.Fatalf("403 deveria ser ErrAcessoNegado e não Rejeicao, veio %v", err)
+	}
+	if !strings.Contains(err.Error(), "403 - Forbidden") || strings.Contains(err.Error(), "<html") {
+		t.Fatalf("mensagem deveria trazer só o título da página: %v", err)
+	}
+}

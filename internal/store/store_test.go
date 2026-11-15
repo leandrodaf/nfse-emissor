@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -241,5 +242,32 @@ func TestRegistrarNFSe(t *testing.T) {
 	e, _ := s.Buscar(ctx, r.ID)
 	if e.Estado != Emitida || e.ChaveAcesso != "CHAVE" || string(e.NFSeXML) != "<NFSe/>" {
 		t.Fatalf("NFS-e não registrada: %+v", e)
+	}
+}
+
+func TestURIDoArquivo(t *testing.T) {
+	casos := map[string]string{
+		"/home/ana/nfse.db":                 "file:///home/ana/nfse.db",
+		"/Users/João Silva/Library/nfse.db": "file:///Users/Jo%C3%A3o%20Silva/Library/nfse.db",
+	}
+	for entrada, want := range casos {
+		if got := uriDoArquivo(entrada); got != want {
+			t.Errorf("uriDoArquivo(%q) = %q, esperado %q", entrada, got, want)
+		}
+	}
+}
+
+// Pasta com espaço e acento (comum em nomes de usuário no Windows e no macOS).
+func TestCaminhoComEspacoEAcento(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Escritório da Ana")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s := abrir(t, filepath.Join(dir, "nfse.db"))
+	if _, err := s.Reservar(context.Background(), reserva, montadorOK); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "nfse.db")); err != nil {
+		t.Fatalf("o banco deveria estar na pasta pedida: %v", err)
 	}
 }

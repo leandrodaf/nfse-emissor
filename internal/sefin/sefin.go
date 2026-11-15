@@ -42,6 +42,11 @@ const limiteResposta = 10 << 20
 // obrigatório consultar a DPS pelo Id. Nunca gerar número novo.
 var ErrSemResposta = errors.New("sem resposta da Sefin Nacional")
 
+// ErrAcessoNegado indica que a Sefin recusou a conexão (HTTP 401/403): o
+// certificado não foi aceito ou não tem permissão. Nada foi processado; não
+// é uma rejeição da DPS.
+var ErrAcessoNegado = errors.New("a Sefin Nacional recusou o acesso: confira se o certificado é e-CNPJ ICP-Brasil válido e do prestador")
+
 // ErrDPSNaoEncontrada indica que nenhuma NFS-e foi gerada a partir da DPS.
 var ErrDPSNaoEncontrada = errors.New("nenhuma NFS-e gerada para esta DPS")
 
@@ -209,6 +214,8 @@ func (c *Cliente) Emitir(ctx context.Context, dpsAssinada []byte) (*Emissao, err
 			}
 		}
 		return &e, nil
+	case acessoNegado(resp.StatusCode):
+		return nil, fmt.Errorf("%w (HTTP %d: %s)", ErrAcessoNegado, resp.StatusCode, resumo(dados))
 	case resp.StatusCode >= 500:
 		return nil, erroServidor(resp.StatusCode, dados)
 	default:
@@ -237,6 +244,8 @@ func (c *Cliente) ConsultarDPS(ctx context.Context, id string) (string, error) {
 		return r.ChaveAcesso, nil
 	case resp.StatusCode == http.StatusNotFound:
 		return "", ErrDPSNaoEncontrada
+	case acessoNegado(resp.StatusCode):
+		return "", fmt.Errorf("%w (HTTP %d: %s)", ErrAcessoNegado, resp.StatusCode, resumo(dados))
 	case resp.StatusCode >= 500:
 		return "", erroServidor(resp.StatusCode, dados)
 	default:
@@ -258,6 +267,8 @@ func (c *Cliente) DPSExiste(ctx context.Context, id string) (bool, error) {
 		return true, nil
 	case resp.StatusCode == http.StatusNotFound:
 		return false, nil
+	case acessoNegado(resp.StatusCode):
+		return false, fmt.Errorf("%w (HTTP %d)", ErrAcessoNegado, resp.StatusCode)
 	case resp.StatusCode >= 500:
 		return false, &ErroServidor{Status: resp.StatusCode}
 	default:
@@ -350,7 +361,17 @@ func erroServidor(status int, dados []byte) error {
 	return &ErroServidor{Status: status, Corpo: resumo(dados)}
 }
 
+func acessoNegado(status int) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
+}
+
+var tituloHTML = regexp.MustCompile(`(?is)<title>\s*(.*?)\s*</title>`)
+
+// resumo encurta o corpo para mensagens; de páginas HTML (IIS) fica só o título.
 func resumo(dados []byte) string {
+	if m := tituloHTML.FindSubmatch(dados); m != nil {
+		return string(m[1])
+	}
 	s := strings.TrimSpace(string(dados))
 	if len(s) > 500 {
 		s = s[:500] + "…"
