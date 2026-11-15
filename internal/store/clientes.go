@@ -345,3 +345,21 @@ func (s *Store) DefinirAmbiente(ctx context.Context, clienteID int64, amb ambien
 	}
 	return nil
 }
+
+// NotasPorAmbiente conta as notas emitidas do cliente em cada ambiente.
+func (s *Store) NotasPorAmbiente(ctx context.Context, clienteID int64) (teste, producao int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT
+		count(*) FILTER (WHERE d.ambiente = 2), count(*) FILTER (WHERE d.ambiente = 1)
+		FROM notas n JOIN dps d ON d.id = n.dps_id
+		WHERE n.cliente_id = ? AND n.estado = 'emitida'`, clienteID).Scan(&teste, &producao)
+	return teste, producao, err
+}
+
+// NotasEmAndamento conta as notas do cliente na fila ou esperando atenção
+// (trocar o ambiente com elas pendentes misturaria testes e produção).
+func (s *Store) NotasEmAndamento(ctx context.Context, clienteID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM notas WHERE cliente_id = ? AND estado IN ('na_fila', 'atencao')`,
+		clienteID).Scan(&n)
+	return n, err
+}

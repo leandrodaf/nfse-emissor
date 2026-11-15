@@ -24,6 +24,8 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -271,4 +273,25 @@ func messageID(chave, remetente string) string {
 		id = hex.EncodeToString(b)
 	}
 	return "<" + id + "@" + dominio + ">"
+}
+
+// GravarEmPasta devolve um "enviar" que só grava o e-mail (.eml) na pasta:
+// a caixa de saída simulada do perfil de desenvolvimento.
+func GravarEmPasta(pasta string) func(ctx context.Context, c Conta, m Mensagem) error {
+	return func(_ context.Context, c Conta, m Mensagem) error {
+		corpo, err := Montar(c, m, time.Now())
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(pasta, 0o700); err != nil {
+			return err
+		}
+		nome := time.Now().Format("20060102-150405.000") + "-" + strings.Map(func(r rune) rune {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+				return r
+			}
+			return '-'
+		}, strings.ToLower(m.Chave)) + ".eml"
+		return os.WriteFile(filepath.Join(pasta, nome), corpo, 0o600)
+	}
 }

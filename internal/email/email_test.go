@@ -2,17 +2,9 @@ package email_test
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"io"
-	"math/big"
 	"mime"
 	"mime/multipart"
-	"net"
 	"net/mail"
 	"strings"
 	"testing"
@@ -21,25 +13,6 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/email"
 	"github.com/leandrodaf/nfse-emissor/internal/email/emailteste"
 )
-
-// tlsDeTeste gera um certificado para 127.0.0.1 e a configuração do cliente que confia nele.
-func tlsDeTeste(t *testing.T) (servidor, cliente *tls.Config) {
-	t.Helper()
-	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "127.0.0.1"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, KeyUsage: x509.KeyUsageDigitalSignature,
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, _ := x509.ParseCertificate(der)
-	pool := x509.NewCertPool()
-	pool.AddCert(c)
-	return &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: k}}},
-		&tls.Config{RootCAs: pool}
-}
 
 func conta(porta int, seg string) email.Conta {
 	return email.Conta{Servidor: "127.0.0.1", Porta: porta, Seguranca: seg, Usuario: "ana@example.com", Senha: "senha-de-app",
@@ -93,7 +66,7 @@ func TestMontarMIME(t *testing.T) {
 }
 
 func TestEnviarNosTresModos(t *testing.T) {
-	srvTLS, cliTLS := tlsDeTeste(t)
+	srvTLS, cliTLS := emailteste.TLS(t)
 	casos := []struct {
 		nome string
 		seg  string

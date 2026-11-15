@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"embed"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/wailsapp/wails/v2"
@@ -15,6 +16,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/aplicacao"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/certdev"
+	"github.com/leandrodaf/nfse-emissor/internal/email"
 	"github.com/leandrodaf/nfse-emissor/internal/simulador"
 )
 
@@ -112,6 +114,8 @@ func configurarDesenvolvimento(cfg *aplicacao.Config) error {
 		gov := simulador.Novo()
 		cfg.OpcoesSefin = gov.Opcoes
 		cfg.RotuloAmbiente = "SIMULADOR LOCAL — nada vai para o governo"
+		// E-mails também não saem: ficam como .eml na pasta de dados.
+		cfg.EnviarEmail = email.GravarEmPasta(filepath.Join(pasta, "emails-simulados"))
 	}
 	return nil
 }
