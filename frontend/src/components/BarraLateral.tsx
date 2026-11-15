@@ -21,13 +21,11 @@ export function BarraLateral({ tela, navegar, bloquear, mac }: Props) {
   return (
     <aside className="bg-sidebar text-sidebar-foreground flex w-56 shrink-0 flex-col border-r border-[var(--sidebar-border)]">
       {/* Topo arrastável: no Mac fica ao lado dos botões da janela. */}
-      <div className={cn('arrastavel flex h-[52px] shrink-0 items-end px-4 pb-2', mac && 'pl-[84px]')}>
-        {!mac && (
-          <span className="flex items-center gap-2 text-[13px] font-semibold">
-            <img src={icone} alt="" className="size-5" draggable={false} />
-            Notefy
-          </span>
-        )}
+      <div className={cn('arrastavel flex h-[52px] shrink-0 items-center px-4', mac && 'pl-[84px]')}>
+        <span className="flex items-center gap-2 text-[13px] font-semibold">
+          <img src={icone} alt="" className="size-5" draggable={false} />
+          Notefy
+        </span>
       </div>
       <nav className="grid gap-0.5 px-2.5 pt-1" aria-label="Menu">
         <Secao>Emissão</Secao>
