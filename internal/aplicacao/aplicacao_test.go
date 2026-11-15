@@ -161,7 +161,7 @@ func TestCadastroCompletoAtePronto(t *testing.T) {
 		t.Fatalf("serviço: %+v", r)
 	}
 	d, _ := c.app.ObterCliente(id)
-	if len(d.Servicos) != 1 || !d.Servicos[0].Padrao || d.Servicos[0].ValorPadrao != "85,00" ||
+	if len(d.Servicos) != 1 || !d.Servicos[0].Padrao || d.Servicos[0].ValorPadrao != "85,00" || d.Servicos[0].ValorExibicao != "R$ 85,00" ||
 		!slices.Equal(d.Pendencias, []string{"falta código NBS no serviço padrão"}) {
 		t.Fatalf("depois do serviço: %+v", d)
 	}

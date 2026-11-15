@@ -78,8 +78,15 @@ type Cofre struct {
 	chave []byte // nil = fechado
 }
 
-// Novo cria o cofre usando o serviço padrão do sistema.
-func Novo() *Cofre { return &Cofre{servico: ServicoPadrao, kdf: kdfPadrao} }
+// Novo cria o cofre usando o serviço padrão do sistema. Um perfil não vazio
+// (ex.: "dev") usa outra entrada no cofre do sistema, separada da de uso real.
+func Novo(perfil string) *Cofre {
+	servico := ServicoPadrao
+	if perfil != "" {
+		servico += "-" + perfil
+	}
+	return &Cofre{servico: servico, kdf: kdfPadrao}
+}
 
 // NovoParaTeste usa outro nome de serviço e um Argon2 leve (só para testes).
 func NovoParaTeste(servico string) *Cofre {

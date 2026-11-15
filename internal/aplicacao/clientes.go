@@ -98,7 +98,9 @@ type ServicoForm struct {
 	CodigoNBS                string `json:"codigoNBS"`
 	Descricao                string `json:"descricao"`
 	ValorPadrao              string `json:"valorPadrao"`
-	Padrao                   bool   `json:"padrao"`
+	// ValorExibicao é só para mostrar ("R$ 85,00" ou "—"); ignorado ao salvar.
+	ValorExibicao string `json:"valorExibicao"`
+	Padrao        bool   `json:"padrao"`
 }
 
 // ClienteForm é o cadastro como a tela edita (valores em texto).
@@ -560,8 +562,10 @@ func doForm(f ClienteForm) (*clientes.Cliente, map[string]string) {
 func paraServicoForm(s clientes.Servico) ServicoForm {
 	f := ServicoForm{ID: s.ID, Apelido: s.Apelido, CodigoTributacaoNacional: s.CodigoTributacaoNacional,
 		CodigoNBS: s.CodigoNBS, Descricao: s.Descricao, Padrao: s.Padrao}
+	f.ValorExibicao = "—"
 	if s.ValorPadrao != nil {
 		f.ValorPadrao = formato.Decimal(int64(*s.ValorPadrao))
+		f.ValorExibicao = formato.Reais(int64(*s.ValorPadrao))
 	}
 	return f
 }

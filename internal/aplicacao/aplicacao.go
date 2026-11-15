@@ -26,7 +26,9 @@ import (
 
 // Config da aplicação. Os campos opcionais existem para os testes.
 type Config struct {
-	Versao       string
+	Versao string
+	// Perfil separa dados e cofre (ex.: "dev" para desenvolvimento); vazio = uso real.
+	Perfil       string
 	ArquivoBanco string // vazio = pasta padrão do sistema
 	Cofre        *cofre.Cofre
 	Agora        func() time.Time
@@ -50,7 +52,7 @@ func Nova(cfg Config) *App {
 		cfg.Agora = time.Now
 	}
 	if cfg.Cofre == nil {
-		cfg.Cofre = cofre.Novo()
+		cfg.Cofre = cofre.Novo(cfg.Perfil)
 	}
 	if cfg.OpcoesSefin == nil {
 		cfg.OpcoesSefin = func(a ambiente.Ambiente) sefin.Opcoes { return sefin.Opcoes{Ambiente: a} }
@@ -66,7 +68,7 @@ func Iniciar(a *App, ctx context.Context) {
 		a.ctx = ctx
 		caminho := a.cfg.ArquivoBanco
 		if caminho == "" {
-			dir, err := PastaDados()
+			dir, err := PastaDados(a.cfg.Perfil)
 			if err != nil {
 				a.erroBanco = err
 				return
@@ -92,7 +94,7 @@ func Encerrar(a *App) {
 // PastaDados é onde ficam o banco e os dados do app, sempre numa pasta LOCAL
 // (nunca sincronizada): Windows %LOCALAPPDATA%, macOS ~/Library/Application
 // Support, Linux $XDG_DATA_HOME ou ~/.local/share.
-func PastaDados() (string, error) {
+func PastaDados(perfil string) (string, error) {
 	var base string
 	switch runtime.GOOS {
 	case "windows":
@@ -116,7 +118,24 @@ func PastaDados() (string, error) {
 	if base == "" {
 		return "", errors.New("não foi possível achar a pasta de dados do usuário")
 	}
-	return filepath.Join(base, "nfse-emissor"), nil
+	nome := "nfse-emissor"
+	if perfil != "" {
+		nome += "-" + perfil
+	}
+	return filepath.Join(base, nome), nil
+}
+
+// PerfilValido aceita só letras minúsculas, dígitos e hífen (vira nome de pasta).
+func PerfilValido(perfil string) bool {
+	if len(perfil) > 20 {
+		return false
+	}
+	for _, r := range perfil {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // ErrCofreFechado é devolvido por qualquer operação com dados antes da senha mestra.
