@@ -123,3 +123,37 @@ func TestUsoConcorrente(t *testing.T) {
 	wg.Go(func() { c.Fechar(); _ = c.Abrir("senha mestra boa") })
 	wg.Wait()
 }
+
+func TestEmbrulhoParaBackup(t *testing.T) {
+	keyring.MockInit()
+	a := NovoParaTeste("nfse-emissor-backup-a")
+	if err := a.Criar("senha mestra boa"); err != nil {
+		t.Fatal(err)
+	}
+	cif, _ := a.Cifrar([]byte("certificado"), "ctx")
+	emb, err := a.ExportarEmbrulho()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ImportarEmbrulho(emb); !errors.Is(err, ErrJaCriado) {
+		t.Fatalf("não sobrescreve cofre existente: %v", err)
+	}
+	// "Outro computador": mesmo serviço, cofre do sistema vazio.
+	_ = a.Apagar()
+	b := NovoParaTeste("nfse-emissor-backup-a")
+	if err := b.ConferirEmbrulho(emb, "errada errada"); !errors.Is(err, ErrSenhaErrada) {
+		t.Fatalf("senha errada: %v", err)
+	}
+	if err := b.ConferirEmbrulho(emb, "senha mestra boa"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ImportarEmbrulho(emb); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Abrir("senha mestra boa"); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := b.Decifrar(cif, "ctx"); err != nil || string(d) != "certificado" {
+		t.Fatalf("certificado restaurado: %q %v", d, err)
+	}
+}

@@ -307,3 +307,55 @@ func abrirGCM(chave, nonce, cifrado, aad []byte) ([]byte, error) {
 	}
 	return gcm.Open(nil, nonce, cifrado, aad)
 }
+
+// ExportarEmbrulho devolve a chave de dados embrulhada (protegida pela senha
+// mestra) para ir no backup. Sem a senha mestra ela não serve para nada.
+func (c *Cofre) ExportarEmbrulho() ([]byte, error) {
+	e, err := c.lerEmbrulho()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(e)
+}
+
+// ConferirEmbrulho diz se a senha mestra abre o embrulho vindo de um backup.
+func (c *Cofre) ConferirEmbrulho(b []byte, senha string) error {
+	var e embrulho
+	if err := json.Unmarshal(b, &e); err != nil || e.Versao != 1 {
+		return ErrDadoAdulterado
+	}
+	if _, err := abrirGCM(derivar(senha, e.Sal, e.KDF), e.Nonce, e.Chave, []byte(c.servico)); err != nil {
+		return ErrSenhaErrada
+	}
+	return nil
+}
+
+// ImportarEmbrulho grava no cofre do sistema o embrulho de um backup
+// (restauração num computador novo). Recusa se já existe cofre aqui.
+func (c *Cofre) ImportarEmbrulho(b []byte) error {
+	if criado, err := c.Criado(); err != nil {
+		return err
+	} else if criado {
+		return ErrJaCriado
+	}
+	var e embrulho
+	if err := json.Unmarshal(b, &e); err != nil || e.Versao != 1 {
+		return ErrDadoAdulterado
+	}
+	if err := keyring.Set(c.servico, contaChave, base64.StdEncoding.EncodeToString(b)); err != nil {
+		return fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
+	}
+	return nil
+}
+
+// ConferirSenha diz se a senha é a senha mestra atual (nil se for).
+func (c *Cofre) ConferirSenha(senha string) error {
+	e, err := c.lerEmbrulho()
+	if err != nil {
+		return err
+	}
+	if _, err := abrirGCM(derivar(senha, e.Sal, e.KDF), e.Nonce, e.Chave, []byte(c.servico)); err != nil {
+		return ErrSenhaErrada
+	}
+	return nil
+}

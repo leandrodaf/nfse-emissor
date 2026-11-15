@@ -356,3 +356,29 @@ func conferirAfetadas(ctx context.Context, s *Store, res sql.Result, id string) 
 	}
 	return ErrEstadoMudou
 }
+
+// CopiaConsistente grava em 'destino' uma cópia íntegra do banco feita pelo
+// próprio SQLite (VACUUM INTO), sem parar o app e sem copiar o arquivo aberto.
+func (s *Store) CopiaConsistente(ctx context.Context, destino string) error {
+	_, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, destino)
+	return err
+}
+
+// Contagens para o cabeçalho do backup.
+func (s *Store) Contagens(ctx context.Context) (clientes, notas int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM clientes), (SELECT count(*) FROM notas WHERE estado = 'emitida')`).
+		Scan(&clientes, &notas)
+	return clientes, notas, err
+}
+
+// Integro confere o banco (PRAGMA integrity_check).
+func (s *Store) Integro(ctx context.Context) error {
+	var r string
+	if err := s.db.QueryRowContext(ctx, `PRAGMA integrity_check`).Scan(&r); err != nil {
+		return err
+	}
+	if r != "ok" {
+		return fmt.Errorf("banco danificado: %s", r)
+	}
+	return nil
+}

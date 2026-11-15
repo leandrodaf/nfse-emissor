@@ -273,3 +273,24 @@ func TestCaminhoComEspacoEAcento(t *testing.T) {
 		t.Fatalf("o banco deveria estar na pasta pedida: %v", err)
 	}
 }
+
+func TestCopiaConsistente(t *testing.T) {
+	s, cli := comCliente(t)
+	ctx := context.Background()
+	_ = s.SalvarNota(ctx, notaDe(cli, 3, 100))
+	destino := filepath.Join(t.TempDir(), "copia.db")
+	if err := s.CopiaConsistente(ctx, destino); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Abrir(ctx, destino)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Fechar()
+	if err := c.Integro(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, err := c.Contagens(ctx); err != nil || n != 1 {
+		t.Fatalf("contagens: %d %v", n, err)
+	}
+}
