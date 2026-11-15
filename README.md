@@ -25,6 +25,53 @@ https://claude.ai/artifact/MweCgH4P6tWbpPyoKHkxTP
 
 Nunca versionar certificados (`.pfx`), bancos, backups, XMLs/PDFs de clientes ou arquivos `.env`. O `.gitignore` já bloqueia esses arquivos.
 
+## Estrutura
+
+```
+main.go, app.go        ponte Wails ↔ frontend (o frontend não tem regra de negócio)
+frontend/              React + TypeScript + Tailwind + shadcn/ui
+cmd/provadps/          prova técnica da etapa 1 (linha de comando)
+internal/ambiente      produção restrita × produção (tpAmb, URL, rótulo)
+internal/documento     CPF e CNPJ (inclusive alfanumérico)
+internal/cert          abre o .pfx e valida contra as regras da NFS-e; ACs ICP-Brasil embutidas
+internal/dps           monta o XML da DPS v1.01 (MEI e ME/EPP)
+internal/xmlsig        assinatura XMLDSig enveloped e verificação local
+internal/xsd           validação nos esquemas oficiais embutidos (libxml2 via cgo)
+internal/sefin         cliente mTLS da API Sefin Nacional
+internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
+```
+
+## Preparar o ambiente (Linux)
+
+```bash
+sudo apt install libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1
+go install github.com/wailsapp/wails/v2/cmd/wails@latest
+```
+
+`xmlsec1` é opcional: um teste o usa para conferir a assinatura com outra implementação.
+
+## Rodar
+
+```bash
+wails dev -tags webkit2_41      # app com recarga automática (também em http://localhost:34115)
+go test -race ./...             # todos os testes; nenhum acessa a rede
+wails build -tags webkit2_41    # binário em build/bin/
+```
+
+## Prova técnica (etapa 1)
+
+```bash
+NFSE_PFX_SENHA='...' go run ./cmd/provadps --pfx empresa.pfx --regime mei --valor 10,00
+```
+
+Mostra a DPS assinada e validada, sem enviar nada. Com `--enviar`, manda para a
+**produção restrita** (a etapa 1 nunca emite em produção). A numeração fica num
+banco local (`--banco`); se o envio ficar sem resposta, a DPS fica *incerta* e o
+reenvio é feito com `--reenviar <Id> --enviar`, sempre com o mesmo XML e o mesmo número.
+`go run ./cmd/provadps -h` lista todas as opções.
+
 ## Status
 
-Em desenvolvimento. Primeira etapa: provar assinatura e emissão de uma nota no ambiente de homologação.
+Em desenvolvimento. Etapa 1 (prova técnica de montagem, assinatura, validação e
+envio da DPS) concluída; falta o primeiro envio real na produção restrita com um
+certificado de cliente.
