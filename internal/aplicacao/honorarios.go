@@ -58,7 +58,9 @@ type TelaHonorarioCliente struct {
 	Historico []MesHonorario `json:"historico"`
 	// MesAtual: faixa e prévia do mês corrente ("" sem plano).
 	MesAtual string `json:"mesAtual"`
-	Aviso    string `json:"aviso"`
+	// NotasTipicas: ponto de partida do simulador (média dos últimos meses ou 30).
+	NotasTipicas int    `json:"notasTipicas"`
+	Aviso        string `json:"aviso"`
 }
 
 // HonorarioDoCliente monta a aba Honorário.
@@ -125,6 +127,7 @@ func (a *App) HonorarioDoCliente(clienteID int64) (*TelaHonorarioCliente, error)
 		t.Aviso = strings.TrimSpace(t.Aviso + " O cliente está no ambiente de testes: notas de teste nunca entram no honorário.")
 	}
 
+	t.NotasTipicas = a.notasTipicas(ctx, clienteID)
 	fechs, err := a.banco.Fechamentos(ctx, clienteID, "")
 	if err != nil {
 		return nil, err
@@ -803,4 +806,107 @@ func primeiraMaiuscula(s string) string {
 	}
 	r := []rune(s)
 	return strings.ToUpper(string(r[0])) + string(r[1:])
+}
+
+// LinhaSimulacao é uma linha do cálculo simulado.
+type LinhaSimulacao struct {
+	Descricao string `json:"descricao"`
+	Valor     string `json:"valor"`
+}
+
+// SimulacaoPlano mostra, enquanto ela digita, como o plano cobra.
+type SimulacaoPlano struct {
+	OK    bool              `json:"ok"`
+	Erros map[string]string `json:"erros,omitempty"`
+	// Frase do plano em português ("R$ 5,00 por nota até 30 notas; depois R$ 3,00 por nota").
+	Frase  string           `json:"frase"`
+	Linhas []LinhaSimulacao `json:"linhas"`
+	Total  string           `json:"total"`
+	// Faixa em que a quantidade simulada cai, para a barra: "faixa1" | "faixa2".
+	Faixa string `json:"faixa"`
+	// Media por nota no mês simulado.
+	PorNota string `json:"porNota"`
+}
+
+// SimularPlano calcula o honorário do plano (ainda não salvo) para uma quantidade de notas.
+func (a *App) SimularPlano(f PlanoForm, notas int) SimulacaoPlano {
+	p, erros := planoDoForm(f)
+	f.Vigencia = "2000-01" // a vigência não muda a conta
+	p.Vigencia = f.Vigencia
+	if e := p.Validar(); e != nil {
+		for k, v := range e {
+			if _, ja := erros[k]; !ja && k != "vigencia" {
+				erros[k] = v
+			}
+		}
+	}
+	if len(erros) > 0 {
+		return SimulacaoPlano{Erros: erros, Linhas: []LinhaSimulacao{}}
+	}
+	if notas < 0 {
+		notas = 0
+	}
+	c := honorario.Calcular(p, notas, 0)
+	s := SimulacaoPlano{OK: true, Frase: frasePlano(p), Linhas: []LinhaSimulacao{}, Total: formato.Reais(c.Total), Faixa: "faixa1"}
+	if c.Faixa2 > 0 {
+		s.Faixa = "faixa2"
+	}
+	if p.Limite > 0 || c.Faixa1 > 0 {
+		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s", plural(c.Faixa1, "nota", "notas"), formato.Reais(p.ValorAte)), formato.Reais(c.ValorFaixa1)})
+	}
+	if c.Faixa2 > 0 {
+		s.Linhas = append(s.Linhas, LinhaSimulacao{fmt.Sprintf("%s × %s (acima de %d)", plural(c.Faixa2, "nota", "notas"), formato.Reais(p.ValorAcima), p.Limite), formato.Reais(c.ValorFaixa2)})
+	}
+	if c.Mensalidade > 0 {
+		s.Linhas = append(s.Linhas, LinhaSimulacao{"Mensalidade fixa", formato.Reais(c.Mensalidade)})
+	}
+	if c.ComplementoMinimo > 0 {
+		s.Linhas = append(s.Linhas, LinhaSimulacao{"Complemento até o mínimo de " + formato.Reais(p.Minimo), formato.Reais(c.ComplementoMinimo)})
+	}
+	if notas > 0 {
+		s.PorNota = formato.Reais(c.Total/int64(notas)) + " por nota, em média"
+	}
+	return s
+}
+
+// frasePlano descreve o plano como ela falaria.
+func frasePlano(p honorario.Plano) string {
+	var partes []string
+	switch {
+	case p.Limite == 0 && p.ValorAcima > 0:
+		partes = append(partes, formato.Reais(p.ValorAcima)+" por nota")
+	case p.Limite > 0 && p.ValorAte == p.ValorAcima:
+		partes = append(partes, formato.Reais(p.ValorAte)+" por nota, sem faixas")
+	case p.Limite > 0:
+		partes = append(partes, fmt.Sprintf("%s por nota até %s no mês; a partir da %dª, %s por nota",
+			formato.Reais(p.ValorAte), plural(p.Limite, "nota", "notas"), p.Limite+1, formato.Reais(p.ValorAcima)))
+	}
+	if p.Mensalidade > 0 {
+		partes = append(partes, "mais "+formato.Reais(p.Mensalidade)+" de mensalidade")
+	}
+	if p.Minimo > 0 {
+		partes = append(partes, "nunca menos que "+formato.Reais(p.Minimo)+" no mês")
+	}
+	if len(partes) == 0 {
+		return ""
+	}
+	s := strings.Join(partes, ", ") + "."
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// notasTipicas: média de notas por mês nos últimos 3 meses (30 se não houver).
+func (a *App) notasTipicas(ctx context.Context, clienteID int64) int {
+	soma, meses := 0, 0
+	for _, m := range honorario.MesesAte(a.mesAtual(), 4)[1:] {
+		l, err := a.banco.NotasDoMes(ctx, clienteID, m)
+		if err != nil || len(l) == 0 {
+			continue
+		}
+		soma += len(l)
+		meses++
+	}
+	if meses == 0 {
+		return 30
+	}
+	return max(1, soma/meses)
 }
