@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"embed"
 	"os"
+	"slices"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -11,6 +13,9 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/leandrodaf/nfse-emissor/internal/aplicacao"
+	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
+	"github.com/leandrodaf/nfse-emissor/internal/certdev"
+	"github.com/leandrodaf/nfse-emissor/internal/simulador"
 )
 
 // Versao do aplicativo; também vai no campo verAplic da DPS.
@@ -26,8 +31,35 @@ func main() {
 		println("NFSE_EMISSOR_PERFIL inválido: use letras minúsculas, números e hífen")
 		os.Exit(2)
 	}
-	app := aplicacao.Nova(aplicacao.Config{Versao: Versao, Perfil: perfil})
 	var ctxJanela context.Context
+	cfg := aplicacao.Config{
+		Versao: Versao,
+		Perfil: perfil,
+		// Avisos em tempo real para a tela (ex.: andamento da fila).
+		Eventos: func(nome string, dados any) {
+			if ctxJanela != nil {
+				runtime.EventsEmit(ctxJanela, nome, dados)
+			}
+		},
+		// "Salvar como" nativo de cada sistema.
+		SalvarArquivo: func(nome string, conteudo []byte) (string, error) {
+			caminho, err := runtime.SaveFileDialog(ctxJanela, runtime.SaveDialogOptions{DefaultFilename: nome})
+			if err != nil || caminho == "" {
+				return "", err
+			}
+			return caminho, os.WriteFile(caminho, conteudo, 0o644)
+		},
+	}
+	if perfil == "dev" {
+		if err := configurarDesenvolvimento(&cfg); err != nil {
+			println("Erro no perfil dev:", err.Error())
+			os.Exit(2)
+		}
+	} else if os.Getenv("NFSE_EMISSOR_SIMULAR") != "" {
+		println("NFSE_EMISSOR_SIMULAR só vale com NFSE_EMISSOR_PERFIL=dev")
+		os.Exit(2)
+	}
+	app := aplicacao.Nova(cfg)
 
 	err := wails.Run(&options.App{
 		Title:     "Emissor NFS-e",
@@ -41,15 +73,13 @@ func main() {
 		BackgroundColour: &options.RGBA{R: 255, G: 255, B: 255, A: 1},
 		// Uma janela só: duas instâncias teriam duas filas e poderiam duplicar
 		// numeração (risco nº 1 da spec). A segunda só traz a primeira para frente.
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "br.nfse-emissor.app",
-			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
-				if ctxJanela != nil {
-					runtime.WindowUnminimise(ctxJanela)
-					runtime.Show(ctxJanela)
-				}
-			},
-		},
+		// No wails dev a trava fica desligada (ver instancia_dev.go).
+		SingleInstanceLock: travaDeInstancia(func() {
+			if ctxJanela != nil {
+				runtime.WindowUnminimise(ctxJanela)
+				runtime.Show(ctxJanela)
+			}
+		}),
 		OnStartup: func(ctx context.Context) {
 			ctxJanela = ctx
 			aplicacao.Iniciar(app, ctx)
@@ -62,4 +92,26 @@ func main() {
 	if err != nil {
 		println("Erro:", err.Error())
 	}
+}
+
+// configurarDesenvolvimento: no perfil dev o app confia também na AC de teste
+// (certificados de cmd/gerarcertdev) e, com NFSE_EMISSOR_SIMULAR=1, fala com
+// um governo simulado dentro do próprio app em vez da produção restrita.
+func configurarDesenvolvimento(cfg *aplicacao.Config) error {
+	pasta, err := aplicacao.PastaDados("dev")
+	if err != nil {
+		return err
+	}
+	ac, err := certdev.CarregarOuCriar(pasta)
+	if err != nil {
+		return err
+	}
+	oficial := icpbrasil.Oficial()
+	cfg.ICP = icpbrasil.NovoConjunto(slices.Concat(oficial.Raizes(), []*x509.Certificate{ac.Cert}), oficial.Intermediarias())
+	if os.Getenv("NFSE_EMISSOR_SIMULAR") == "1" {
+		gov := simulador.Novo()
+		cfg.OpcoesSefin = gov.Opcoes
+		cfg.RotuloAmbiente = "SIMULADOR LOCAL — nada vai para o governo"
+	}
+	return nil
 }

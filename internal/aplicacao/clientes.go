@@ -157,7 +157,7 @@ func (a *App) ObterCliente(id int64) (*ClienteDetalhe, error) {
 	}
 	d := &ClienteDetalhe{
 		Form:       paraForm(c, proximo),
-		Ambiente:   infoAmbiente(c.Ambiente),
+		Ambiente:   a.infoAmbiente(c.Ambiente),
 		Servicos:   make([]ServicoForm, 0, len(servicos)),
 		Pendencias: orVazio(clientes.Pendencias(*c, servicos, certInfo, a.cfg.Agora())),
 	}
@@ -390,12 +390,12 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 	}
 	conv, err := sf.ConsultarConvenio(ctx, cli.Municipio)
 	if err != nil {
-		return ResultadoConexao{Titulo: "A conexão com o governo falhou (" + cli.Ambiente.Rotulo() + ")",
+		return ResultadoConexao{Titulo: "A conexão com o governo falhou (" + a.infoAmbiente(cli.Ambiente).Rotulo + ")",
 			Detalhes: explicarFalhaConexao(err)}
 	}
 	return ResultadoConexao{
 		OK:     true,
-		Titulo: "Conexão OK com o Sistema Nacional (" + cli.Ambiente.Rotulo() + ")",
+		Titulo: "Conexão OK com o Sistema Nacional (" + a.infoAmbiente(cli.Ambiente).Rotulo + ")",
 		Detalhes: append([]string{
 			fmt.Sprintf("Município %s: convênio %s", cli.Municipio, conv.TipoConvenioTexto()),
 			"Aderente ao ambiente nacional: " + conv.AderenteAmbienteNacional.String(),

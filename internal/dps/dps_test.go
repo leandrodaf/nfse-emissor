@@ -29,6 +29,7 @@ func dpsMEI() DPS {
 		Tomador:          &Tomador{Documento: "529.982.247-25", Nome: "Maria da Silva", Email: "maria@example.com"},
 		Servico: Servico{
 			CodigoTributacaoNacional: "060101",
+			CodigoNBS:                "126011100",
 			Descricao:                "Corte e escova",
 			MunicipioPrestacao:       "3513801",
 		},
@@ -226,5 +227,25 @@ func TestFinNFSeSoNaProducaoRestrita(t *testing.T) {
 	}
 	if !strings.Contains(x, "<tpAmb>1</tpAmb>") {
 		t.Fatalf("tpAmb de produção deve ser 1:\n%s", x)
+	}
+}
+
+// A posição do cNBS muda entre os leiautes (pacote PRODREST-20261020 x produção).
+func TestPosicaoDoNBSPorLeiaute(t *testing.T) {
+	restrita, err := Montar(dpsMEI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(restrita.XML), "<cTribNac>060101</cTribNac><cNBS>126011100</cNBS><xDescServ>") {
+		t.Fatalf("produção restrita: cNBS antes de xDescServ:\n%s", restrita.XML)
+	}
+	d := dpsMEI()
+	d.Ambiente = ambiente.Producao
+	producao, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(producao.XML), "</xDescServ><cNBS>126011100</cNBS></cServ>") {
+		t.Fatalf("produção: cNBS depois de xDescServ:\n%s", producao.XML)
 	}
 }

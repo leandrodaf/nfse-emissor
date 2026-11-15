@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/beevik/etree"
-	"golang.org/x/sync/errgroup"
 	"golang.org/x/term"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
@@ -33,11 +32,10 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/emissao"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
-	"github.com/leandrodaf/nfse-emissor/internal/xmlsig"
-	"github.com/leandrodaf/nfse-emissor/internal/xsd"
 )
 
 const versaoAplicativo = "nfse-emissor 0.1.0"
@@ -176,7 +174,7 @@ func rodar(ctx context.Context, o *opcoes, stdout, stderr io.Writer, deps depend
 		if reg.CNPJ != cnpj {
 			return fmt.Errorf("a DPS %s é do CNPJ %s, não do certificado informado", reg.ID, reg.CNPJ)
 		}
-		if err := conferir(reg.XMLAssinado, reg.Ambiente, certificado); err != nil {
+		if err := emissao.Conferir(reg.XMLAssinado, reg.Ambiente, certificado); err != nil {
 			return fmt.Errorf("a DPS gravada não passou na conferência: %w", err)
 		}
 		log("Reenvio da DPS gravada %s (estado: %s); nenhum número novo foi gerado", reg.ID, reg.Estado)
@@ -188,15 +186,7 @@ func rodar(ctx context.Context, o *opcoes, stdout, stderr io.Writer, deps depend
 		reserva := store.Reserva{Ambiente: amb, CNPJ: cnpj, Municipio: d.MunicipioEmissor, Serie: d.Serie}
 		reg, err = banco.Reservar(ctx, reserva, func(numero int64) (string, []byte, error) {
 			d.Numero = numero
-			m, err := dps.Montar(d)
-			if err != nil {
-				return "", nil, err
-			}
-			assinado, err := xmlsig.Assinar(m.XML, "infDPS", certificado.Signer(), certificado.Folha)
-			if err != nil {
-				return "", nil, err
-			}
-			return m.ID, assinado, conferir(assinado, amb, certificado)
+			return emissao.Preparar(d, certificado)
 		})
 		if err != nil {
 			return err
@@ -214,23 +204,6 @@ func rodar(ctx context.Context, o *opcoes, stdout, stderr io.Writer, deps depend
 		return nil
 	}
 	return enviar(ctx, o, reg, banco, certificado, deps, log)
-}
-
-// conferir verifica a assinatura e valida no XSD ao mesmo tempo (goroutines).
-func conferir(xml []byte, a ambiente.Ambiente, c *cert.Certificado) error {
-	var g errgroup.Group
-	g.Go(func() error {
-		usado, err := xmlsig.Verificar(xml)
-		if err != nil {
-			return err
-		}
-		if !usado.Equal(c.Folha) {
-			return errors.New("a DPS foi assinada com outro certificado")
-		}
-		return nil
-	})
-	g.Go(func() error { return xsd.ValidarDPS(a, xml) })
-	return g.Wait()
 }
 
 func enviar(ctx context.Context, o *opcoes, reg *store.Registro, banco *store.Store,
@@ -316,8 +289,8 @@ func registrarJaEmitida(ctx context.Context, cli *sefin.Cliente, banco *store.St
 
 func montarDPS(o *opcoes, cnpj string, agora time.Time) (dps.DPS, error) {
 	// dhEmi um pouco no passado: a Sefin recusa emissão posterior ao processamento (E0008).
-	emissao := agora.Add(-30 * time.Second)
-	competencia := emissao.In(dps.FusoBrasilia)
+	dhEmi := agora.Add(-emissao.MargemRelogio)
+	competencia := dhEmi.In(dps.FusoBrasilia)
 	if o.competencia != "" {
 		c, err := time.ParseInLocation("02/01/2006", o.competencia, dps.FusoBrasilia)
 		if err != nil {
@@ -335,7 +308,7 @@ func montarDPS(o *opcoes, cnpj string, agora time.Time) (dps.DPS, error) {
 	}
 	d := dps.DPS{
 		Ambiente:         amb,
-		Emissao:          emissao,
+		Emissao:          dhEmi,
 		VersaoAplicativo: versaoAplicativo,
 		Serie:            o.serie,
 		Competencia:      competencia,

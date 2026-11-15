@@ -32,6 +32,13 @@ main.go, app.go        ponte Wails ↔ frontend (o frontend não tem regra de ne
 frontend/              React + TypeScript + Tailwind + shadcn/ui
 cmd/provadps/          prova técnica da etapa 1 (linha de comando)
 internal/aplicacao     o que a tela chama (via Wails): respostas prontas para exibir, erros por campo
+internal/notas         a nota lançada e as regras do rascunho
+internal/importacao    CSV e colagem do Excel (encoding, separador, valores e datas brasileiros)
+internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
+internal/emissao       nota → DPS assinada e conferida (único caminho para gerar DPS)
+internal/fila          envio em segundo plano (goroutines), idempotente e com novas tentativas
+internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
+internal/certdev       AC e certificados de teste do perfil dev
 internal/clientes      regras do cadastro: validação, selo do certificado, pendências
 internal/cofre         senha mestra + chave no cofre de credenciais do sistema; AES-GCM
 internal/formato       valores, CNPJ e datas no jeito brasileiro
@@ -90,7 +97,17 @@ wails build                     # binário em build/bin/
 ```
 
 `NFSE_EMISSOR_PERFIL=dev` separa o banco e a entrada no cofre do sistema do uso
-real: dá para testar à vontade sem tocar nos clientes de verdade. Os dados ficam
+real: dá para testar à vontade sem tocar nos clientes de verdade.
+
+Para ver o fluxo inteiro sem certificado real e sem mandar nada ao governo:
+
+```bash
+go run ./cmd/gerarcertdev --cnpj 11.222.333/0001-81 --razao "EMPRESA TESTE" --saida teste.pfx   # senha 1234
+NFSE_EMISSOR_PERFIL=dev NFSE_EMISSOR_SIMULAR=1 wails dev -tags webkit2_41
+```
+
+O certificado de teste só é aceito no perfil dev, e com `NFSE_EMISSOR_SIMULAR=1`
+as notas vão para um governo simulado dentro do app (a faixa avisa). Os dados ficam
 numa pasta local (nunca sincronizada): `%LOCALAPPDATA%\nfse-emissor` no Windows,
 `~/Library/Application Support/nfse-emissor` no macOS e `~/.local/share/nfse-emissor`
 no Linux (com o perfil, `nfse-emissor-dev`).
@@ -117,4 +134,7 @@ Em desenvolvimento.
 - Etapa 1: montagem, assinatura, validação e envio da DPS (prova técnica).
 - Etapa 2: senha mestra e cofre de certificados, cadastro de clientes, serviços
   e certificado, e "Testar conexão" com o Sistema Nacional.
+- Etapa 3: lançar notas (planilha, colagem do Excel, CSV), revisão com
+  bloqueios/perguntas/avisos, fila de emissão em segundo plano e resultado em
+  tempo real.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

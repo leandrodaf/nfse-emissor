@@ -1,4 +1,4 @@
-import { ArrowLeft, Save, TriangleAlert } from 'lucide-react'
+import { Save, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -15,13 +15,13 @@ import { AbaTributacao } from './AbaTributacao'
 
 type Props = {
   id: number | null
-  aoVoltar: () => void
+  // Cliente novo salvo pela primeira vez: a tela passa a ser a do cliente com id.
+  aoCriar: (id: number) => void
 }
 
 // Cadastro do cliente em abas. Dados e Tributação são salvos juntos;
 // Certificado e Serviços só ficam disponíveis depois do primeiro salvamento.
-export function CadastroCliente({ id: idInicial, aoVoltar }: Props) {
-  const [id, setId] = useState(idInicial)
+export function CadastroCliente({ id, aoCriar }: Props) {
   const [detalhe, setDetalhe] = useState<aplicacao.ClienteDetalhe | null>(null)
   const [form, setForm] = useState<aplicacao.ClienteForm | null>(null)
   const [opcoes, setOpcoes] = useState<aplicacao.OpcoesCadastro | null>(null)
@@ -56,7 +56,7 @@ export function CadastroCliente({ id: idInicial, aoVoltar }: Props) {
       if (r.erro) toast.error(r.erro)
       if (r.ok) {
         toast.success('Cliente salvo')
-        if (!id) setId(r.id)
+        if (!id) aoCriar(r.id)
         else await carregar()
       } else if (r.erros) {
         // Leva para a aba onde está o primeiro campo com erro.
@@ -83,14 +83,9 @@ export function CadastroCliente({ id: idInicial, aoVoltar }: Props) {
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-4 p-6">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={aoVoltar} aria-label="Voltar">
-            <ArrowLeft />
-          </Button>
-          <div>
-            <h1 className="text-xl font-semibold">{form.razaoSocial || 'Novo cliente'}</h1>
-            {form.cnpj && <p className="text-muted-foreground text-sm">{form.cnpj}</p>}
-          </div>
+        <div>
+          <h1 className="text-xl font-semibold">{id ? 'Cadastro' : 'Novo cliente'}</h1>
+          <p className="text-muted-foreground text-sm">Dados, tributação, certificado e serviços do cliente.</p>
         </div>
         <Button onClick={salvar} disabled={salvando}>
           <Save /> {salvando ? 'Salvando…' : 'Salvar'}

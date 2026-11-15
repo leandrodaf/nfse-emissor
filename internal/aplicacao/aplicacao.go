@@ -20,6 +20,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
+	"github.com/leandrodaf/nfse-emissor/internal/fila"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
@@ -34,6 +35,17 @@ type Config struct {
 	Agora        func() time.Time
 	ICP          *icpbrasil.Conjunto                  // nil = ACs reais da ICP-Brasil
 	OpcoesSefin  func(ambiente.Ambiente) sefin.Opcoes // nil = URLs reais do ambiente
+	// RotuloAmbiente substitui o texto da faixa de ambiente (ex.: simulador local).
+	RotuloAmbiente string
+	// Eventos manda avisos para a tela em tempo real (no app: runtime.EventsEmit).
+	Eventos func(nome string, dados any)
+	// SalvarArquivo abre o "salvar como" e grava o conteúdo; devolve o caminho
+	// escolhido ("" se cancelado). No app: diálogo nativo do Wails.
+	SalvarArquivo func(nomeSugerido string, conteudo []byte) (string, error)
+	// Tempos da fila (zero = padrão da spec). Os testes usam tempos curtos.
+	EsperasFila      []time.Duration
+	IntervaloIncerta time.Duration
+	OciosoFila       time.Duration
 }
 
 // App é o serviço exposto ao frontend. Seguro para várias goroutines (o
@@ -44,6 +56,9 @@ type App struct {
 	iniciar   sync.Once
 	banco     *store.Store
 	erroBanco error
+
+	filaMu sync.Mutex
+	fila   *fila.Fila
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -83,8 +98,9 @@ func Iniciar(a *App, ctx context.Context) {
 	})
 }
 
-// Encerrar fecha o banco e apaga a chave do cofre da memória.
+// Encerrar para a fila, fecha o banco e apaga a chave do cofre da memória.
 func Encerrar(a *App) {
+	a.pararFila()
 	a.cfg.Cofre.Fechar()
 	if a.banco != nil {
 		_ = a.banco.Fechar()
