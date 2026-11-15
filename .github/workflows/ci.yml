@@ -164,7 +164,9 @@ jobs:
       - name: MINGW64 no PATH (Windows)
         if: runner.os == 'Windows'
         run: |
-          echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
+          # Em formato do Windows: o Wails tira o CC ao gerar os bindings e usa o
+          # primeiro gcc do PATH, que tem que ser o do MSYS2 (não o de C:\mingw64).
+          echo "$(cygpath -w '${{ steps.msys2.outputs.msys2-location }}')\mingw64\bin" >> "$GITHUB_PATH"
           # O runner traz o pkg-config.bat do Strawberry Perl na frente: usa o do MSYS2.
           echo "PKG_CONFIG=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/pkg-config.exe" >> "$GITHUB_ENV"
           # E o compilador do MSYS2 (o runner também traz um MinGW em C:\mingw64, que não combina com as bibliotecas do MSYS2).
@@ -197,6 +199,7 @@ jobs:
           ldflags="-X main.googleClientID=$GOOGLE_CLIENT_ID -X main.googleClientSecret=$GOOGLE_CLIENT_SECRET"
           # No Mac, binário universal: roda em Apple Silicon e em Intel.
           # Windows: também o instalador (NSIS): Arquivos de Programas, menu Iniciar e desinstalador.
+          if [ "$RUNNER_OS" = "Windows" ]; then export PATH="$(cygpath -u "$(dirname "$CC")"):$PATH"; command -v gcc; fi
           if [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal -ldflags "$ldflags"; else wails build -nsis -ldflags "$ldflags"; fi
           ext=""
           if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
