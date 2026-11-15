@@ -191,7 +191,7 @@ function LinhaNota({
   }, [nova])
 
   // Máscaras por coluna (só formatam; quem valida é o backend).
-  const mascaras: Partial<Record<Campo, (v: string) => string>> = { dataServico: mascaraData, valor: mascaraDinheiro, tomadorDoc: mascaraDocumento }
+  const mascaras: Partial<Record<Campo, (v: string, anterior: string) => string>> = { dataServico: mascaraData, valor: mascaraDinheiro, tomadorDoc: mascaraDocumento }
   const modos: Partial<Record<Campo, 'numeric' | 'decimal'>> = { dataServico: 'numeric', valor: 'decimal' }
 
   const celula = (campo: Campo, props: { placeholder?: string; className?: string; ref?: typeof primeiro } = {}) => (
@@ -201,7 +201,7 @@ function LinhaNota({
         value={String(linha[campo] ?? '')}
         placeholder={props.placeholder}
         inputMode={modos[campo]}
-        onChange={(e) => mudar(campo, mascaras[campo] ? mascaras[campo](e.target.value) : e.target.value)}
+        onChange={(e) => mudar(campo, mascaras[campo] ? mascaras[campo](e.target.value, String(linha[campo] ?? '')) : e.target.value)}
         onBlur={campo === 'valor' && linha.valor ? () => completarDinheiro(linha.valor) !== linha.valor && mudar('valor', completarDinheiro(linha.valor)) : undefined}
         onKeyDown={teclar}
         aria-invalid={erros[campo] ? true : undefined}

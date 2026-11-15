@@ -248,7 +248,7 @@ function Dinheiro({ valor, aoMudar, invalido, rotulo }: { valor: string; aoMudar
         value={valor}
         placeholder="0,00"
         inputMode="decimal"
-        onChange={(e) => aoMudar(mascaraDinheiro(e.target.value))}
+        onChange={(e) => aoMudar(mascaraDinheiro(e.target.value, valor))}
         onBlur={() => valor && completarDinheiro(valor) !== valor && aoMudar(completarDinheiro(valor))}
       />
     </span>

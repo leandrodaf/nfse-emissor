@@ -10,16 +10,34 @@ function milhar(digitos: string): string {
 }
 
 // Dinheiro: "1234,5" → "1.234,5"; ao sair do campo, completarDinheiro põe as
-// duas casas ("85" → "85,00"). Regras iguais às do backend:
-// - ponto seguido de 1 ou 2 dígitos no fim é decimal ("85.50" → "85,50");
-//   seguido de 3 é milhar ("1.200" → "1.200");
-// - formato americano colado ("1,234.56") vira "1.234,56";
-// - um ponto digitado no fim vira vírgula (teclado numérico);
-// - nunca descarta dígito em silêncio: com mais de 2 casas o texto fica como
-//   está e o backend recusa com mensagem clara.
-export function mascaraDinheiro(v: string): string {
+// duas casas ("85" → "85,00").
+//
+// 'anterior' é o texto que estava no campo. Quando a mudança é uma tecla
+// (digitar ou apagar um caractere), os pontos no campo são os de milhar que a
+// própria máscara pôs: são tirados e refeitos, e um ponto digitado vira
+// vírgula (teclado numérico). Só quando o texto é colado valem as regras do
+// backend para ler o ponto: seguido de 1 ou 2 dígitos no fim é decimal
+// ("85.50"), seguido de 3 é milhar ("1.200"), e "1,234.56" (americano) vira
+// "1.234,56". Nunca descarta dígito em silêncio: com mais de 2 casas o texto
+// fica como está e o backend recusa com mensagem clara.
+export function mascaraDinheiro(v: string, anterior?: string): string {
   let t = v.replace(/[^\d,.]/g, '')
-  if (t.includes(',') && t.lastIndexOf('.') > t.lastIndexOf(',')) {
+  // Uma tecla insere ou apaga no máximo um caractere num lugar só: o resto do
+  // texto (começo e fim) fica igual. Colar por cima muda mais que isso.
+  let pos = 0
+  let tecla = false
+  if (anterior !== undefined) {
+    while (pos < v.length && pos < anterior.length && v[pos] === anterior[pos]) pos++
+    let fim = 0
+    while (fim < v.length - pos && fim < anterior.length - pos && v[v.length - 1 - fim] === anterior[anterior.length - 1 - fim]) fim++
+    tecla = v.length - pos - fim <= 1 && anterior.length - pos - fim <= 1
+  }
+  if (tecla && anterior !== undefined) {
+    const digitouPonto = v.length === anterior.length + 1 && v[pos] === '.'
+    let s = v
+    if (digitouPonto) s = anterior.includes(',') ? v.slice(0, pos) + v.slice(pos + 1) : v.slice(0, pos) + ',' + v.slice(pos + 1)
+    t = s.replace(/[^\d,]/g, '')
+  } else if (t.includes(',') && t.lastIndexOf('.') > t.lastIndexOf(',')) {
     t = t.replace(/,/g, '').replace(/\.(\d*)$/, ',$1') // 1,234.56
   } else if (!t.includes(',')) {
     if (t.endsWith('.')) t = t.slice(0, -1) + ','
@@ -45,8 +63,8 @@ export function completarDinheiro(v: string): string {
 }
 
 // Percentual com duas casas ("6,00"), sem separador de milhar.
-export function mascaraPercentual(v: string): string {
-  return mascaraDinheiro(v).replace(/\./g, '')
+export function mascaraPercentual(v: string, anterior?: string): string {
+  return mascaraDinheiro(v, anterior).replace(/\./g, '')
 }
 
 // CPF (11 dígitos) ou CNPJ (14 caracteres; o CNPJ novo pode ter letras nas 12 primeiras posições).
