@@ -7,11 +7,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/leandrodaf/nfse-emissor/internal/aplicacao"
@@ -100,7 +104,31 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 255, G: 255, B: 255, A: 1},
+		// Fundo transparente no Mac e no Windows (o vidro da janela aparece na
+		// barra lateral); no Linux, branco (lá não há translucidez confiável).
+		BackgroundColour: corDeFundo(),
+		// Mac: barra de título transparente com os botões da janela embutidos
+		// no conteúdo (como Finder, Mail e Notas), janela translúcida e tema do
+		// sistema (claro/escuro).
+		Mac: &mac.Options{
+			TitleBar:             mac.TitleBarHiddenInset(),
+			WebviewIsTransparent: true,
+			WindowIsTranslucent:  true,
+			About: &mac.AboutInfo{
+				Title:   "Emissor NFS-e",
+				Message: "Versão " + Versao + "\nEmissão de NFS-e pelo Sistema Nacional.",
+			},
+		},
+		// Windows 11: material Mica (o equivalente ao vidro do Mac) e tema do sistema.
+		Windows: &windows.Options{
+			WebviewIsTransparent: true,
+			WindowIsTranslucent:  true,
+			BackdropType:         windows.Mica,
+			Theme:                windows.SystemDefault,
+		},
+		Linux: &linux.Options{
+			ProgramName: "nfse-emissor",
+		},
 		// Uma janela só: duas instâncias teriam duas filas e poderiam duplicar
 		// numeração (risco nº 1 da spec). A segunda só traz a primeira para frente.
 		// No wails dev a trava fica desligada (ver instancia_dev.go).
@@ -160,4 +188,11 @@ func primeiroNaoVazio(v ...string) string {
 		}
 	}
 	return ""
+}
+
+func corDeFundo() *options.RGBA {
+	if goruntime.GOOS == "linux" {
+		return &options.RGBA{R: 255, G: 255, B: 255, A: 255}
+	}
+	return &options.RGBA{R: 0, G: 0, B: 0, A: 0}
 }

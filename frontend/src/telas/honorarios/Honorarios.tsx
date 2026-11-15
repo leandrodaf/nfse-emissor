@@ -80,7 +80,7 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
         </div>
         <div className="flex items-center gap-2">
           <select
-            className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+            className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs"
             value={tela.mes}
             onChange={(e) => setMes(e.target.value)}
             aria-label="Mês"
@@ -158,7 +158,7 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
                 <TableCell>
                   {l.fechado ? (
                     <select
-                      className="border-input h-8 rounded-md border bg-transparent px-2 text-sm"
+                      className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs"
                       value={l.status}
                       onChange={(e) => status(l, e.target.value)}
                       aria-label={`Status de ${l.cliente}`}

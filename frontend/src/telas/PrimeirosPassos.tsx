@@ -62,7 +62,7 @@ export function PrimeirosPassos({ aoConcluir }: { aoConcluir: () => void }) {
           </CardHeader>
           <CardContent className="grid gap-4">
             {passo.feito ? (
-              <p className="flex items-center gap-2 text-sm text-emerald-700">
+              <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="size-4" /> Pronto.
               </p>
             ) : (

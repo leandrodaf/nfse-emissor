@@ -47,7 +47,7 @@ export function EntrarComGoogle({ aoConectar }: { aoConectar?: () => void }) {
     <div className="grid gap-3 rounded-md border p-4">
       {info.conectado ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-2 text-sm text-emerald-700">
+          <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
             <CheckCircle2 className="size-4" /> Conectado como <strong>{info.email}</strong>
             {info.usaEmail && ' · e-mails pela conta Google'}
             {info.usaDrive && ' · backup no Google Drive'}

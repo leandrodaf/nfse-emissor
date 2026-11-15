@@ -33,50 +33,47 @@ export function BarraCliente({ tela, clienteID, navegar }: Props) {
   }
 
   return (
-    <div className="bg-muted/30 border-b">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-x-6 gap-y-2 px-6 pt-3">
-        <nav className="flex items-center gap-1 pb-2 text-sm" aria-label="Caminho">
-          <button className="text-muted-foreground hover:text-foreground" onClick={() => navegar({ nome: 'clientes' })}>
-            Clientes
-          </button>
-          <ChevronRight className="text-muted-foreground size-4" />
-          <span className="font-medium">{clienteID ? (cab?.razaoSocial ?? '…') : 'Novo cliente'}</span>
-          {cab && <span className="text-muted-foreground ml-2 text-xs">{cab.cnpj}</span>}
-          {cab && !cab.pronto && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">cadastro incompleto</span>}
-        </nav>
-        {clienteID && (
-          <div className="flex gap-1" role="tablist">
-            {abasDoCliente.map((aba) => {
-              const ativa = tela.nome === aba.nome || (tela.nome === 'nota' && aba.nome === 'notas')
-              const n = contador[aba.nome] ?? 0
-              return (
-                <button
-                  key={aba.nome}
-                  role="tab"
-                  aria-selected={ativa}
-                  onClick={() => navegar({ nome: aba.nome, id: clienteID })}
-                  className={cn(
-                    '-mb-px flex items-center gap-1.5 border-b-2 px-3 pb-2 text-sm',
-                    ativa ? 'border-foreground font-medium' : 'text-muted-foreground hover:text-foreground border-transparent',
-                  )}
-                >
-                  {aba.rotulo}
-                  {n > 0 && (
-                    <span
-                      className={cn(
-                        'rounded-full px-1.5 text-xs tabular-nums',
-                        aba.nome === 'resultado' && (cab?.atencao ?? 0) > 0 ? 'bg-red-100 text-red-800' : 'bg-muted text-foreground',
-                      )}
-                    >
-                      {n}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
+    <div className="flex min-w-0 flex-1 items-center justify-between gap-4">
+      <nav className="flex min-w-0 items-center gap-1 text-[13px]" aria-label="Caminho">
+        <button className="text-muted-foreground hover:text-foreground shrink-0" onClick={() => navegar({ nome: 'clientes' })}>
+          Clientes
+        </button>
+        <ChevronRight className="text-muted-foreground size-3.5 shrink-0" />
+        <span className="truncate font-semibold">{clienteID ? (cab?.razaoSocial ?? '…') : 'Novo cliente'}</span>
+        {cab && !cab.pronto && <span className="ml-1 shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-700 dark:text-amber-400">incompleto</span>}
+      </nav>
+      {clienteID && (
+        <div className="bg-secondary flex shrink-0 gap-0.5 rounded-[7px] p-0.5" role="tablist">
+          {abasDoCliente.map((aba) => {
+            const ativa = tela.nome === aba.nome || (tela.nome === 'nota' && aba.nome === 'notas')
+            const n = contador[aba.nome] ?? 0
+            return (
+              <button
+                key={aba.nome}
+                role="tab"
+                aria-selected={ativa}
+                onClick={() => navegar({ nome: aba.nome, id: clienteID })}
+                className={cn(
+                  'flex h-[22px] items-center gap-1.5 rounded-[5px] px-2.5 text-[12px] transition-[background-color,box-shadow] duration-150',
+                  ativa ? 'bg-background font-medium shadow-xs dark:bg-white/15' : 'text-foreground/75 hover:text-foreground',
+                )}
+              >
+                {aba.rotulo}
+                {n > 0 && (
+                  <span
+                    className={cn(
+                      'min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold tabular-nums',
+                      aba.nome === 'resultado' && (cab?.atencao ?? 0) > 0 ? 'bg-destructive text-white' : 'bg-foreground/10',
+                    )}
+                  >
+                    {n}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

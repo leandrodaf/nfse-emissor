@@ -134,7 +134,7 @@ export function EditorPlano({ titulo, form, setForm, erros, setErros, vigencias,
             <Label htmlFor={`vigencia-${id}`}>Vale a partir de</Label>
             <select
               id={`vigencia-${id}`}
-              className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+              className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs"
               value={form.vigencia}
               onChange={(e) => mudar('vigencia', e.target.value)}
             >

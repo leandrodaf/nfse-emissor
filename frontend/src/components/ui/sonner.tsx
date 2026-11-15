@@ -31,12 +31,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--border-radius": "12px",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          // Como as notificações do macOS: vidro, cantos de 12 px e sombra suave.
+          toast:
+            "cn-toast !bg-popover/85 !backdrop-blur-xl !text-[13px] !shadow-[0_8px_30px_rgb(0_0_0/0.18),0_0_0_0.5px_rgb(0_0_0/0.1)] dark:!shadow-[0_8px_30px_rgb(0_0_0/0.5),0_0_0_0.5px_rgb(255_255_255/0.12)]",
         },
       }}
       {...props}

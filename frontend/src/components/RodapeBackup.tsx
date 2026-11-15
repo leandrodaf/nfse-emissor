@@ -26,11 +26,13 @@ export function RodapeBackup({ aoAbrir }: { aoAbrir: () => void }) {
   }, [carregar])
   if (!s) return null
   return (
-    <footer className="border-t px-6 py-1.5 text-xs">
-      <button className={cn('flex items-center gap-1.5', s.alerta ? 'text-destructive font-medium' : 'text-muted-foreground')} onClick={aoAbrir}>
-        {s.alerta ? <TriangleAlert className="size-3.5" /> : <CheckCircle2 className="size-3.5" />}
-        {s.texto}
-      </button>
-    </footer>
+    <button
+      className={cn('flex h-7 items-center gap-2 rounded-md px-2 text-left text-[12px] hover:bg-sidebar-accent/60', s.alerta ? 'text-destructive font-medium' : 'text-muted-foreground')}
+      onClick={aoAbrir}
+      title={s.texto}
+    >
+      {s.alerta ? <TriangleAlert className="size-4 shrink-0" /> : <CheckCircle2 className="size-4 shrink-0" />}
+      <span className="truncate">{s.texto}</span>
+    </button>
   )
 }

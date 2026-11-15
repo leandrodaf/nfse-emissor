@@ -134,7 +134,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
 
 function Filtro({ valor, opcoes, aoMudar }: { valor: string; opcoes: aplicacao.Opcao[]; aoMudar: (v: string) => void }) {
   return (
-    <select className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={valor} onChange={(e) => aoMudar(e.target.value)}>
+    <select className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs" value={valor} onChange={(e) => aoMudar(e.target.value)}>
       {opcoes.map((o) => (
         <option key={o.valor} value={o.valor}>
           {o.rotulo}

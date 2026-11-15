@@ -32,13 +32,13 @@ export function FilaStatus({ aoAbrir }: { aoAbrir: () => void }) {
   }
 
   return (
-    <div className="flex items-center gap-1 text-xs">
-      <button className="hover:bg-muted flex items-center gap-1 rounded-md px-2 py-1" onClick={aoAbrir} title="Ver envios">
-        <Send className={cn('size-3.5', s.naFila > 0 && !s.pausada ? 'text-orange-500' : 'text-muted-foreground')} />
-        <span className={cn(s.atencao > 0 ? 'text-destructive' : 'text-muted-foreground')}>{s.texto}</span>
+    <div className="flex items-center gap-1">
+      <button className="hover:bg-sidebar-accent/60 flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-[12px]" onClick={aoAbrir} title="Ver envios">
+        <Send className={cn('size-4 shrink-0', s.naFila > 0 && !s.pausada ? 'text-orange-500' : 'text-muted-foreground')} />
+        <span className={cn('truncate', s.atencao > 0 ? 'text-destructive font-medium' : 'text-muted-foreground')}>{s.texto}</span>
       </button>
       {s.ligada && (
-        <Button variant="ghost" size="icon" className="size-7" onClick={alternar} aria-label={s.pausada ? 'Retomar fila' : 'Pausar fila'}>
+        <Button variant="ghost" size="icon-sm" onClick={alternar} aria-label={s.pausada ? 'Retomar fila' : 'Pausar fila'} title={s.pausada ? 'Retomar fila' : 'Pausar fila'}>
           {s.pausada ? <Play /> : <Pause />}
         </Button>
       )}

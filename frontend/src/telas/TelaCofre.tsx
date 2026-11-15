@@ -39,12 +39,13 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
 
   return (
     <div className="flex flex-1 items-center justify-center p-6">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <div className="bg-muted mb-2 flex size-10 items-center justify-center rounded-full">
-            {criado ? <LockKeyhole className="size-5" /> : <ShieldCheck className="size-5" />}
+      <Card className="w-full max-w-sm rounded-2xl py-6 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.25),0_0_0_0.5px_rgb(0_0_0/0.08)]">
+        <CardHeader className="items-center text-center">
+          {/* Ícone do app no estilo dos ícones do macOS. */}
+          <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-[18px] bg-gradient-to-b from-[#3b9bff] to-[#0062e6] text-white shadow-[0_6px_16px_-4px_rgb(0_98_230/0.55),inset_0_1px_0_rgb(255_255_255/0.35)]">
+            {criado ? <LockKeyhole className="size-8" strokeWidth={1.8} /> : <ShieldCheck className="size-8" strokeWidth={1.8} />}
           </div>
-          <CardTitle>{criado ? 'Emissor NFS-e bloqueado' : 'Crie a senha mestra'}</CardTitle>
+          <CardTitle className="text-[17px]">{criado ? 'Emissor NFS-e bloqueado' : 'Crie a senha mestra'}</CardTitle>
           <CardDescription>
             {criado
               ? 'Digite a senha mestra para abrir os clientes e certificados.'
@@ -158,7 +159,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
               </Button>
             )}
             {copiasDrive && copiasDrive.length > 0 && (
-              <select className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
+              <select className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
                 {copiasDrive.map((c) => (
                   <option key={c.nome} value={c.nome}>
                     {c.quando} ({c.tamanho})

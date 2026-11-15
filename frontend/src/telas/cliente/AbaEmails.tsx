@@ -69,7 +69,7 @@ export function AbaEmails({ clienteID }: { clienteID: number }) {
           <Label htmlFor="quando">Quando enviar</Label>
           <select
             id="quando"
-            className="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+            className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs"
             value={form.quando}
             onChange={(e) => mudar('quando', e.target.value)}
           >
