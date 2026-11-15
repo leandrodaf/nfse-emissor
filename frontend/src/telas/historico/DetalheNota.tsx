@@ -132,6 +132,8 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
   const [origem, setOrigem] = useState('')
   const [erros, setErros] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
+  // O aviso de um campo some assim que ele é mexido.
+  const limpar = (campo: string) => setErros(({ [campo]: _, ...resto }) => resto)
 
   async function cancelar() {
     setEnviando(true)
@@ -160,7 +162,7 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
         <div className="grid gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="motivo">Motivo</Label>
-            <select id="motivo" className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={motivo} onChange={(e) => setMotivo(e.target.value)}>
+            <select id="motivo" className="border-input h-9 rounded-md border bg-transparent px-2 text-sm" value={motivo} onChange={(e) => (setMotivo(e.target.value), limpar('motivo'))}>
               <option value="">Escolha…</option>
               {d.motivos.map((m) => (
                 <option key={m.valor} value={m.valor}>
@@ -176,7 +178,7 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
               id="justificativa"
               className="border-input min-h-20 rounded-md border bg-transparent p-2 text-sm"
               value={justificativa}
-              onChange={(e) => setJustificativa(e.target.value)}
+              onChange={(e) => (setJustificativa(e.target.value), limpar('justificativa'))}
               placeholder="Ex.: valor digitado errado; a nota correta será emitida em seguida"
             />
             {erros.justificativa && <p className="text-destructive text-xs">{erros.justificativa}</p>}
@@ -185,7 +187,7 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
             <Label>Quem originou</Label>
             {d.origens.map((o) => (
               <label key={o.valor} className="flex items-center gap-2 text-sm">
-                <input type="radio" name="origem" value={o.valor} checked={origem === o.valor} onChange={() => setOrigem(o.valor)} />
+                <input type="radio" name="origem" value={o.valor} checked={origem === o.valor} onChange={() => (setOrigem(o.valor), limpar('origem'))} />
                 {o.rotulo}
               </label>
             ))}

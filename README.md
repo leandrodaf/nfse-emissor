@@ -36,6 +36,8 @@ internal/notas         a nota lançada e as regras do rascunho
 internal/importacao    CSV e colagem do Excel (encoding, separador, valores e datas brasileiros)
 internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
 internal/emissao       nota → DPS assinada e conferida (único caminho para gerar DPS)
+internal/evento        pedido de cancelamento (evento e101101) assinado e conferido no XSD
+internal/documentos    PDF da nota (DANFSe com QR code), planilha CSV do mês e ZIP de XMLs
 internal/fila          envio em segundo plano (goroutines), idempotente e com novas tentativas
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
 internal/certdev       AC e certificados de teste do perfil dev
@@ -137,4 +139,7 @@ Em desenvolvimento.
 - Etapa 3: lançar notas (planilha, colagem do Excel, CSV), revisão com
   bloqueios/perguntas/avisos, fila de emissão em segundo plano e resultado em
   tempo real.
+- Etapa 4: histórico com filtros e totais, detalhe da nota com linha do tempo
+  (auditoria), PDF e XML, cancelamento seguro (consulta antes de repetir) e
+  exportações do mês (planilha e XMLs).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
