@@ -814,15 +814,14 @@ func daLinha(l NotaLinha, agora time.Time) (*notas.Nota, map[string]string) {
 		}
 		n.DataServico = t
 	}
+	// Digitado na tela (com a máscara): mesmas regras do leitor de valores do
+	// app ("1.234,56", "1.200" = mil e duzentos). A planilha tem leitor próprio.
 	if v := strings.TrimSpace(l.Valor); v != "" {
-		c, alerta, err := importacao.LerValor(v)
-		switch {
-		case err != nil:
+		c, err := formato.LerCentesimos(v)
+		if err != nil {
 			erros["valor"] = err.Error()
-		case alerta != "":
-			erros["valor"] = "valor ambíguo: escreva com vírgula decimal, ex.: 1200,00"
 		}
-		n.Valor = c
+		n.Valor = dps.Centavos(c)
 	}
 	if s := strings.TrimSpace(l.ServicoID); s != "" {
 		id, err := strconv.ParseInt(s, 10, 64)

@@ -122,7 +122,7 @@ func TestFluxoCompletoDeEmissao(t *testing.T) {
 	if r := c.app.ColarDoExcel(id, "70,00\n75,00", hoje()); !r.OK || r.Importadas != 2 {
 		t.Fatalf("colagem: %+v", r)
 	}
-	if r := c.app.SalvarNota(id, NotaLinha{DataServico: hoje(), Valor: "1.200", ServicoID: "0"}); r.Erros["valor"] == "" {
+	if r := c.app.SalvarNota(id, NotaLinha{DataServico: hoje(), Valor: "1,234.56", ServicoID: "0"}); r.Erros["valor"] == "" {
 		t.Fatalf("na digitação, valor ambíguo é recusado: %+v", r)
 	}
 	if r := c.app.SalvarNota(id, NotaLinha{DataServico: hoje(), Valor: "60,00", ServicoID: "0"}); !r.OK {
