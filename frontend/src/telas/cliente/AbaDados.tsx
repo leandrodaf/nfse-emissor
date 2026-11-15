@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { lerComoDataURL } from '@/lib/arquivo'
+import { mascaraCNPJ, mascaraTelefone, soNumeros } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
 
 type Props = {
@@ -36,7 +37,7 @@ export function AbaDados({ form, erros, mudar }: Props) {
         </div>
       )}
       <div className="grid items-start gap-4 sm:grid-cols-2">
-        <Campo id="cnpj" rotulo="CNPJ" valor={form.cnpj} aoMudar={(v) => mudar('cnpj', v)} erro={erros.cnpj} placeholder="00.000.000/0000-00" />
+        <Campo id="cnpj" rotulo="CNPJ" valor={form.cnpj} aoMudar={(v) => mudar('cnpj', v)} erro={erros.cnpj} placeholder="00.000.000/0000-00" mascara={mascaraCNPJ} />
         <Campo id="razaoSocial" rotulo="Razão social" valor={form.razaoSocial} aoMudar={(v) => mudar('razaoSocial', v)} erro={erros.razaoSocial} />
         <Campo
           id="inscricaoMunicipal"
@@ -48,6 +49,8 @@ export function AbaDados({ form, erros, mudar }: Props) {
         />
         <Campo
           id="municipio"
+          mascara={soNumeros(7)}
+          inputMode="numeric"
           rotulo="Município emissor (código IBGE)"
           valor={form.municipio}
           aoMudar={(v) => mudar('municipio', v)}
@@ -55,7 +58,7 @@ export function AbaDados({ form, erros, mudar }: Props) {
           dica="Diadema/SP = 3513801"
         />
         <Campo id="email" rotulo="E-mail do dono" tipo="email" valor={form.email} aoMudar={(v) => mudar('email', v)} erro={erros.email} />
-        <Campo id="telefone" rotulo="Telefone" valor={form.telefone} aoMudar={(v) => mudar('telefone', v)} erro={erros.telefone} />
+        <Campo id="telefone" rotulo="Telefone" valor={form.telefone} aoMudar={(v) => mudar('telefone', v)} erro={erros.telefone} mascara={mascaraTelefone} inputMode="tel" />
       </div>
       <DialogSugestao
         aberto={sugerindo}

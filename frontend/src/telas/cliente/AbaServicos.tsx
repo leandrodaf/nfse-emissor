@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { completarDinheiro, mascaraDinheiro, soNumeros } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
 
 type Props = {
@@ -137,16 +138,18 @@ function DialogServico({
         </DialogHeader>
         <div className="grid items-start gap-3 sm:grid-cols-2">
           <Campo id="apelido" rotulo="Apelido" valor={s.apelido} aoMudar={(v) => mudar('apelido', v)} erro={erros.apelido} placeholder="Corte" autoFocus />
-          <Campo id="valorPadrao" rotulo="Valor padrão (opcional)" valor={s.valorPadrao} aoMudar={(v) => mudar('valorPadrao', v)} erro={erros.valorPadrao} placeholder="85,00" />
+          <Campo id="valorPadrao" rotulo="Valor padrão (opcional)" valor={s.valorPadrao} aoMudar={(v) => mudar('valorPadrao', v)} erro={erros.valorPadrao} placeholder="85,00" mascara={mascaraDinheiro} completar={completarDinheiro} inputMode="decimal" />
           <Campo
             id="codigoTributacaoNacional"
+            mascara={soNumeros(6)}
+            inputMode="numeric"
             rotulo="Código de tributação nacional"
             valor={s.codigoTributacaoNacional}
             aoMudar={(v) => mudar('codigoTributacaoNacional', v)}
             erro={erros.codigoTributacaoNacional}
             dica="Cabeleireiro: 060101"
           />
-          <Campo id="codigoNBS" rotulo="Código NBS" valor={s.codigoNBS} aoMudar={(v) => mudar('codigoNBS', v)} erro={erros.codigoNBS} placeholder="9 dígitos" />
+          <Campo id="codigoNBS" rotulo="Código NBS" valor={s.codigoNBS} aoMudar={(v) => mudar('codigoNBS', v)} erro={erros.codigoNBS} placeholder="9 dígitos" mascara={soNumeros(9)} inputMode="numeric" />
           <div className="sm:col-span-2">
             <Campo id="descricao" rotulo="Descrição padrão" valor={s.descricao} aoMudar={(v) => mudar('descricao', v)} erro={erros.descricao} placeholder="Corte e escova" />
           </div>

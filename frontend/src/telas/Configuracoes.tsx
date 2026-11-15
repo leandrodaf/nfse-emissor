@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { soNumeros } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
 
 import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
@@ -212,7 +213,7 @@ function SecaoEmail({ tela, aoMudar }: { tela: aplicacao.TelaConfiguracoes; aoMu
                 erro={erros.servidor}
                 placeholder="smtp.gmail.com"
               />
-              <Campo id="porta" rotulo="Porta" valor={f.porta} aoMudar={(v) => mudar('porta', v)} erro={erros.porta} />
+              <Campo id="porta" rotulo="Porta" valor={f.porta} aoMudar={(v) => mudar('porta', v)} erro={erros.porta} mascara={soNumeros(5)} inputMode="numeric" />
               <div className="grid content-start gap-1.5">
                 <Label htmlFor="seguranca">Segurança</Label>
                 <select

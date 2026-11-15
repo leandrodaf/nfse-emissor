@@ -2,6 +2,7 @@ import { Campo } from '@/components/Campo'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { aplicacao } from '@/lib/backend'
+import { completarDinheiro, mascaraPercentual, soNumeros } from '@/lib/mascaras'
 
 type Props = {
   form: aplicacao.ClienteForm
@@ -37,6 +38,9 @@ export function AbaTributacao({ form, erros, opcoes, mudar }: Props) {
       {campos.has('percentualTributosSN') && (
         <Campo
           id="percentualTributosSN"
+          mascara={mascaraPercentual}
+          completar={completarDinheiro}
+          inputMode="decimal"
           rotulo="% aproximado de tributos do Simples"
           valor={form.percentualTributosSN}
           aoMudar={(v) => mudar('percentualTributosSN', v)}
@@ -48,6 +52,8 @@ export function AbaTributacao({ form, erros, opcoes, mudar }: Props) {
       {campos.has('serie') && (
         <Campo
           id="serie"
+          mascara={soNumeros(5)}
+          inputMode="numeric"
           rotulo="Série da DPS"
           valor={form.serie}
           aoMudar={(v) => mudar('serie', v)}
@@ -58,6 +64,8 @@ export function AbaTributacao({ form, erros, opcoes, mudar }: Props) {
       {campos.has('proximoNumero') && (
         <Campo
           id="proximoNumero"
+          mascara={soNumeros(15)}
+          inputMode="numeric"
           rotulo="Próximo número"
           valor={form.proximoNumero}
           aoMudar={(v) => mudar('proximoNumero', v)}

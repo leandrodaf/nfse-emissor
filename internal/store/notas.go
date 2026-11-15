@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 )
 
@@ -447,14 +448,15 @@ func ChaveDuplicata(n notas.Nota) string {
 // HistoricoCliente reúne o que a revisão precisa saber do passado do cliente.
 func (s *Store) HistoricoCliente(ctx context.Context, clienteID int64, desde time.Time, meses int) (*Historico, error) {
 	h := &Historico{NomePorDocumento: map[string]string{}, Existentes: map[string]int{}}
-	var media sql.NullFloat64
-	if err := s.db.QueryRowContext(ctx, `SELECT avg(valor), count(*) FROM notas
+	// Média em centavos inteiros (soma ÷ quantidade, arredondada): nada de ponto flutuante.
+	var soma int64
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(sum(valor), 0), count(*) FROM notas
 		WHERE cliente_id = ? AND estado = 'emitida' AND data_servico >= ?`,
-		clienteID, desde.Format(formatoDia)).Scan(&media, &h.QtdNotas); err != nil {
+		clienteID, desde.Format(formatoDia)).Scan(&soma, &h.QtdNotas); err != nil {
 		return nil, err
 	}
-	if media.Valid {
-		h.MediaValor = dps.Centavos(media.Float64 + 0.5)
+	if h.QtdNotas > 0 {
+		h.MediaValor = dps.Centavos(formato.DividirArredondado(soma, int64(h.QtdNotas)))
 	}
 	if meses > 0 {
 		h.MediaPorMes = float64(h.QtdNotas) / float64(meses)
