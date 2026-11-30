@@ -80,6 +80,10 @@ func falha(err error) Resultado { return Resultado{Erro: err.Error()} }
 
 func errosCampo(erros map[string]string) Resultado { return Resultado{Erros: erros} }
 
+// TamanhoMinimoSenhaMestra informa à tela o mínimo de caracteres da senha
+// mestra (a regra fica no cofre; a tela só mostra o andamento).
+func (a *App) TamanhoMinimoSenhaMestra() int { return cofre.TamanhoMinimoSenha }
+
 // CriarCofre cria o cofre com a senha mestra (primeiro uso do app).
 func (a *App) CriarCofre(senha, confirmacao string) Resultado {
 	if senha != confirmacao {

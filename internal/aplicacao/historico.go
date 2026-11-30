@@ -10,6 +10,7 @@ import (
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/danfse"
 	"github.com/leandrodaf/nfse-emissor/internal/documentos"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/evento"
@@ -365,15 +366,35 @@ func (a *App) SalvarPDF(notaID int64) Resultado {
 }
 
 func (a *App) pdfDaNota(notaID int64) ([]byte, string, error) {
-	d, err := a.dadosPDF(notaID)
+	d, nfseXML, err := a.dadosPDF(notaID)
 	if err != nil {
 		return nil, "", err
 	}
-	pdf, err := documentos.DANFSe(*d)
+	pdf, err := a.danfse(d, nfseXML)
 	if err != nil {
 		return nil, "", err
 	}
 	return pdf, fmt.Sprintf("NFSe-%s-%d.pdf", d.PrestadorCNPJ, d.NumeroDPS), nil
+}
+
+// danfse gera o PDF no leiaute oficial (gerador da Receita Federal) a partir
+// do XML autorizado. Só quando não há XML da NFS-e legível (nota antiga do
+// simulador, ou o governo não devolveu o XML) cai no PDF simples do app.
+func (a *App) danfse(d *documentos.Nota, nfseXML []byte) ([]byte, error) {
+	if len(nfseXML) > 0 {
+		situacao := danfse.Valida
+		if d.Cancelada {
+			situacao = danfse.Cancelada
+		}
+		pdf, err := danfse.Gerar(a.ctx, nfseXML, danfse.Opcoes{Situacao: situacao, Canhoto: true})
+		if err == nil {
+			return pdf, nil
+		}
+		if !errors.Is(err, danfse.ErrXMLInvalido) {
+			return nil, err
+		}
+	}
+	return documentos.DANFSe(*d)
 }
 
 // ArquivoParaVer leva um PDF para a tela mostrar dentro do app.
@@ -492,18 +513,20 @@ func (a *App) salvar(nome string, conteudo []byte) Resultado {
 	return Resultado{OK: true}
 }
 
-func (a *App) dadosPDF(notaID int64) (*documentos.Nota, error) {
+// dadosPDF junta o que vai no PDF e devolve também o XML da NFS-e autorizada
+// (vazio se o governo não o devolveu).
+func (a *App) dadosPDF(notaID int64) (*documentos.Nota, []byte, error) {
 	n, err := a.banco.BuscarNota(a.ctx, notaID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cli, servicos, _, err := a.dadosCliente(a.ctx, n.ClienteID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	reg, err := a.banco.Buscar(a.ctx, n.DPSID)
 	if err != nil || reg.Estado != store.Emitida {
-		return nil, errors.New("a nota ainda não foi emitida")
+		return nil, nil, errors.New("a nota ainda não foi emitida")
 	}
 	ev, _ := a.banco.EventoDaNota(a.ctx, n.ID, evento.TipoCancelamento)
 	s, _ := servicoDe(n.ServicoID, servicos)
@@ -528,7 +551,7 @@ func (a *App) dadosPDF(notaID int64) (*documentos.Nota, error) {
 		PrestadorMunicipio: cli.Municipio, Regime: nomeRegime(cli.Regime),
 		TomadorNome: n.TomadorNome, TomadorDoc: linha.TomadorDoc, TomadorEmail: n.TomadorEmail,
 		CodigoTributacao: s.CodigoTributacaoNacional, CodigoNBS: s.CodigoNBS, Descricao: descricao, Valor: n.Valor,
-	}, nil
+	}, reg.NFSeXML, nil
 }
 
 // ---------- auxiliares ----------

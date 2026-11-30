@@ -18,6 +18,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
+	"github.com/leandrodaf/nfse-emissor/internal/rtc"
 )
 
 // Nivel da verificação.
@@ -113,6 +114,21 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 	if !temServico && n.ServicoID != 0 {
 		bloqueia("servico", "O serviço desta nota não existe mais no cadastro do cliente")
 	}
+	// IBS/CBS: as tabelas oficiais mudam de vigência; o que valia no cadastro
+	// pode não valer na data do serviço. Grave bloqueia (a Sefin recusaria);
+	// combinação fora do Anexo VIII só avisa.
+	var avisosIBSCBS []string
+	if temServico && servico.TemIBSCBS() && !n.DataServico.IsZero() {
+		for _, p := range rtc.Oficiais().ConferirServico(servico.CodigoTributacaoNacional, servico.CodigoNBS,
+			servico.CIndOp, servico.CST, servico.CClassTrib, n.DataServico) {
+			msg := "IBS/CBS do serviço " + servico.Apelido + ": " + p.Mensagem
+			if p.Grave {
+				bloqueia("ibscbs", msg+". Atualize o serviço no cadastro do cliente")
+			} else {
+				avisosIBSCBS = append(avisosIBSCBS, msg)
+			}
+		}
+	}
 
 	// --- Pergunta ---
 	for i, a := range n.AlertasImportacao {
@@ -180,6 +196,9 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 	}
 	if descricaoGenerica(descricao) {
 		avisa("descricao", "Descrição genérica ('"+descricao+"'); prefira dizer qual serviço foi feito")
+	}
+	for _, msg := range avisosIBSCBS {
+		avisa("ibscbs", msg)
 	}
 	return v
 }

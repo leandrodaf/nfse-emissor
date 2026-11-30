@@ -76,13 +76,25 @@ func TestCentavosEPercentual(t *testing.T) {
 }
 
 // Compara com os XMLs de referência; rode `go test ./internal/dps -atualizar` para regravar.
+// Cabeleireiro no estabelecimento do prestador, tributado integralmente
+// (combinação do Anexo VIII; ver pacote rtc).
+func ibscbsCabeleireiro() *IBSCBS {
+	return &IBSCBS{CIndOp: "030101", CST: "000", CClassTrib: "000001"}
+}
+
 func TestMontarReferencia(t *testing.T) {
 	meiProducao := dpsMEI()
 	meiProducao.Ambiente = ambiente.Producao
+	meeppIBSCBS := dpsMEEPP()
+	meeppIBSCBS.IBSCBS = ibscbsCabeleireiro()
+	meiIBSCBSProducao := meiProducao
+	meiIBSCBSProducao.IBSCBS = ibscbsCabeleireiro()
 	casos := map[string]DPS{
-		"dps_mei.xml":          dpsMEI(),
-		"dps_meepp.xml":        dpsMEEPP(),
-		"dps_mei_producao.xml": meiProducao,
+		"dps_mei.xml":                 dpsMEI(),
+		"dps_meepp.xml":               dpsMEEPP(),
+		"dps_mei_producao.xml":        meiProducao,
+		"dps_meepp_ibscbs.xml":        meeppIBSCBS,
+		"dps_mei_ibscbs_producao.xml": meiIBSCBSProducao,
 	}
 	for arquivo, d := range casos {
 		t.Run(arquivo, func(t *testing.T) {
@@ -247,5 +259,47 @@ func TestPosicaoDoNBSPorLeiaute(t *testing.T) {
 	}
 	if !strings.Contains(string(producao.XML), "</xDescServ><cNBS>126011100</cNBS></cServ>") {
 		t.Fatalf("produção: cNBS depois de xDescServ:\n%s", producao.XML)
+	}
+}
+
+// O grupo IBSCBS muda de forma entre os leiautes (PRODREST-20261020 x produção).
+func TestIBSCBSPorLeiaute(t *testing.T) {
+	d := dpsMEI()
+	d.IBSCBS = ibscbsCabeleireiro()
+	restrita, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(restrita.XML), "<IBSCBS><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS>") {
+		t.Fatalf("produção restrita:\n%s", restrita.XML)
+	}
+	d.Ambiente = ambiente.Producao
+	producao, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(producao.XML), "<IBSCBS><finNFSe>0</finNFSe><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS>") {
+		t.Fatalf("produção:\n%s", producao.XML)
+	}
+	// Sem o grupo, nada muda em relação às notas anteriores.
+	if sem, _ := Montar(dpsMEI()); strings.Contains(string(sem.XML), "IBSCBS") {
+		t.Fatal("IBSCBS sem ser pedido")
+	}
+}
+
+func TestIBSCBSErros(t *testing.T) {
+	d := dpsMEI()
+	d.Servico.CodigoNBS = ""
+	d.IBSCBS = &IBSCBS{CIndOp: "3010", CST: "0", CClassTrib: "abc"}
+	_, err := Montar(d)
+	var ev *ErroValidacao
+	if !errors.As(err, &ev) {
+		t.Fatalf("esperava ErroValidacao, veio %v", err)
+	}
+	texto := strings.Join(ev.Itens, "\n")
+	for _, trecho := range []string{"cIndOp", "CST", "cClassTrib", "NBS"} {
+		if !strings.Contains(texto, trecho) {
+			t.Errorf("faltou erro de %s em:\n%s", trecho, texto)
+		}
 	}
 }

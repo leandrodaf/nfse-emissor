@@ -60,6 +60,9 @@ func DPS(e Entrada) dps.DPS {
 		},
 		Valor: e.Nota.Valor,
 	}
+	if s := e.Servico; s.TemIBSCBS() {
+		d.IBSCBS = &dps.IBSCBS{CIndOp: s.CIndOp, CST: s.CST, CClassTrib: s.CClassTrib}
+	}
 	if e.Nota.TomadorDoc != "" {
 		d.Tomador = &dps.Tomador{Documento: e.Nota.TomadorDoc, Nome: e.Nota.TomadorNome, Email: e.Nota.TomadorEmail}
 	}

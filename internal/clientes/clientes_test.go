@@ -1,6 +1,7 @@
 package clientes
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -106,5 +107,46 @@ func TestPendencias(t *testing.T) {
 	servicos[0].CodigoNBS = "126011100"
 	if p := Pendencias(c, servicos, cert, agora); len(p) != 0 {
 		t.Fatalf("deveria estar pronto: %v", p)
+	}
+}
+
+func TestNormalizarServicoIBSCBS(t *testing.T) {
+	hoje := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	base := func() Servico {
+		return Servico{Apelido: "Corte", CodigoTributacaoNacional: "060101", CodigoNBS: "126021000", Descricao: "Corte"}
+	}
+
+	s := base()
+	s.CIndOp, s.CST, s.CClassTrib = "03.01.01", "000", "000.001"
+	if erros := s.normalizar(hoje); erros != nil {
+		t.Fatal(erros)
+	}
+	if !s.TemIBSCBS() || s.CIndOp != "030101" || s.CClassTrib != "000001" {
+		t.Fatalf("normalização: %+v", s)
+	}
+	if sem := base(); sem.normalizar(hoje) != nil || sem.TemIBSCBS() {
+		t.Fatal("sem IBS/CBS continua valendo")
+	}
+
+	casos := map[string]struct {
+		mudar  func(*Servico)
+		campo  string
+		trecho string
+	}{
+		"só um preenchido":     {func(s *Servico) { s.CClassTrib = "000001" }, "cIndOp", "preencha os três"},
+		"sem NBS":              {func(s *Servico) { s.CodigoNBS, s.CIndOp, s.CST, s.CClassTrib = "", "030101", "000", "000001" }, "codigoNBS", "NBS"},
+		"cIndOp encerrado":     {func(s *Servico) { s.CIndOp, s.CST, s.CClassTrib = "030103", "000", "000001" }, "cIndOp", "valeu até 06/12/2026"},
+		"CST incompatível":     {func(s *Servico) { s.CIndOp, s.CST, s.CClassTrib = "030101", "200", "000001" }, "cst", "exige o CST 000"},
+		"classificação errada": {func(s *Servico) { s.CIndOp, s.CST, s.CClassTrib = "030101", "000", "999999" }, "cClassTrib", "inexistente"},
+	}
+	for nome, c := range casos {
+		t.Run(nome, func(t *testing.T) {
+			s := base()
+			c.mudar(&s)
+			erros := s.normalizar(hoje)
+			if !strings.Contains(erros[c.campo], c.trecho) {
+				t.Fatalf("esperava %q em %s: %v", c.trecho, c.campo, erros)
+			}
+		})
 	}
 }

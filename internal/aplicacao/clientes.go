@@ -101,6 +101,10 @@ type ServicoForm struct {
 	// ValorExibicao é só para mostrar ("R$ 85,00" ou "—"); ignorado ao salvar.
 	ValorExibicao string `json:"valorExibicao"`
 	Padrao        bool   `json:"padrao"`
+	// IBS/CBS (Reforma Tributária): os três juntos ou nenhum.
+	CIndOp     string `json:"cIndOp"`
+	CST        string `json:"cst"`
+	CClassTrib string `json:"cClassTrib"`
 }
 
 // ClienteForm é o cadastro como a tela edita (valores em texto).
@@ -228,6 +232,7 @@ func (a *App) SalvarServico(clienteID int64, f ServicoForm) ResultadoSalvar {
 	s := clientes.Servico{
 		ID: f.ID, ClienteID: clienteID, Apelido: f.Apelido, CodigoTributacaoNacional: f.CodigoTributacaoNacional,
 		CodigoNBS: f.CodigoNBS, Descricao: f.Descricao, Padrao: f.Padrao,
+		CIndOp: f.CIndOp, CST: f.CST, CClassTrib: f.CClassTrib,
 	}
 	erros := map[string]string{}
 	if v := strings.TrimSpace(f.ValorPadrao); v != "" {
@@ -563,7 +568,8 @@ func doForm(f ClienteForm) (*clientes.Cliente, map[string]string) {
 
 func paraServicoForm(s clientes.Servico) ServicoForm {
 	f := ServicoForm{ID: s.ID, Apelido: s.Apelido, CodigoTributacaoNacional: s.CodigoTributacaoNacional,
-		CodigoNBS: s.CodigoNBS, Descricao: s.Descricao, Padrao: s.Padrao}
+		CodigoNBS: s.CodigoNBS, Descricao: s.Descricao, Padrao: s.Padrao,
+		CIndOp: s.CIndOp, CST: s.CST, CClassTrib: s.CClassTrib}
 	f.ValorExibicao = "—"
 	if s.ValorPadrao != nil {
 		f.ValorPadrao = formato.Decimal(int64(*s.ValorPadrao))

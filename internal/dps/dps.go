@@ -99,6 +99,17 @@ type Tomador struct {
 	Email     string
 }
 
+// IBSCBS é o grupo de IBS/CBS que o emitente declara na DPS (Reforma
+// Tributária do Consumo): a Sefin calcula os valores a partir destes códigos.
+// Os códigos vêm das tabelas oficiais (pacote rtc).
+type IBSCBS struct {
+	// CIndOp é o indicador de operação (local de incidência), 6 dígitos.
+	CIndOp string
+	// CST do IBS/CBS (3 dígitos) e cClassTrib (6 dígitos).
+	CST        string
+	CClassTrib string
+}
+
 // Servico prestado.
 type Servico struct {
 	// CodigoTributacaoNacional é o cTribNac (6 dígitos; cabeleireiro = 060101).
@@ -125,6 +136,8 @@ type DPS struct {
 	Tomador          *Tomador
 	Servico          Servico
 	Valor            Centavos
+	// IBSCBS é opcional: sem ele a DPS sai sem o grupo (como até a etapa 14).
+	IBSCBS *IBSCBS
 }
 
 // ID monta o identificador de 45 posições da DPS:
@@ -287,6 +300,21 @@ func (d DPS) normalizar() (DPS, error) {
 		add("valor do serviço deve ser maior que zero")
 	}
 
+	if g := d.IBSCBS; g != nil {
+		if !soDigitos(g.CIndOp, 6) {
+			add("IBS/CBS: indicador de operação (cIndOp) deve ter 6 dígitos")
+		}
+		if !soDigitos(g.CST, 3) {
+			add("IBS/CBS: CST deve ter 3 dígitos")
+		}
+		if !soDigitos(g.CClassTrib, 6) {
+			add("IBS/CBS: classificação tributária (cClassTrib) deve ter 6 dígitos")
+		}
+		if s.CodigoNBS == "" {
+			add("IBS/CBS: informe o código NBS do serviço (o indicador de operação depende dela)")
+		}
+	}
+
 	if len(itens) > 0 {
 		return DPS{}, &ErroValidacao{Itens: itens}
 	}
@@ -320,11 +348,16 @@ type leiaute struct {
 	// nbsAntesDaDescricao: no pacote PRODREST-20261020 o cNBS vem antes do
 	// xDescServ em TCCServ; no de produção, depois.
 	nbsAntesDaDescricao bool
+	// ibscbsPRODREST: no PRODREST-20261020 o grupo IBSCBS não tem finNFSe (foi
+	// para infDPS) e o CST/cClassTrib ficam direto em valores/trib; na
+	// produção v1.01-20260209 o grupo traz finNFSe e os códigos vão em
+	// valores/trib/gIBSCBS.
+	ibscbsPRODREST bool
 }
 
 func leiautePara(amb ambiente.Ambiente) leiaute {
 	if amb == ambiente.ProducaoRestrita {
-		return leiaute{finNFSe: "0", nbsAntesDaDescricao: true}
+		return leiaute{finNFSe: "0", nbsAntesDaDescricao: true, ibscbsPRODREST: true}
 	}
 	return leiaute{}
 }
@@ -353,6 +386,32 @@ type infDPSXML struct {
 	Toma     *tomaXML   `xml:"toma,omitempty"`
 	Serv     servXML    `xml:"serv"`
 	Valores  valoresXML `xml:"valores"`
+	IBSCBS   *ibscbsXML `xml:"IBSCBS,omitempty"`
+}
+
+// ibscbsXML: ordem = TCRTCInfoIBSCBS. Os campos que só existem num dos
+// leiautes são omitempty (ver leiaute.ibscbsPRODREST).
+type ibscbsXML struct {
+	FinNFSe string           `xml:"finNFSe,omitempty"`
+	CIndOp  string           `xml:"cIndOp"`
+	IndDest string           `xml:"indDest"`
+	Valores ibscbsValoresXML `xml:"valores"`
+}
+
+type ibscbsValoresXML struct {
+	Trib ibscbsTribXML `xml:"trib"`
+}
+
+// ibscbsTribXML: PRODREST usa CST e cClassTrib direto; produção, o gIBSCBS.
+type ibscbsTribXML struct {
+	CST        string            `xml:"CST,omitempty"`
+	CClassTrib string            `xml:"cClassTrib,omitempty"`
+	GIBSCBS    *ibscbsSitClasXML `xml:"gIBSCBS,omitempty"`
+}
+
+type ibscbsSitClasXML struct {
+	CST        string `xml:"CST"`
+	CClassTrib string `xml:"cClassTrib"`
 }
 
 type prestXML struct {
@@ -473,6 +532,18 @@ func (d DPS) paraXML(id string) dpsXML {
 		inf.Valores.Trib.TotTrib.PTotTribSN = d.Prestador.PercentualTributosSN.Decimal()
 	} else {
 		inf.Valores.Trib.TotTrib.IndTotTrib = "0"
+	}
+	if g := d.IBSCBS; g != nil {
+		// indDest = 0: o destinatário é o próprio tomador (o app não tem
+		// destinatário diferente do tomador).
+		x := &ibscbsXML{CIndOp: g.CIndOp, IndDest: "0"}
+		if leiautePara(d.Ambiente).ibscbsPRODREST {
+			x.Valores.Trib.CST, x.Valores.Trib.CClassTrib = g.CST, g.CClassTrib
+		} else {
+			x.FinNFSe = "0" // NFS-e regular
+			x.Valores.Trib.GIBSCBS = &ibscbsSitClasXML{CST: g.CST, CClassTrib: g.CClassTrib}
+		}
+		inf.IBSCBS = x
 	}
 	if t := d.Tomador; t != nil {
 		inf.Toma = &tomaXML{XNome: t.Nome, Email: t.Email}

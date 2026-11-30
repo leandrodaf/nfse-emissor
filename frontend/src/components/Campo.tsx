@@ -18,24 +18,32 @@ type Props = {
   // Ao sair do campo (ex.: completar "85" → "85,00").
   completar?: (valor: string) => string
   inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email'
+  // Botão pequeno dentro do campo, à direita (ex.: mostrar a senha).
+  acao?: ReactNode
+  autoComplete?: string
 }
 
 // Rótulo + campo + mensagem de erro vinda do backend.
-export function Campo({ id, rotulo, valor, aoMudar, erro, dica, tipo = 'text', placeholder, autoFocus, mascara, completar, inputMode }: Props) {
+export function Campo({ id, rotulo, valor, aoMudar, erro, dica, tipo = 'text', placeholder, autoFocus, mascara, completar, inputMode, acao, autoComplete }: Props) {
   return (
     <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{rotulo}</Label>
-      <Input
-        id={id}
-        type={tipo}
-        value={valor}
-        placeholder={placeholder}
-        autoFocus={autoFocus}
-        aria-invalid={erro ? true : undefined}
-        inputMode={inputMode}
-        onChange={(e) => aoMudar(mascara ? mascara(e.target.value, valor) : e.target.value)}
-        onBlur={completar ? () => valor && completar(valor) !== valor && aoMudar(completar(valor)) : undefined}
-      />
+      <div className="relative">
+        <Input
+          autoComplete={autoComplete}
+          className={acao ? 'pr-9' : undefined}
+          id={id}
+          type={tipo}
+          value={valor}
+          placeholder={placeholder}
+          autoFocus={autoFocus}
+          aria-invalid={erro ? true : undefined}
+          inputMode={inputMode}
+          onChange={(e) => aoMudar(mascara ? mascara(e.target.value, valor) : e.target.value)}
+          onBlur={completar ? () => valor && completar(valor) !== valor && aoMudar(completar(valor)) : undefined}
+        />
+        {acao && <div className="absolute inset-y-0 right-1 flex items-center">{acao}</div>}
+      </div>
       {erro ? (
         <p className="text-destructive text-xs">{erro}</p>
       ) : dica ? (

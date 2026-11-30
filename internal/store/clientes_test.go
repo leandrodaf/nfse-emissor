@@ -105,6 +105,15 @@ func TestServicosEPadraoUnico(t *testing.T) {
 	if err := s.SalvarServico(ctx, dup); !errors.Is(err, ErrApelidoDuplicado) {
 		t.Fatalf("apelido repetido (sem diferenciar maiúsculas): %v", err)
 	}
+	// IBS/CBS vai e volta do banco.
+	escova.CIndOp, escova.CST, escova.CClassTrib, escova.CodigoNBS = "030101", "000", "000001", "126021000"
+	if err := s.SalvarServico(ctx, escova); err != nil {
+		t.Fatal(err)
+	}
+	if lista, _ := s.ListarServicos(ctx, c.ID); lista[0].CIndOp != "030101" || lista[0].CST != "000" ||
+		lista[0].CClassTrib != "000001" || lista[1].TemIBSCBS() {
+		t.Fatalf("IBS/CBS no banco: %+v", lista)
+	}
 	if err := s.RemoverServico(ctx, c.ID, corte.ID); err != nil {
 		t.Fatal(err)
 	}
