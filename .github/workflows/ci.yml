@@ -94,6 +94,17 @@ jobs:
         run: |
           mkdir -p pacote
           tar -czf pacote/nfse-emissor-linux-amd64.tar.gz -C build/bin nfse-emissor provadps
+          # Pacote .deb: instala em /opt/notefy, com ícone e atalho no menu de aplicativos.
+          versao="${GITHUB_REF_NAME#v}"; case "$versao" in [0-9]*) ;; *) versao="0.0.0~${GITHUB_SHA::7}";; esac
+          raiz=deb/notefy
+          install -Dm755 build/bin/nfse-emissor "$raiz/opt/notefy/nfse-emissor"
+          install -Dm644 build/linux/notefy.desktop "$raiz/usr/share/applications/notefy.desktop"
+          install -Dm644 build/appicon.png "$raiz/usr/share/pixmaps/notefy.png"
+          mkdir -p "$raiz/DEBIAN"
+          printf '%s\n' "Package: notefy" "Version: $versao" "Architecture: amd64" "Maintainer: Leandro Ferreira" \
+            "Depends: libgtk-3-0t64 | libgtk-3-0, libwebkit2gtk-4.1-0, libxml2" \
+            "Description: Notefy - emissão de NFS-e pelo Sistema Nacional" > "$raiz/DEBIAN/control"
+          dpkg-deb --root-owner-group --build "$raiz" "pacote/notefy_${versao}_amd64.deb"
 
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
@@ -149,10 +160,19 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-libxml2
             mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-nsis
 
       - name: MINGW64 no PATH (Windows)
         if: runner.os == 'Windows'
-        run: echo "$(cygpath -u '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin" >> "$GITHUB_PATH"
+        run: |
+          # Em formato do Windows: o Wails tira o CC ao gerar os bindings e usa o
+          # primeiro gcc do PATH, que tem que ser o do MSYS2 (não o de C:\mingw64).
+          echo "$(cygpath -w '${{ steps.msys2.outputs.msys2-location }}')\mingw64\bin" >> "$GITHUB_PATH"
+          # O runner traz o pkg-config.bat do Strawberry Perl na frente: usa o do MSYS2.
+          echo "PKG_CONFIG=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/pkg-config.exe" >> "$GITHUB_ENV"
+          # E o compilador do MSYS2 (o runner também traz um MinGW em C:\mingw64, que não combina com as bibliotecas do MSYS2).
+          echo "CC=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/gcc.exe" >> "$GITHUB_ENV"
+          echo "CXX=$(cygpath -m '${{ steps.msys2.outputs.msys2-location }}')/mingw64/bin/g++.exe" >> "$GITHUB_ENV"
 
       - name: Wails (binário em cache)
         id: wails
@@ -179,7 +199,9 @@ jobs:
         run: |
           ldflags="-X main.googleClientID=$GOOGLE_CLIENT_ID -X main.googleClientSecret=$GOOGLE_CLIENT_SECRET"
           # No Mac, binário universal: roda em Apple Silicon e em Intel.
-          if [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal -ldflags "$ldflags"; else wails build -ldflags "$ldflags"; fi
+          # Windows: também o instalador (NSIS): Arquivos de Programas, menu Iniciar e desinstalador.
+          if [ "$RUNNER_OS" = "Windows" ]; then export PATH="$(cygpath -u "$(dirname "$CC")"):$PATH"; command -v gcc; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then wails build -platform darwin/universal -ldflags "$ldflags"; else wails build -nsis -ldflags "$ldflags"; fi
           ext=""
           if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
           go build -o "build/bin/provadps$ext" ./cmd/provadps
@@ -209,9 +231,13 @@ jobs:
         run: |
           mkdir -p pacote
           if [ "$RUNNER_OS" = "Windows" ]; then
+            cp build/bin/nfse-emissor-amd64-installer.exe pacote/Notefy-instalador-windows.exe
             (cd build/bin && 7z a -tzip -mx=9 ../../pacote/nfse-emissor-windows-amd64.zip nfse-emissor.exe provadps.exe)
           else
-            ditto -c -k --keepParent build/bin/nfse-emissor.app pacote/nfse-emissor-macos-universal.zip
+            # Mac: Notefy.app num .dmg com o atalho da pasta Aplicativos (é só arrastar).
+            mkdir -p dmg && cp -R build/bin/nfse-emissor.app dmg/Notefy.app && ln -s /Applications dmg/Aplicativos
+            hdiutil create -volname "Notefy" -srcfolder dmg -ov -format UDZO pacote/Notefy-macos.dmg
+            ditto -c -k --keepParent dmg/Notefy.app pacote/Notefy-macos-universal.zip
             (cd build/bin && zip -9 ../../pacote/provadps-macos.zip provadps)
           fi
 

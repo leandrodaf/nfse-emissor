@@ -78,7 +78,7 @@ func (n *Nota) Normalizar(agora time.Time) clientes.ErrosCampo {
 		}
 	}
 	if n.Valor <= 0 {
-		erros["valor"] = "o valor deve ser maior que zero"
+		erros["valor"] = "informe o valor da nota"
 	}
 	n.Descricao = strings.TrimSpace(n.Descricao)
 	if utf8.RuneCountInString(n.Descricao) > 2000 {

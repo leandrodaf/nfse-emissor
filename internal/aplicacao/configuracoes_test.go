@@ -108,7 +108,7 @@ func TestContaDeEmail(t *testing.T) {
 	if r := c.app.TestarEmail(); !r.OK {
 		t.Fatalf("teste: %+v", r)
 	}
-	if cx := smtp.Caixa(); len(cx) != 1 || cx[0].Para[0] != "ana@example.com" || !strings.Contains(cx[0].Dados, "Teste do Emissor") {
+	if cx := smtp.Caixa(); len(cx) != 1 || cx[0].Para[0] != "ana@example.com" || !strings.Contains(cx[0].Dados, "Notefy") {
 		t.Fatalf("caixa: %+v", cx)
 	}
 	smtp.Senha = "trocada"

@@ -28,14 +28,20 @@ func TestEntrarComGoogleEmailEDrive(t *testing.T) {
 	if i := c.app.ContaGoogle(); !i.Disponivel || i.Conectado {
 		t.Fatalf("antes: %+v", i)
 	}
+	if p, _ := c.app.PrimeirosPassos(); len(p.Passos) != 3 || p.Passos[0].Chave != "google" || p.Passos[0].Feito {
+		t.Fatalf("primeiros passos começam pela conta Google: %+v", p.Passos)
+	}
 	r := c.app.EntrarComGoogle()
 	if !r.OK || !strings.Contains(r.Titulo, "ana@gmail.com") {
 		t.Fatalf("entrar: %+v", r)
 	}
+	if p, _ := c.app.PrimeirosPassos(); !p.Passos[0].Feito || !p.Passos[1].Feito || p.Pendentes != 1 {
+		t.Fatalf("depois do Google, só falta a senha de backup: %+v", p)
+	}
 	if i := c.app.ContaGoogle(); !i.Conectado || !i.UsaEmail || !i.UsaDrive || i.Email != "ana@gmail.com" {
 		t.Fatalf("depois: %+v", i)
 	}
-	if len(g.Enviados) != 1 || !strings.Contains(string(g.Enviados[0]), "Teste do Emissor") {
+	if len(g.Enviados) != 1 || !strings.Contains(string(g.Enviados[0]), "Notefy") {
 		t.Fatalf("e-mail de teste pela Gmail API: %d", len(g.Enviados))
 	}
 	// Backup direto no Drive, só com a senha de backup.

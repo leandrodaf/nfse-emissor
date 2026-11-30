@@ -68,6 +68,33 @@ export default function App() {
     atualizar()
   }
 
+  // Atalhos: menus nativos do Mac (evento "menu:ir") e Ctrl/⌘ + 1–4, vírgula e L.
+  const cofreAberto = Boolean(estado?.cofreAberto && !estado.primeirosPassos)
+  useEffect(() => {
+    if (!cofreAberto) return
+    const ir = (destino: string) => {
+      if (destino === 'bloquear') void bloquear()
+      else navegar({ nome: destino } as Tela)
+    }
+    const desligar = EventsOn('menu:ir', ir)
+    const mapa: Record<string, string> = { '1': 'clientes', '2': 'envios', '3': 'historico', '4': 'honorarios', ',': 'configuracoes', l: 'bloquear' }
+    const tecla = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      const destino = mapa[e.key.toLowerCase()]
+      if (destino) {
+        e.preventDefault()
+        ir(destino)
+      }
+    }
+    window.addEventListener('keydown', tecla)
+    return () => {
+      desligar()
+      window.removeEventListener('keydown', tecla)
+    }
+    // bloquear é recriada a cada render; a referência mais recente basta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cofreAberto, navegar])
+
   let conteudo
   if (!estado) {
     conteudo = null
@@ -81,7 +108,7 @@ export default function App() {
       </div>
     )
   } else if (!estado.cofreAberto) {
-    conteudo = <TelaCofre criado={estado.cofreCriado} aoAbrir={atualizar} />
+    conteudo = <TelaCofre criado={estado.cofreCriado} touchId={estado.touchId} aoAbrir={atualizar} />
   } else if (estado.primeirosPassos) {
     conteudo = <PrimeirosPassos aoConcluir={atualizar} />
   } else {
@@ -98,7 +125,7 @@ export default function App() {
 
   return (
     <div className="flex h-svh overflow-hidden">
-      {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} versao={estado?.versao ?? ''} mac={mac} />}
+      {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} mac={mac} />}
       <div className={cn('flex min-w-0 flex-1 flex-col', comMenu ? 'bg-background' : 'bg-[var(--janela)]')}>
         <FaixaAmbiente ambiente={estado?.ambiente} />
         {/* Barra de ferramentas: arrasta a janela, voltar, caminho e abas do cliente. */}
@@ -125,7 +152,7 @@ export default function App() {
               )}
             </>
           ) : (
-            <span className="text-[13px] font-semibold">Emissor NFS-e</span>
+            <span className="text-[13px] font-semibold">Notefy</span>
           )}
         </header>
         {estado?.cofreAberto && <AvisoConexao />}

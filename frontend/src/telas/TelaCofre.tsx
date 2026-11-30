@@ -1,5 +1,7 @@
-import { ArchiveRestore, LockKeyhole, ShieldCheck } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { ArchiveRestore, Fingerprint } from 'lucide-react'
+
+import icone from '@/assets/icone.png'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { Campo } from '@/components/Campo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -10,17 +12,34 @@ import { lerComoDataURL } from '@/lib/arquivo'
 
 type Props = {
   criado: boolean
+  // Destravar com digital ligado (Mac com Touch ID).
+  touchId?: boolean
   aoAbrir: () => void
 }
 
 // Primeiro uso: cria a senha mestra. Depois: pede a senha para destravar.
-export function TelaCofre({ criado, aoAbrir }: Props) {
+export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
   const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
   const [erros, setErros] = useState<Record<string, string>>({})
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [restaurando, setRestaurando] = useState(false)
+
+  // Touch ID: pede a digital assim que a tela abre (uma vez); o botão tenta de novo.
+  const pediu = useRef(false)
+  const comDigital = useCallback(async () => {
+    setErro('')
+    const r = await api.DestravarComTouchID()
+    if (r.ok) aoAbrir()
+    else if (r.erro && !r.erro.includes('não foi confirmada')) setErro(r.erro)
+  }, [aoAbrir])
+  useEffect(() => {
+    if (criado && touchId && !pediu.current) {
+      pediu.current = true
+      void comDigital()
+    }
+  }, [criado, touchId, comDigital])
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -42,10 +61,8 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
       <Card className="w-full max-w-sm rounded-2xl py-6 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.25),0_0_0_0.5px_rgb(0_0_0/0.08)]">
         <CardHeader className="items-center text-center">
           {/* Ícone do app no estilo dos ícones do macOS. */}
-          <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-[18px] bg-gradient-to-b from-[#3b9bff] to-[#0062e6] text-white shadow-[0_6px_16px_-4px_rgb(0_98_230/0.55),inset_0_1px_0_rgb(255_255_255/0.35)]">
-            {criado ? <LockKeyhole className="size-8" strokeWidth={1.8} /> : <ShieldCheck className="size-8" strokeWidth={1.8} />}
-          </div>
-          <CardTitle className="text-[17px]">{criado ? 'Emissor NFS-e bloqueado' : 'Crie a senha mestra'}</CardTitle>
+          <img src={icone} alt="" className="mx-auto mb-2 size-20" draggable={false} />
+          <CardTitle className="text-[17px]">{criado ? 'Notefy está bloqueado' : 'Crie a senha mestra'}</CardTitle>
           <CardDescription>
             {criado
               ? 'Digite a senha mestra para abrir os clientes e certificados.'
@@ -73,6 +90,11 @@ export function TelaCofre({ criado, aoAbrir }: Props) {
             <Button type="submit" disabled={enviando}>
               {criado ? 'Abrir' : 'Criar e abrir'}
             </Button>
+            {criado && touchId && (
+              <Button type="button" variant="outline" onClick={comDigital}>
+                <Fingerprint /> Destravar com Touch ID
+              </Button>
+            )}
             {!criado && (
               <Button type="button" variant="ghost" onClick={() => setRestaurando(true)}>
                 <ArchiveRestore /> Já usava em outro computador? Restaurar um backup

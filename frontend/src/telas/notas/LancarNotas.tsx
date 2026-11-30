@@ -98,14 +98,14 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
       </p>
 
       <div className="rounded-lg border">
-        <Table>
+        <Table className="min-w-[960px] table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead className="w-32">Data</TableHead>
-              <TableHead className="w-28">Valor</TableHead>
-              <TableHead className="w-36">Serviço</TableHead>
+              <TableHead className="w-[112px]">Data</TableHead>
+              <TableHead className="w-[132px] text-right">Valor</TableHead>
+              <TableHead className="w-[150px]">Serviço</TableHead>
               <TableHead>Descrição (vazio = padrão)</TableHead>
-              <TableHead className="w-40">CPF/CNPJ</TableHead>
+              <TableHead className="w-[170px]">CPF/CNPJ</TableHead>
               <TableHead>Nome do tomador</TableHead>
               <TableHead className="w-10" />
             </TableRow>
@@ -207,7 +207,7 @@ function LinhaNota({
         aria-invalid={erros[campo] ? true : undefined}
         className={cn('h-8', props.className)}
       />
-      {erros[campo] && <span className="text-destructive text-xs leading-tight">{erros[campo]}</span>}
+      {erros[campo] && <span className="text-destructive text-[11px] leading-tight break-words whitespace-normal">{erros[campo]}</span>}
     </div>
   )
 
@@ -223,7 +223,7 @@ function LinhaNota({
         <TableCell className="align-top">{celula('valor', { placeholder: '85,00', className: 'text-right', ref: nova ? primeiro : undefined })}</TableCell>
         <TableCell className="align-top">
           <select
-            className="border-input h-8 w-full rounded-md border bg-transparent px-2 text-sm"
+            className="border-input h-8 w-full rounded-md border bg-background px-2 text-[13px] shadow-xs"
             value={linha.servicoId}
             onChange={(e) => mudar('servicoId', e.target.value)}
             onKeyDown={teclar}

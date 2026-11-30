@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Notefy
+GenericName=Emissor de NFS-e
+Comment=Emissão de NFS-e pelo Sistema Nacional
+Exec=/opt/notefy/nfse-emissor
+Icon=notefy
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=nfse-emissor

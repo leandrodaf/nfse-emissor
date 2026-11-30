@@ -58,6 +58,9 @@ type TelaConfiguracoes struct {
 	Segurancas       []Opcao           `json:"segurancas"`
 	EmailConfigurado bool              `json:"emailConfigurado"`
 	Versao           string            `json:"versao"`
+	Nome             string            `json:"nome"`
+	Autor            string            `json:"autor"`
+	AutorURL         string            `json:"autorUrl"`
 	PastaDados       string            `json:"pastaDados"`
 	// Aviso do simulador: nada vai para o governo nem por e-mail.
 	Simulador string `json:"simulador"`
@@ -69,7 +72,7 @@ func (a *App) Configuracoes() (*TelaConfiguracoes, error) {
 		return nil, err
 	}
 	ctx := a.ctx
-	t := &TelaConfiguracoes{Clientes: []AmbienteCliente{}, Versao: a.cfg.Versao, PastaDados: a.pasta,
+	t := &TelaConfiguracoes{Clientes: []AmbienteCliente{}, Versao: a.cfg.Versao, PastaDados: a.pasta, Nome: NomeApp, Autor: Autor, AutorURL: AutorURL,
 		Segurancas: []Opcao{{Valor: email.SSL, Rotulo: "SSL (porta 465)"}, {Valor: email.STARTTLS, Rotulo: "STARTTLS (porta 587)"}}}
 	if a.cfg.RotuloAmbiente != "" {
 		t.Simulador = "Simulador ligado: a produção também é simulada e os resumos aos clientes ficam na pasta emails-simulados, dentro da pasta de dados. O e-mail de teste sai de verdade, só para você."
@@ -296,8 +299,8 @@ func (a *App) TestarEmail() ResultadoConexao {
 	if err != nil || !c.Configurada() {
 		return ResultadoConexao{Titulo: "Configure a conta de e-mail primeiro", Detalhes: []string{"Preencha e salve os dados do SMTP."}}
 	}
-	m := email.Mensagem{Para: []string{c.Remetente}, Assunto: "Teste do Emissor NFS-e",
-		Texto: "Este é um e-mail de teste enviado pelo Emissor NFS-e.\n\nSe chegou, a conta está pronta para mandar os resumos aos clientes.\n"}
+	m := email.Mensagem{Para: []string{c.Remetente}, Assunto: "Teste do " + NomeApp,
+		Texto: "Este é um e-mail de teste enviado pelo " + NomeApp + ".\n\nSe chegou, a conta está pronta para mandar os resumos aos clientes.\n"}
 	if err := a.despachar(ctx, c, m, true); err != nil {
 		return ResultadoConexao{Titulo: "O e-mail não foi enviado", Detalhes: []string{err.Error()}}
 	}

@@ -338,14 +338,23 @@ func TestEventosParaATela(t *testing.T) {
 	c.iniciar()
 	id := c.lancar(cli, 1)[0]
 	c.esperar("emitida", c.estado(id, notas.Emitida))
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var estados []string
-	for _, e := range c.evento {
-		if e.NotaID == id {
-			estados = append(estados, e.Estado)
+	// A nota é gravada como emitida antes de o evento sair: espera o evento.
+	estadosDaNota := func() []string {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		var l []string
+		for _, e := range c.evento {
+			if e.NotaID == id {
+				l = append(l, e.Estado)
+			}
 		}
+		return l
 	}
+	c.esperar("evento emitida", func() bool {
+		l := estadosDaNota()
+		return len(l) > 0 && l[len(l)-1] == "emitida"
+	})
+	estados := estadosDaNota()
 	if strings.Join(estados, ",") != "assinando,enviando,emitida" {
 		t.Fatalf("eventos: %v", estados)
 	}

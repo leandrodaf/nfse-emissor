@@ -1,6 +1,10 @@
-# nfse-emissor
+# Notefy
 
 Aplicativo desktop (Wails + Go) para escritório de contabilidade emitir NFS-e de vários clientes pela API do Emissor Nacional da NFS-e.
+
+Criado por **Leandro Ferreira** — [github.com/leandrodaf](https://github.com/leandrodaf).
+
+> O nome na tela é "Notefy"; os nomes internos (repositório, binário, pasta de dados e entrada no cofre do sistema) continuam `nfse-emissor` para não perder dados de quem já usa.
 
 ## O que faz
 
@@ -41,6 +45,8 @@ internal/documentos    PDF da nota (DANFSe com QR code), demonstrativo do honor�
 internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
+internal/biometria     Touch ID no macOS (LocalAuthentication); nos outros sistemas não existe
+internal/conexao       percebe quando cai a internet (as filas esperam e retomam sozinhas)
 internal/backup        cópia cifrada (Argon2id + AES-GCM) do banco e da chave do cofre, retenção e destinos
 internal/google        "Entrar com Google" (OAuth com PKCE), envio pela Gmail API e backup no Drive (drive.file)
 internal/honorario     cálculo do honorário por faixa (plano com vigência, quem conta, ajustes)
@@ -59,6 +65,14 @@ internal/xsd           validação nos esquemas oficiais embutidos (libxml2 via 
 internal/sefin         cliente mTLS da API Sefin Nacional
 internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
 ```
+
+## Instalar
+
+Os pacotes saem do CI a cada release (tag `v*`):
+
+- **macOS**: `Notefy-macos.dmg` — abra e arraste o Notefy para a pasta Aplicativos (binário universal: Apple Silicon e Intel). Sem assinatura da Apple, na primeira vez abra com clique direito → Abrir.
+- **Windows**: `Notefy-instalador-windows.exe` — instala em Arquivos de Programas\Notefy, com atalho no menu Iniciar e na área de trabalho, e desinstalador no Painel de Controle.
+- **Linux (Ubuntu/Debian)**: `notefy_<versão>_amd64.deb` — `sudo apt install ./notefy_*.deb`; o Notefy aparece no menu de aplicativos.
 
 ## Login do Google (opcional)
 
@@ -186,5 +200,17 @@ Em desenvolvimento.
   duzentos, "85.50" é oitenta e cinco e cinquenta, formas ambíguas são
   recusadas, nada de dígito descartado em silêncio), médias em inteiros com
   arredondamento, e máscaras em todos os campos (dinheiro, CPF/CNPJ inclusive
-  alfanumérico, data, telefone, percentual, códigos numéricos).
+  alfanumérico, data, telefone, percentual, códigos numéricos); dinheiro no
+  modelo caixa eletrônico (os dígitos entram pelos centavos).
+- Etapa 11: plano padrão de honorário do escritório; cada cliente segue o
+  padrão ou tem plano próprio (com vigência).
+- Etapa 12: sem internet — aviso na tela; ela continua lançando e revisando, e
+  notas, e-mails e backup no Drive esperam sem gastar tentativas e saem
+  sozinhos quando a conexão volta.
+- Etapa 13: design de app nativo — fonte, cores e controles no padrão do
+  macOS, barra lateral translúcida, barra de ferramentas arrastável, modo
+  escuro automático, janela com vidro no Mac e Mica no Windows.
+- Etapa 14: nome Notefy, ícone e créditos; menus nativos e atalhos;
+  instaladores (dmg, NSIS, deb); "Entrar com Google" no início; destravar
+  com Touch ID no Mac.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	goruntime "runtime"
 	"slices"
+	"strings"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -28,7 +29,7 @@ import (
 )
 
 // Versao do aplicativo; também vai no campo verAplic da DPS.
-const Versao = "0.2.0"
+const Versao = "1.0.0"
 
 // Credenciais do "Entrar com Google" (app de computador no Google Cloud). Vêm
 // do build (-ldflags "-X main.googleClientID=… -X main.googleClientSecret=…",
@@ -96,11 +97,15 @@ func main() {
 	app := aplicacao.Nova(cfg)
 
 	err := wails.Run(&options.App{
-		Title:     "Emissor NFS-e",
-		Width:     1180,
-		Height:    780,
-		MinWidth:  900,
-		MinHeight: 600,
+		Title:     aplicacao.NomeApp,
+		Width:     1240,
+		Height:    820,
+		MinWidth:  980,
+		MinHeight: 640,
+		// Menus nativos no Mac (app, Editar, Ir, Janela) com atalhos.
+		Menu: menuDoApp(&ctxJanela),
+		// Fechar com notas na fila pergunta antes (caixa de diálogo do sistema).
+		OnBeforeClose: confirmarFechar(app),
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
@@ -111,12 +116,15 @@ func main() {
 		// no conteúdo (como Finder, Mail e Notas), janela translúcida e tema do
 		// sistema (claro/escuro).
 		Mac: &mac.Options{
-			TitleBar:             mac.TitleBarHiddenInset(),
+			TitleBar: mac.TitleBarHiddenInset(),
+			Preferences: &mac.Preferences{
+				FullscreenEnabled: mac.Enabled,
+			},
 			WebviewIsTransparent: true,
 			WindowIsTranslucent:  true,
 			About: &mac.AboutInfo{
-				Title:   "Emissor NFS-e",
-				Message: "Versão " + Versao + "\nEmissão de NFS-e pelo Sistema Nacional.",
+				Title:   aplicacao.NomeApp,
+				Message: "Versão " + Versao + "\nEmissão de NFS-e pelo Sistema Nacional.\n\nCriado por " + aplicacao.Autor + "\n" + aplicacao.AutorURL,
 			},
 		},
 		// Windows 11: material Mica (o equivalente ao vidro do Mac) e tema do sistema.
@@ -127,7 +135,8 @@ func main() {
 			Theme:                windows.SystemDefault,
 		},
 		Linux: &linux.Options{
-			ProgramName: "nfse-emissor",
+			ProgramName:      "nfse-emissor",
+			WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand,
 		},
 		// Uma janela só: duas instâncias teriam duas filas e poderiam duplicar
 		// numeração (risco nº 1 da spec). A segunda só traz a primeira para frente.
@@ -166,6 +175,13 @@ func configurarDesenvolvimento(cfg *aplicacao.Config) error {
 	}
 	oficial := icpbrasil.Oficial()
 	cfg.ICP = icpbrasil.NovoConjunto(slices.Concat(oficial.Raizes(), []*x509.Certificate{ac.Cert}), oficial.Intermediarias())
+	// Login do Google no perfil dev: credenciais num arquivo só do usuário,
+	// fora do repositório (<pasta dev>/google-oauth.env, permissão 600).
+	if cfg.Google.ClientID == "" {
+		if id, segredo := lerCredenciaisGoogle(filepath.Join(pasta, "google-oauth.env")); id != "" {
+			cfg.Google = google.Credenciais{ClientID: id, ClientSecret: segredo}
+		}
+	}
 	if os.Getenv("NFSE_EMISSOR_SIMULAR") == "1" {
 		gov := simulador.Novo()
 		cfg.OpcoesSefin = gov.Opcoes
@@ -195,4 +211,25 @@ func corDeFundo() *options.RGBA {
 		return &options.RGBA{R: 255, G: 255, B: 255, A: 255}
 	}
 	return &options.RGBA{R: 0, G: 0, B: 0, A: 0}
+}
+
+// lerCredenciaisGoogle lê NFSE_EMISSOR_GOOGLE_CLIENT_ID/SECRET de um arquivo KEY=VALOR.
+func lerCredenciaisGoogle(arquivo string) (id, segredo string) {
+	b, err := os.ReadFile(arquivo)
+	if err != nil {
+		return "", ""
+	}
+	for _, linha := range strings.Split(string(b), "\n") {
+		chave, valor, ok := strings.Cut(strings.TrimSpace(linha), "=")
+		if !ok {
+			continue
+		}
+		switch chave {
+		case "NFSE_EMISSOR_GOOGLE_CLIENT_ID":
+			id = strings.TrimSpace(valor)
+		case "NFSE_EMISSOR_GOOGLE_CLIENT_SECRET":
+			segredo = strings.TrimSpace(valor)
+		}
+	}
+	return id, segredo
 }
