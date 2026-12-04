@@ -59,10 +59,13 @@ internal/store         SQLite: numeração, DPS e histórico, com travas de idem
 O app roda em Linux, macOS e Windows. A validação XSD usa a libxml2 via cgo,
 então cada sistema precisa de um compilador C.
 
-O CI (`.github/workflows/ci.yml`) foi feito para gastar pouco: em todo PR roda só
-o Linux. macOS e Windows rodam quando sai uma release (tag `v*`), que também anexa
-os binários dos três sistemas à release do GitHub, ou quando alguém dispara na mão
-em Actions → CI → Run workflow.
+O CI (`.github/workflows/ci.yml`) roda em todo PR, na `main`, nas tags `v*` e no
+disparo manual. Os jobs correm em paralelo: verificações (gofmt, vet, actionlint,
+zizmor), testes com `-race` divididos em partes, o app no Linux, macOS e Windows e
+a edição da loja. A única verificação obrigatória da `main` é **CI ok**, que também
+passa em PR só de documentação. Na tag, os pacotes vão para a release com
+`SHA256SUMS.txt` e atestação de procedência. CodeQL, Scorecard e Dependabot
+completam a segurança.
 
 **Linux (Ubuntu/Debian)**
 
