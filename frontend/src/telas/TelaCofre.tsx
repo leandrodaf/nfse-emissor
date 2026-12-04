@@ -15,11 +15,14 @@ type Props = {
   criado: boolean
   // Destravar com digital ligado (Mac com Touch ID).
   touchId?: boolean
+  // Há uma equipe: cada pessoa entra com o próprio login e senha.
+  equipe?: boolean
   aoAbrir: () => void
 }
 
 // Primeiro uso: cria a senha mestra. Depois: pede a senha para destravar.
-export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
+export function TelaCofre({ criado, touchId, equipe, aoAbrir }: Props) {
+  const [login, setLogin] = useState('')
   const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
   const [visivel, setVisivel] = useState(false)
@@ -52,7 +55,7 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
     e.preventDefault()
     setEnviando(true)
     try {
-      const r = criado ? await api.AbrirCofre(senha) : await api.CriarCofre(senha, confirmacao)
+      const r = !criado ? await api.CriarCofre(senha, confirmacao) : equipe ? await api.Entrar(login, senha) : await api.AbrirCofre(senha)
       setErros(r.erros ?? {})
       setErro(r.erro ?? '')
       if (r.ok) aoAbrir()
@@ -87,21 +90,24 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
           <img src={icone} alt="" className="mx-auto mb-2 size-20" draggable={false} />
           <CardTitle className="text-[17px]">{criado ? 'Notefy está bloqueado' : 'Crie a senha mestra'}</CardTitle>
           <CardDescription className="text-balance">
-            {criado
-              ? 'Digite a senha mestra para abrir os clientes e certificados.'
-              : 'Ela protege os certificados dos clientes neste computador. Guarde num gerenciador de senhas: sem ela, os certificados precisam ser importados de novo.'}
+            {criado && equipe
+              ? 'Entre com o seu login e a sua senha. A pessoa da senha mestra pode deixar o login em branco.'
+              : criado
+                ? 'Digite a senha mestra para abrir os clientes e certificados.'
+                : 'Ela protege os certificados dos clientes neste computador. Guarde num gerenciador de senhas: sem ela, os certificados precisam ser importados de novo.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
           <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={enviar}>
+            {criado && equipe && <Campo id="login" rotulo="Login" valor={login} aoMudar={setLogin} erro={erros.login} autoFocus autoComplete="username" />}
             <Campo
               id="senha"
-              rotulo="Senha mestra"
+              rotulo={criado && equipe ? 'Senha' : 'Senha mestra'}
               tipo={tipo}
               valor={senha}
               aoMudar={setSenha}
               erro={erros.senha}
-              autoFocus
+              autoFocus={!(criado && equipe)}
               acao={olho}
               autoComplete={criado ? 'current-password' : 'new-password'}
               dica={!criado && minimo > 0 ? <Requisito ok={tamanhoOk}>Pelo menos {minimo} caracteres</Requisito> : undefined}
@@ -126,7 +132,7 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
             <Button type="submit" disabled={enviando || senha === ''}>
               {enviando ? (criado ? 'Abrindo…' : 'Criando…') : criado ? 'Abrir' : 'Criar e abrir'}
             </Button>
-            {criado && touchId && (
+            {criado && touchId && !login && (
               <Button type="button" variant="outline" className="h-auto min-h-7 py-1 whitespace-normal" onClick={comDigital}>
                 <Fingerprint /> Destravar com Touch ID
               </Button>

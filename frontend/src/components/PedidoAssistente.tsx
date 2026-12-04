@@ -10,8 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api, type aplicacao } from '@/lib/backend'
-
-import { EventsOn, WindowShow, WindowUnminimise } from '../../wailsjs/runtime/runtime'
+import { ouvir, trazerJanela } from '@/lib/plataforma'
 
 // Evento do backend quando o assistente pede (ou deixa de pedir) uma emissão (aplicacao.EventoAssistente).
 const EVENTO_ASSISTENTE = 'assistente:pedido'
@@ -24,16 +23,13 @@ export function PedidoAssistente() {
   const carregar = useCallback(() => {
     api.PedidosDoAssistente().then((lista) => {
       setPedidos((antes) => {
-        if (lista.length > antes.length) {
-          WindowUnminimise()
-          WindowShow()
-        }
+        if (lista.length > antes.length) trazerJanela()
         return lista
       })
     })
   }, [])
   useEffect(carregar, [carregar])
-  useEffect(() => EventsOn(EVENTO_ASSISTENTE, carregar), [carregar])
+  useEffect(() => ouvir(EVENTO_ASSISTENTE, carregar), [carregar])
 
   const p = pedidos[0]
   if (!p) return null

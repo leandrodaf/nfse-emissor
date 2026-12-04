@@ -5,6 +5,7 @@ import icone from '@/assets/icone.png'
 import { FilaStatus } from '@/components/FilaStatus'
 import { RodapeBackup } from '@/components/RodapeBackup'
 import type { Navegar, Tela } from '@/lib/navegacao'
+import { usePessoa, usePode } from '@/lib/pessoa'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -18,6 +19,8 @@ type Props = {
 // janela), itens com ícone, o selecionado em destaque, e embaixo o que é do app.
 export function BarraLateral({ tela, navegar, bloquear, mac }: Props) {
   const areaDoCliente = 'id' in tela
+  const pessoa = usePessoa()
+  const honorarios = usePode('honorarios')
   return (
     <aside className="bg-sidebar text-sidebar-foreground flex w-56 shrink-0 flex-col border-r border-[var(--sidebar-border)]">
       {/* Topo arrastável: no Mac fica ao lado dos botões da janela. */}
@@ -39,9 +42,11 @@ export function BarraLateral({ tela, navegar, bloquear, mac }: Props) {
           Histórico
         </Item>
         <Secao>Escritório</Secao>
-        <Item icone={<Wallet />} ativo={tela.nome === 'honorarios'} onClick={() => navegar({ nome: 'honorarios' })}>
-          Honorários
-        </Item>
+        {honorarios && (
+          <Item icone={<Wallet />} ativo={tela.nome === 'honorarios'} onClick={() => navegar({ nome: 'honorarios' })}>
+            Honorários
+          </Item>
+        )}
         <Item icone={<Settings />} ativo={tela.nome === 'configuracoes'} onClick={() => navegar({ nome: 'configuracoes' })}>
           Configurações
         </Item>
@@ -49,6 +54,11 @@ export function BarraLateral({ tela, navegar, bloquear, mac }: Props) {
       <div className="mt-auto grid gap-1 px-2.5 pb-3">
         <FilaStatus aoAbrir={() => navegar({ nome: 'envios' })} />
         <RodapeBackup aoAbrir={() => navegar({ nome: 'configuracoes' })} />
+        {pessoa && (
+          <div className="text-muted-foreground truncate px-2 pt-1 text-[11px]" title={`${pessoa.nome} · ${pessoa.papelRotulo}`}>
+            {pessoa.nome} · {pessoa.papelRotulo}
+          </div>
+        )}
         <Item icone={<Lock />} ativo={false} onClick={bloquear}>
           Bloquear
         </Item>
