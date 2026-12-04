@@ -12,7 +12,9 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 )
 
-func dia(a int, m time.Month, d int) time.Time { return time.Date(a, m, d, 12, 0, 0, 0, dps.FusoBrasilia) }
+func dia(a int, m time.Month, d int) time.Time {
+	return time.Date(a, m, d, 12, 0, 0, 0, dps.FusoBrasilia)
+}
 
 func modelo() Modelo {
 	return Modelo{ID: 1, ClienteID: 7, Nome: "Aluguel", TomadorDoc: "52998224725", TomadorNome: "Maria Souza",
