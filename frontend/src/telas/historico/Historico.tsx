@@ -122,7 +122,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
               <TableRow>
                 <TableCell colSpan={clienteFixo ? 6 : 7} className="text-right text-sm">
                   {plural(tela.quantidade, 'nota', 'notas')} · emitido {tela.totalEmitido}
-                  {tela.canceladas > 0 && ` · ${tela.canceladas} canceladas (${tela.totalCancelado})`}
+                  {tela.canceladas > 0 && ` · ${plural(tela.canceladas, 'cancelada', 'canceladas')} (${tela.totalCancelado})`}
                 </TableCell>
               </TableRow>
             </TableFooter>
