@@ -1,5 +1,6 @@
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { toast } from 'sonner'
 
 import { AvisoConexao } from '@/components/AvisoConexao'
 import { BarraCliente } from '@/components/BarraCliente'
@@ -11,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { api, type aplicacao } from '@/lib/backend'
+import { pedirFoco } from '@/lib/foco'
 import { clienteDa, mesmaTela, type Tela } from '@/lib/navegacao'
 import { cn } from '@/lib/utils'
 import { CadastroCliente } from '@/telas/cliente/CadastroCliente'
@@ -26,7 +28,11 @@ import { Revisao } from '@/telas/notas/Revisao'
 import { PrimeirosPassos } from '@/telas/PrimeirosPassos'
 import { TelaCofre } from '@/telas/TelaCofre'
 
-import { EventsOn } from '../wailsjs/runtime/runtime'
+import { EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'
+
+// Evento do backend quando o assistente pede para abrir uma tela (aplicacao.EventoAbrir).
+const EVENTO_ABRIR = 'assistente:abrir'
+type AberturaTela = { tela: string; clienteId: number; aba: string; secao: string; motivo: string }
 
 const INICIO: Tela = { nome: 'clientes' }
 
@@ -94,6 +100,24 @@ export default function App() {
     }
     // bloquear é recriada a cada render; a referência mais recente basta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cofreAberto, navegar])
+
+  // O assistente de IA pediu para abrir uma tela (ex.: importar o certificado):
+  // o Notefy vem para a frente já no lugar certo, com o aviso do que fazer.
+  useEffect(() => {
+    if (!cofreAberto) return
+    return EventsOn(EVENTO_ABRIR, (a: AberturaTela) => {
+      WindowUnminimise()
+      WindowShow()
+      pedirFoco({ aba: a.aba || undefined, secao: a.secao || undefined })
+      const id = a.clienteId
+      if (a.tela === 'cadastro' || a.tela === 'lancar' || a.tela === 'revisao' || a.tela === 'resultado') {
+        if (id) navegar({ nome: a.tela, id } as Tela)
+      } else {
+        navegar({ nome: a.tela } as Tela)
+      }
+      if (a.motivo) toast(a.motivo, { icon: <Sparkles className="size-4 text-violet-500" />, duration: 20_000, description: 'Pedido do assistente de IA' })
+    })
   }, [cofreAberto, navegar])
 
   let conteudo

@@ -1,4 +1,4 @@
-import { Bot, Check, Copy, Eye, FilePen, MessageSquare, PlugZap, RefreshCw, Send, ShieldCheck, Sparkles, Unplug } from 'lucide-react'
+import { Bot, Check, Copy, Eye, FilePen, MessageSquare, PlugZap, RefreshCw, Send, Settings2, ShieldCheck, Sparkles, Unplug } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -10,11 +10,13 @@ import { Label } from '@/components/ui/label'
 import { api, type aplicacao } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
-const iconesNivel: Record<string, typeof Eye> = { consultar: Eye, lancar: FilePen, emitir: Send }
+const iconesNivel: Record<string, typeof Eye> = { consultar: Eye, lancar: FilePen, emitir: Send, configurar: Settings2 }
 const detalheNivel: Record<string, string> = {
   consultar: 'Responde perguntas sobre clientes, notas, histórico e fila. Não muda nada.',
   lancar: 'Também cria e corrige rascunhos a partir de conversas. Quem emite é você, pela Revisão.',
   emitir: 'Também pede a emissão, sempre com a sua confirmação. Bloqueios e perguntas da revisão continuam valendo.',
+  configurar:
+    'Também cadastra clientes, serviços, planos e e-mails pela conversa. Senhas e certificados você digita no Notefy; ir para produção você confirma aqui.',
 }
 const detalheEmissao: Record<string, string> = {
   app: 'O Notefy aparece na frente com o resumo do lote; nada sai sem o seu clique aqui.',
@@ -48,7 +50,8 @@ export function SecaoAssistente() {
   if (!tela || !f) return null
 
   const mudou = JSON.stringify(f) !== JSON.stringify(tela.config)
-  const pedeSenha = f.ligado && f.nivel === 'emitir' && f.emissao === 'chat' && (tela.config.emissao !== 'chat' || tela.config.nivel !== 'emitir')
+  const emite = (n: string) => n === 'emitir' || n === 'configurar'
+  const pedeSenha = f.ligado && emite(f.nivel) && f.emissao === 'chat' && (tela.config.emissao !== 'chat' || !emite(tela.config.nivel))
 
   async function salvar(cfg: aplicacao.ConfigAssistente) {
     setOcupado(true)
@@ -96,7 +99,7 @@ export function SecaoAssistente() {
         </CardTitle>
         <CardDescription>
           Cole uma conversa do WhatsApp no Claude (ou outro assistente compatível com MCP) e ele lança as notas aqui, pergunta o que estiver em dúvida e pede a emissão
-          para você confirmar.
+          para você confirmar. Ele também pode configurar o Notefy com você: é só pedir "me ajuda a deixar tudo pronto".
         </CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-1 gap-5">
@@ -113,7 +116,7 @@ export function SecaoAssistente() {
           <>
             <div className="grid gap-2">
               <Label>O que o assistente pode fazer</Label>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {tela.niveis.map((n) => {
                   const Icone = iconesNivel[n.valor] ?? Eye
                   return (
@@ -126,7 +129,7 @@ export function SecaoAssistente() {
               {erros.nivel && <p className="text-destructive text-xs">{erros.nivel}</p>}
             </div>
 
-            {f.nivel === 'emitir' && (
+            {(f.nivel === 'emitir' || f.nivel === 'configurar') && (
               <div className="grid gap-2">
                 <Label>Onde você confirma a emissão</Label>
                 <div className="grid gap-2 sm:grid-cols-2">

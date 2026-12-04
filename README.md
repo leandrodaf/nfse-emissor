@@ -107,6 +107,15 @@ O assistente usa as mesmas regras da tela, com camadas extras de proteção:
     responder por ela. Acima do teto de valor, a confirmação volta para a janela do Notefy.
 - Limite de ritmo, painel de atividade ao vivo e tudo no registro de uso de cada nota.
 
+**Configurar pela conversa** (nível "Tudo, inclusive configurar"): peça "me ajuda a deixar
+tudo pronto" e o assistente segue o `guia_configuracao`, cadastrando clientes, serviços
+(sugere os códigos fiscais, mas só salva com o ok da contadora), planos de honorário, resumos
+por e-mail e modelos. **Senhas e certificados nunca passam pelo chat**: o assistente traz o
+Notefy para a frente já na tela certa (`abrir_no_notefy`, por exemplo a aba Certificado do
+cliente) e ela digita lá; depois ele confere com `testar_conexao`. Passar um cliente para
+produção sempre abre uma janela de confirmação no Notefy. O assistente não muda o próprio
+nível de acesso.
+
 ## Reforma Tributária (IBS/CBS) e DANFSe oficial
 
 Dois componentes vêm de repositórios públicos da Receita Federal (licença MIT):

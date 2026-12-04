@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/leandrodaf/nfse-emissor/internal/assistente"
+	"github.com/leandrodaf/nfse-emissor/internal/cert/certteste"
 )
 
 // conectarIA liga um cliente MCP de verdade ao servidor local do app.
@@ -379,4 +381,117 @@ func TestPonteStdio(t *testing.T) {
 	if err := assistente.Ponte(context.Background(), assistente.OpcoesPonte{Pasta: c.app.pasta}); err == nil {
 		t.Fatal("sem app deveria falhar")
 	}
+}
+
+func TestAssistenteConfiguraOSistema(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	ligar(t, c, ConfigAssistente{Ligado: true, Nivel: NivelEmitir, Emissao: EmissaoNoApp}, "")
+	s := conectarIA(t, c, nil)
+	nomes := strings.Join(nomesFerramentas(t, s), " ")
+	if !strings.Contains(nomes, "guia_configuracao") || !strings.Contains(nomes, "abrir_no_notefy") || strings.Contains(nomes, "salvar_cliente") {
+		t.Fatalf("sem o nível configurar, só o guia: %s", nomes)
+	}
+	ligar(t, c, ConfigAssistente{Ligado: true, Nivel: NivelConfigurar, Emissao: EmissaoNoApp}, "")
+
+	g, _ := chamar(t, s, "guia_configuracao", map[string]any{})
+	if passos := g["proximos_passos"].([]any); !strings.Contains(passos[len(passos)-1].(string), "Nenhum cliente") {
+		t.Fatalf("guia vazio: %v", g)
+	}
+
+	// Cliente novo pela conversa.
+	if _, erro := chamar(t, s, "salvar_cliente", map[string]any{"razao_social": "Salão da Ana"}); !strings.Contains(erro, "CNPJ") {
+		t.Fatalf("sem CNPJ: %q", erro)
+	}
+	if _, erro := chamar(t, s, "salvar_cliente", map[string]any{"cnpj": "11.222.333/0001-00", "razao_social": "X"}); !strings.Contains(erro, "não salvei") {
+		t.Fatalf("CNPJ inválido: %q", erro)
+	}
+	m, erro := chamar(t, s, "salvar_cliente", map[string]any{"cnpj": "11.222.333/0001-81", "razao_social": "Salão da Ana", "regime": "mei"})
+	if erro != "" || !strings.Contains(m["proximo_passo"].(string), "abrir_no_notefy destino=certificado") {
+		t.Fatalf("cadastro: %v %s", m, erro)
+	}
+	id := int64(m["cliente"].(map[string]any)["cliente_id"].(float64))
+
+	// Edição parcial: só o e-mail muda.
+	m, _ = chamar(t, s, "salvar_cliente", map[string]any{"cliente_id": id, "email": "ana@example.com"})
+	cad := m["cliente"].(map[string]any)["cadastro"].(map[string]any)
+	if cad["email"] != "ana@example.com" || cad["razaoSocial"] != "Salão da Ana" {
+		t.Fatalf("edição parcial: %v", cad)
+	}
+
+	if _, erro := chamar(t, s, "salvar_servico", map[string]any{"cliente_id": id, "apelido": "Corte",
+		"codigo_tributacao_nacional": "060101", "codigo_nbs": "126011100", "descricao": "Corte de cabelo", "valor_padrao": "85,00"}); erro != "" {
+		t.Fatal(erro)
+	}
+
+	// Certificado: o assistente abre a tela; a contadora importa lá.
+	if m, erro := chamar(t, s, "abrir_no_notefy", map[string]any{"destino": "certificado", "cliente_id": id, "motivo": "Importe o certificado A1 do Salão da Ana"}); erro != "" || m["aberto"] != true {
+		t.Fatalf("abrir: %v %s", m, erro)
+	}
+	c.mu.Lock()
+	abriu := slices.Contains(c.eventos, EventoAbrir)
+	c.mu.Unlock()
+	if !abriu {
+		t.Fatal("a tela deveria receber o pedido de abrir")
+	}
+	if rc := c.app.ImportarCertificado(id, b64(c.cadeia.PFX), certteste.Senha); !rc.OK {
+		t.Fatal(rc)
+	}
+
+	mes := time.Now().Format("2006-01")
+	if _, erro := chamar(t, s, "simular_plano", map[string]any{"plano": map[string]any{"valor_por_nota": "5,00", "limite_faixa": "30", "valor_acima": "3,00"}, "notas": 40}); erro != "" {
+		t.Fatal(erro)
+	}
+	if _, erro := chamar(t, s, "salvar_plano_honorario", map[string]any{"cliente_id": 0, "plano": map[string]any{"vigencia": mes, "valor_por_nota": "5,00", "limite_faixa": "30", "valor_acima": "3,00"}}); erro != "" {
+		t.Fatal(erro)
+	}
+	if _, erro := chamar(t, s, "salvar_preferencias_email", map[string]any{"cliente_id": id, "destinos": "ana@example.com", "quando": "lote"}); erro != "" {
+		t.Fatal(erro)
+	}
+
+	// Produção só depois de uma nota de teste, e sempre confirmada no app.
+	if _, erro := chamar(t, s, "mudar_ambiente", map[string]any{"cliente_id": id, "producao": true}); !strings.Contains(erro, "ainda não dá") {
+		t.Fatalf("sem nota de teste: %q", erro)
+	}
+	if _, erro := chamar(t, s, "lancar_notas", map[string]any{"cliente_id": id, "chave_lote": "t", "notas": []any{notaMaria("85,00")}}); erro != "" {
+		t.Fatal(erro)
+	}
+	rev, _ := chamar(t, s, "revisar_lote", map[string]any{"cliente_id": id})
+	go func() {
+		_, _ = s.CallTool(context.Background(), &mcp.CallToolParams{Name: "emitir_notas", Arguments: map[string]any{"cliente_id": id, "codigo_revisao": rev["codigo_revisao"], "quantidade": 1}})
+	}()
+	aprovarPedido(t, c, PedidoDeEmissao)
+	esperarEmitidas(t, c, id, 1)
+
+	resp := make(chan map[string]any, 1)
+	go func() {
+		m, erro := chamar(t, s, "mudar_ambiente", map[string]any{"cliente_id": id, "producao": true})
+		if erro != "" {
+			m = map[string]any{"erro": erro}
+		}
+		resp <- m
+	}()
+	aprovarPedido(t, c, PedidoDeAmbiente)
+	if m := <-resp; m["trocado"] != true {
+		t.Fatalf("troca de ambiente: %v", m)
+	}
+	g, _ = chamar(t, s, "guia_configuracao", map[string]any{})
+	if cl := g["clientes"].([]any)[0].(map[string]any); cl["ambiente"] != "PRODUÇÃO" && !strings.Contains(strings.ToLower(cl["ambiente"].(string)), "produ") {
+		t.Fatalf("ambiente: %v", cl)
+	}
+}
+
+func aprovarPedido(t *testing.T, c *cenarioEmissao, tipo string) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		for _, p := range c.app.PedidosDoAssistente() {
+			if p.Tipo == tipo {
+				if r := c.app.DecidirPedido(p.ID, true, p.Quantidade); !r.OK {
+					t.Fatalf("decidir %s: %+v", tipo, r)
+				}
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("nenhum pedido de %s apareceu", tipo)
 }

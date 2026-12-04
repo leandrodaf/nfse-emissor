@@ -53,7 +53,8 @@ function Janela({ p, outros, aoDecidir }: { p: aplicacao.PedidoEmissao; outros: 
         if (!r.erro.includes('digite')) aoDecidir()
         return
       }
-      toast.success(aprovar ? `${r.enfileiradas} nota(s) enviadas para emissão` : 'Pedido recusado: o assistente foi avisado')
+      const feito = p.tipo === 'ambiente' ? (p.paraProducao ? 'Cliente em produção' : 'Cliente de volta aos testes') : `${r.enfileiradas} nota(s) enviadas para emissão`
+      toast.success(aprovar ? feito : 'Pedido recusado: o assistente foi avisado')
       aoDecidir()
     } finally {
       setOcupado(false)
@@ -61,6 +62,36 @@ function Janela({ p, outros, aoDecidir }: { p: aplicacao.PedidoEmissao; outros: 
   }
 
   const quantidadeOk = !p.exigeDigitar || Number(quantidade) === p.quantidade
+
+  if (p.tipo === 'ambiente') {
+    return (
+      <Dialog open onOpenChange={() => undefined}>
+        <DialogContent onInteractOutside={(e) => e.preventDefault()} showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="size-4 text-violet-500" /> {p.assistente} pede: {p.confirmacao}
+            </DialogTitle>
+            <DialogDescription className="flex flex-wrap items-center gap-2">
+              <span className="text-foreground font-medium">{p.cliente}</span>
+              <Badge variant={p.paraProducao ? 'destructive' : 'secondary'}>{p.paraProducao ? 'Produção' : 'Testes'}</Badge>
+              <span>· vale até {p.expiraEm}</span>
+            </DialogDescription>
+          </DialogHeader>
+          <Alert variant={p.paraProducao ? 'destructive' : 'default'}>
+            <AlertDescription>{p.motivo}</AlertDescription>
+          </Alert>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => decidir(false)} disabled={ocupado}>
+              Recusar
+            </Button>
+            <Button onClick={() => decidir(true)} disabled={ocupado} variant={p.paraProducao ? 'destructive' : 'default'}>
+              {p.paraProducao ? 'Passar para produção' : 'Voltar para testes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    )
+  }
 
   return (
     <Dialog open onOpenChange={() => undefined}>
@@ -95,11 +126,11 @@ function Janela({ p, outros, aoDecidir }: { p: aplicacao.PedidoEmissao; outros: 
               {p.notas.map((n) => (
                 <TableRow key={n.id}>
                   <TableCell className="tabular-nums">{n.dataServico}</TableCell>
-                  <TableCell>
+                  <TableCell texto>
                     <div>{n.tomadorNome || <span className="text-muted-foreground">Sem tomador</span>}</div>
                     {n.tomadorDoc && <div className="text-muted-foreground text-xs">{n.tomadorDoc}</div>}
                   </TableCell>
-                  <TableCell>{n.servico}</TableCell>
+                  <TableCell texto>{n.servico}</TableCell>
                   <TableCell className="text-right tabular-nums">{n.valorExibicao}</TableCell>
                 </TableRow>
               ))}

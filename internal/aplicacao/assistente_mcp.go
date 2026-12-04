@@ -32,7 +32,13 @@ REGRAS (inegociáveis):
 5. Perguntas da revisão (valor fora do normal, nome diferente do usado antes, possível duplicata…) só podem ser confirmadas com confirmar_pergunta citando as palavras da própria contadora. Bloqueios nunca são pulados: corrija o rascunho ou remova.
 6. Nunca chame emitir_notas sem a contadora ter visto o resumo atual e dito claramente que pode emitir. Se o ambiente for PRODUÇÃO, destaque isso: as notas valem de verdade.
 7. Datas em dd/mm/aaaa (sem datas futuras). Valores em reais como "150,00" ou "1.234,56". Escreva para a contadora em português simples, sem jargão técnico.
-8. Ao terminar, use andamento_envio para confirmar o resultado e conte o que foi emitido, o que ficou pendente e por quê.`
+8. Ao terminar, use andamento_envio para confirmar o resultado e conte o que foi emitido, o que ficou pendente e por quê.
+
+CONFIGURAÇÃO (quando o nível permite):
+9. Use guia_configuracao para saber o que falta (escritório e cada cliente) e conduza a contadora um passo de cada vez, em linguagem simples.
+10. SENHAS E CERTIFICADOS NUNCA PASSAM PELO CHAT. Senha mestra, senha do certificado .pfx, senha do e-mail, senha do backup: use abrir_no_notefy para abrir a tela certa e peça que ela digite lá; depois confira com guia_configuracao (e testar_conexao para o certificado). Se ela colar uma senha no chat, não use, avise que ela deve trocá-la e siga pelo app.
+11. Códigos fiscais (código de tributação nacional, NBS, IBS/CBS, regime, apuração, % do Simples): você pode sugerir, mas diga de onde tirou e só salve depois que a contadora confirmar. Na dúvida, deixe para ela conferir com o contador responsável.
+12. Antes de salvar um cadastro, mostre o que vai gravar e peça um "ok". Passar um cliente para PRODUÇÃO sempre vira uma janela de confirmação no Notefy (mudar_ambiente).`
 
 // servidorMCP guarda o servidor MCP e o que o painel mostra.
 type servidorMCP struct {
@@ -99,13 +105,17 @@ func (s *servidorMCP) aplicarNivel(nivel string) {
 	if !mudou {
 		return
 	}
-	s.srv.RemoveTools(slices.Concat(ferramentasConsulta, ferramentasLancar, ferramentasEmitir)...)
+	s.srv.RemoveTools(slices.Concat(ferramentasConsulta, ferramentasGuia, ferramentasLancar, ferramentasEmitir, ferramentasConfigurar)...)
 	s.registrarConsulta()
-	if nivel == NivelLancar || nivel == NivelEmitir {
+	s.registrarGuia()
+	if nivelAtinge(nivel, NivelLancar) {
 		s.registrarLancamento()
 	}
-	if nivel == NivelEmitir {
+	if nivelAtinge(nivel, NivelEmitir) {
 		s.registrarEmissao()
+	}
+	if nivelAtinge(nivel, NivelConfigurar) {
+		s.registrarConfiguracao()
 	}
 }
 
@@ -182,8 +192,7 @@ func (s *servidorMCP) conferir(nivelMinimo string, escreve bool) error {
 		}
 		return err
 	}
-	ordem := map[string]int{NivelConsultar: 0, NivelLancar: 1, NivelEmitir: 2}
-	if ordem[s.nivelAtual()] < ordem[nivelMinimo] {
+	if !nivelAtinge(s.nivelAtual(), nivelMinimo) {
 		return fmt.Errorf("o assistente não tem permissão para isso (nível atual: %s); a contadora muda em Configurações → Assistente de IA", s.nivelAtual())
 	}
 	if escreve && !s.ritmo.Allow() {
@@ -512,7 +521,7 @@ func (s *servidorMCP) revisaoIA(clienteID int64, req *mcp.CallToolRequest) (*rev
 			if r.Producao {
 				p += " ATENÇÃO: PRODUÇÃO — as notas valem de verdade."
 			}
-			if s.nivelAtual() == NivelEmitir {
+			if podeEmitir(s.nivelAtual()) {
 				p += " Com o 'sim' dela, chame emitir_notas com codigo_revisao=" + r.CodigoRevisao + " e quantidade=" + strconv.Itoa(r.Prontas) + "."
 			} else {
 				p += " O assistente não emite: a contadora emite pela tela Revisão do Notefy."
@@ -955,7 +964,7 @@ func (s *servidorMCP) registrarEmissao() {
 			}
 
 			// Confirmação numa janela do Notefy.
-			p := a.criarPedido(PedidoEmissao{ClienteID: in.ClienteID, Cliente: cli.RazaoSocial, Assistente: nomeAssistente(req),
+			p := a.criarPedido(PedidoEmissao{Tipo: PedidoDeEmissao, ClienteID: in.ClienteID, Cliente: cli.RazaoSocial, Assistente: nomeAssistente(req),
 				Ambiente: info, Notas: linhas, Quantidade: len(ids), Total: formato.Reais(total), Motivo: motivo,
 				Confirmacao: resumo, ExigeDigitar: cli.Ambiente == ambiente.Producao}, codigo)
 			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Assistente de IA pediu emissão (aguardando confirmação no app)", in.ClienteID, 0,
@@ -991,6 +1000,17 @@ func (s *servidorMCP) esperarPedido(ctx context.Context, p *pedidoEmissao) (*mcp
 		return nil, nil, ctx.Err()
 	}
 	d := p.res
+	if p.tela.Tipo == PedidoDeAmbiente {
+		switch {
+		case d.recusou:
+			return nil, map[string]any{"trocado": false, "aviso": "a contadora recusou a troca de ambiente no Notefy."}, nil
+		case d.erro != "":
+			return nil, nil, errors.New(d.erro)
+		default:
+			return nil, map[string]any{"trocado": true, "ambiente": map[bool]string{true: "Produção", false: "Testes"}[p.tela.ParaProducao],
+				"proximo_passo": "A contadora confirmou no Notefy. A partir de agora as notas deste cliente saem nesse ambiente."}, nil
+		}
+	}
 	switch {
 	case d.recusou:
 		return nil, map[string]any{"emitido": false, "aviso": "a contadora recusou a emissão no Notefy. Pergunte o que ela quer mudar."}, nil

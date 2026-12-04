@@ -51,7 +51,13 @@ const (
 	NivelConsultar = "consultar"
 	NivelLancar    = "lancar"
 	NivelEmitir    = "emitir"
+	// NivelConfigurar: também cadastra clientes, serviços, planos e e-mails.
+	// Senhas e certificados nunca passam pelo chat (o assistente abre a tela).
+	NivelConfigurar = "configurar"
 )
+
+// niveisAssistente em ordem crescente de poder.
+var niveisAssistente = []string{NivelConsultar, NivelLancar, NivelEmitir, NivelConfigurar}
 
 // Onde a emissão pedida pelo assistente é confirmada.
 const (
@@ -94,7 +100,7 @@ func (a *App) lerConfigAssistente(ctx context.Context) (configAssist, error) {
 		return c, err
 	}
 	c.ligado = v == "1"
-	if v, _ := a.banco.Configuracao(ctx, cfgAssistNivel); slices.Contains([]string{NivelConsultar, NivelLancar, NivelEmitir}, v) {
+	if v, _ := a.banco.Configuracao(ctx, cfgAssistNivel); slices.Contains(niveisAssistente, v) {
 		c.nivel = v
 	}
 	if v, _ := a.banco.Configuracao(ctx, cfgAssistEmissao); v == EmissaoNoChat {
@@ -218,6 +224,7 @@ func (a *App) Assistente() (*TelaAssistente, error) {
 			{Valor: NivelConsultar, Rotulo: "Só consultar (clientes, notas, fila)"},
 			{Valor: NivelLancar, Rotulo: "Consultar e lançar rascunhos"},
 			{Valor: NivelEmitir, Rotulo: "Lançar e pedir emissão"},
+			{Valor: NivelConfigurar, Rotulo: "Tudo, inclusive configurar"},
 		},
 		Emissoes: []Opcao{
 			{Valor: EmissaoNoApp, Rotulo: "Confirmar numa janela do Notefy (mais seguro)"},
@@ -258,7 +265,7 @@ func (a *App) SalvarAssistente(f ConfigAssistente, senhaMestra string) Resultado
 	if err != nil {
 		return falha(err)
 	}
-	if !slices.Contains([]string{NivelConsultar, NivelLancar, NivelEmitir}, f.Nivel) {
+	if !slices.Contains(niveisAssistente, f.Nivel) {
 		return errosCampo(map[string]string{"nivel": "escolha o que o assistente pode fazer"})
 	}
 	if f.Emissao != EmissaoNoApp && f.Emissao != EmissaoNoChat {
@@ -272,8 +279,8 @@ func (a *App) SalvarAssistente(f ConfigAssistente, senhaMestra string) Resultado
 		}
 		teto = v
 	}
-	afrouxou := f.Ligado && f.Nivel == NivelEmitir && f.Emissao == EmissaoNoChat &&
-		(atual.emissao != EmissaoNoChat || atual.nivel != NivelEmitir || (teto == 0 && atual.teto != 0) || teto > atual.teto && atual.teto != 0)
+	afrouxou := f.Ligado && podeEmitir(f.Nivel) && f.Emissao == EmissaoNoChat &&
+		(atual.emissao != EmissaoNoChat || !podeEmitir(atual.nivel) || (teto == 0 && atual.teto != 0) || teto > atual.teto && atual.teto != 0)
 	if afrouxou {
 		if senhaMestra == "" {
 			return errosCampo(map[string]string{"senha": "confirmar emissões no chat é menos protegido: digite a senha mestra"})
@@ -364,6 +371,13 @@ func (a *App) ConectarClaudeDesktop() Resultado {
 	return Resultado{OK: true}
 }
 
+// nivelAtinge diz se o nível tem ao menos o poder do mínimo.
+func nivelAtinge(nivel, minimo string) bool {
+	return slices.Index(niveisAssistente, nivel) >= slices.Index(niveisAssistente, minimo)
+}
+
+func podeEmitir(nivel string) bool { return nivelAtinge(nivel, NivelEmitir) }
+
 func nomeServidorMCP(perfil string) string {
 	if perfil == "" {
 		return "notefy"
@@ -439,9 +453,19 @@ func claudeDesktopTem(arq, nome string) bool {
 
 // ---------- Pedidos de emissão (confirmação no app) ----------
 
-// PedidoEmissao é o que a janela de confirmação mostra.
+// Tipos de pedido do assistente.
+const (
+	PedidoDeEmissao = "emissao"
+	PedidoDeAmbiente = "ambiente"
+)
+
+// PedidoEmissao é o que a janela de confirmação mostra: uma emissão ou a
+// troca de ambiente de um cliente (testes ↔ produção).
 type PedidoEmissao struct {
 	ID          string       `json:"id"`
+	Tipo        string       `json:"tipo"`
+	// ParaProducao: no pedido de ambiente, true = passar para produção.
+	ParaProducao bool `json:"paraProducao"`
 	ClienteID   int64        `json:"clienteId"`
 	Cliente     string       `json:"cliente"`
 	Assistente  string       `json:"assistente"`
@@ -509,10 +533,19 @@ func (a *App) DecidirPedido(id string, aprovar bool, quantidadeDigitada int) Res
 	}
 	usuario := usuarioDoSistema()
 	if !aprovar {
-		_ = a.banco.Auditar(a.ctx, usuario, "Recusou a emissão pedida pelo assistente", p.tela.ClienteID, 0,
-			fmt.Sprintf("%s · %d notas · %s", p.tela.Assistente, p.tela.Quantidade, p.tela.Total))
+		_ = a.banco.Auditar(a.ctx, usuario, "Recusou o pedido do assistente", p.tela.ClienteID, 0,
+			p.tela.Assistente+" · "+p.tela.Confirmacao)
 		a.encerrarPedido(id, decisaoPedido{recusou: true})
 		return ResultadoEmissao{OK: true}
+	}
+	if p.tela.Tipo == PedidoDeAmbiente {
+		r := a.MudarAmbiente(p.tela.ClienteID, p.tela.ParaProducao)
+		if r.OK {
+			_ = a.banco.Auditar(a.ctx, usuario, "Troca de ambiente confirmada no app (pedido do assistente)", p.tela.ClienteID, 0, p.tela.Confirmacao)
+		}
+		res := ResultadoEmissao{OK: r.OK, Erro: r.Erro}
+		a.encerrarPedido(id, decisaoPedido{emissao: res, erro: r.Erro})
+		return res
 	}
 	if p.tela.ExigeDigitar && quantidadeDigitada != p.tela.Quantidade {
 		return ResultadoEmissao{Erro: fmt.Sprintf("para emitir em PRODUÇÃO, digite a quantidade de notas: %d", p.tela.Quantidade)}
@@ -561,10 +594,10 @@ func (a *App) criarPedido(tela PedidoEmissao, codigo string) *pedidoEmissao {
 	if a.assist.pedidos == nil {
 		a.assist.pedidos = map[string]*pedidoEmissao{}
 	}
-	// Um pedido por cliente: o novo substitui o anterior.
+	// Um pedido de cada tipo por cliente: o novo substitui o anterior.
 	var antigos []string
 	for id, x := range a.assist.pedidos {
-		if x.tela.ClienteID == tela.ClienteID {
+		if x.tela.ClienteID == tela.ClienteID && x.tela.Tipo == tela.Tipo {
 			antigos = append(antigos, id)
 		}
 	}
