@@ -451,3 +451,27 @@ func TestDiferencaDeRelogio(t *testing.T) {
 		t.Fatalf("3 minutos atrasado: %v", d)
 	}
 }
+
+// Porta fechada: a conexão nem abre. É "governo inacessível" (nada enviado),
+// e continua sendo "sem resposta" para quem só conhece esse erro.
+func TestGovernoInacessivel(t *testing.T) {
+	c := certteste.Nova(t, certteste.Opcoes{})
+	a, err := cert.Abrir(c.PFX, certteste.Senha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli, err := sefin.Novo(a.TLS(), sefin.Opcoes{BaseURL: "https://127.0.0.1:1/SefinNacional", BaseURLADN: "https://127.0.0.1:1", Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = cli.DPSExiste(context.Background(), idDPS)
+	if !errors.Is(err, sefin.ErrInacessivel) || !errors.Is(err, sefin.ErrSemResposta) {
+		t.Fatalf("porta fechada: %v", err)
+	}
+	// Timeout é outra coisa: pode ter chegado ao governo (incerta), não é "fora do ar".
+	falsa, cli2 := novoAmbiente(t)
+	falsa.resposta = func(w http.ResponseWriter, _ []byte) bool { time.Sleep(3 * time.Second); return false }
+	if _, err := cli2.Emitir(context.Background(), []byte("<DPS/>")); errors.Is(err, sefin.ErrInacessivel) || !errors.Is(err, sefin.ErrSemResposta) {
+		t.Fatalf("timeout: %v", err)
+	}
+}

@@ -33,6 +33,11 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 )
 
+// ErrInacessivel: o servidor do governo não atendeu a conexão (recusada,
+// sem rota, nome não resolvido). Nada chegou a ser enviado; com a internet
+// funcionando, é o governo fora do ar. Vem junto com ErrSemResposta.
+var ErrInacessivel = errors.New("o servidor do governo não atende")
+
 // TimeoutPadrao de cada chamada. Passado o tempo, a nota fica "incerta".
 const TimeoutPadrao = 60 * time.Second
 
@@ -75,6 +80,8 @@ func (m Mensagem) String() string {
 type Rejeicao struct {
 	Status    int
 	Mensagens []Mensagem
+	// Corpo da resposta do governo, como veio (para o registro da tentativa).
+	Corpo []byte
 }
 
 func (r *Rejeicao) Error() string {
@@ -348,6 +355,9 @@ func (c *Cliente) chamarURL(ctx context.Context, metodo, url string, corpo []byt
 		if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
 			return nil, nil, fmt.Errorf("o certificado do servidor do governo não é confiável neste computador: %w", err)
 		}
+		if naoConectou(err) {
+			return nil, nil, fmt.Errorf("%w: %w (%v)", ErrSemResposta, ErrInacessivel, err)
+		}
 		// Outra falha de transporte: não dá para saber se o governo recebeu.
 		return nil, nil, fmt.Errorf("%w: %v", ErrSemResposta, err)
 	}
@@ -390,7 +400,7 @@ func rejeicao(status int, dados []byte) error {
 		Erros []Mensagem      `json:"erros"`
 		Erro  json.RawMessage `json:"erro"`
 	}
-	r := &Rejeicao{Status: status}
+	r := &Rejeicao{Status: status, Corpo: dados}
 	if err := json.Unmarshal(dados, &corpo); err == nil {
 		r.Mensagens = corpo.Erros
 		if len(r.Mensagens) == 0 && len(corpo.Erro) > 0 {
@@ -444,4 +454,13 @@ func resumo(dados []byte) string {
 		s = s[:500] + "…"
 	}
 	return s
+}
+
+// naoConectou: a conexão nem abriu (recusada, sem rota, DNS). Nada foi enviado.
+func naoConectou(err error) bool {
+	if _, ok := errors.AsType[*net.DNSError](err); ok {
+		return true
+	}
+	op, ok := errors.AsType[*net.OpError](err)
+	return ok && op.Op == "dial"
 }

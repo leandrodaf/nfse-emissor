@@ -100,6 +100,8 @@ type SituacaoFila struct {
 	NaFila      int    `json:"naFila"`
 	Atencao     int    `json:"atencao"`
 	Texto       string `json:"texto"`
+	// GovernoFora: o governo não atende; a fila espera e volta sozinha.
+	GovernoFora bool `json:"governoFora"`
 }
 
 // SituacaoDaFila resume a fila de todos os clientes.
@@ -108,10 +110,13 @@ func (a *App) SituacaoDaFila() (SituacaoFila, error) {
 		return SituacaoFila{}, err
 	}
 	var s SituacaoFila
+	var voltaGoverno time.Time
 	a.filaMu.Lock()
 	if a.fila != nil {
 		f := a.fila.Situacao()
 		s.Ligada, s.Pausada, s.EmAndamento = true, f.Pausada, f.EmAndamento
+		s.GovernoFora = !f.GovernoForaAte.IsZero()
+		voltaGoverno = f.GovernoForaAte
 	}
 	a.filaMu.Unlock()
 	lista, err := a.banco.ListarNotas(a.ctx, store.FiltroNotas{Estados: []notas.Estado{notas.NaFila, notas.Atencao}})
@@ -130,6 +135,9 @@ func (a *App) SituacaoDaFila() (SituacaoFila, error) {
 		s.Texto = "Fila desligada"
 	case s.Pausada:
 		s.Texto = fmt.Sprintf("Fila pausada (%d na fila)", s.NaFila)
+	case s.GovernoFora:
+		s.Texto = fmt.Sprintf("Governo fora do ar: %d na fila esperando; volta sozinha às %s", s.NaFila,
+			voltaGoverno.In(dps.FusoBrasilia).Format("15:04"))
 	case s.NaFila > 0:
 		s.Texto = fmt.Sprintf("Enviando: %d na fila", s.NaFila)
 	default:
