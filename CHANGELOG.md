@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.0 — 2026-12-04
+
+### Outros
+- Versão 1.2.0 (81e2fe2)
+- Etapa 19: limite anual de faturamento (padrão do regime ou próprio, alerta configurável) com pergunta na revisão e faturado no ano; salvar o cadastro não volta mais o cliente de produção para testes (ded3b25)
+- Etapa 18: tentativas guardam o XML enviado e a resposta do governo; governo fora do ar pausa a fila inteira e retoma sozinho (17d711e)
+- Etapa 17: confirmação ao cancelar nota já enviada ao dono ou cobrada, relógio comparado com o do governo e aviso diário de certificado vencendo (22c8e0c)
+- Etapa 16: faixa de ambiente por cliente (nunca TESTES com nota de verdade saindo) e perguntas de primeira emissão em produção e lote fora do normal (751bb63)
+- Etapa 15: provas de consistência — queda do app em cada passo, internet caindo no meio do lote, governo lento e duplo clique em Emitir (8d8e042)
+
+
 ## v1.1.0 — 2026-12-04
 
 ### Novidades
