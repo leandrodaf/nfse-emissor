@@ -683,3 +683,41 @@ func nomeExportacao(prefixo, mes, ext string) string {
 func servicoDe(id int64, servicos []clientes.Servico) (clientes.Servico, bool) {
 	return revisao.ServicoDaNota(notas.Nota{ServicoID: id}, servicos)
 }
+
+// PreviaDaNota: a nota em revisão como vai sair (PDF com a marca PRÉVIA),
+// para conferir antes de emitir (Tela 3: "clicar numa linha abre a nota como
+// vai sair"). Só para rascunho do próprio cliente.
+func (a *App) PreviaDaNota(clienteID, notaID int64) ArquivoParaVer {
+	if err := a.pronto(); err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	n, err := a.banco.BuscarNota(a.ctx, notaID)
+	if err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	if n.ClienteID != clienteID || n.Estado != notas.Rascunho {
+		return ArquivoParaVer{Erro: "a prévia é só para nota em revisão deste cliente"}
+	}
+	cli, servicos, _, err := a.dadosCliente(a.ctx, clienteID)
+	if err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	s, _ := servicoDe(n.ServicoID, servicos)
+	descricao := n.Descricao
+	if descricao == "" {
+		descricao = s.Descricao
+	}
+	linha := paraLinha(*n, servicos)
+	pdf, err := documentos.DANFSe(documentos.Nota{
+		Previa: true, Serie: cli.Serie, Competencia: n.DataServico,
+		SemValorFiscal: cli.Ambiente != ambiente.Producao || a.cfg.RotuloAmbiente != "",
+		PrestadorRazao: cli.RazaoSocial, PrestadorCNPJ: cli.CNPJ, PrestadorIM: cli.InscricaoMunicipal,
+		PrestadorMunicipio: cli.Municipio, Regime: nomeRegime(cli.Regime),
+		TomadorNome: n.TomadorNome, TomadorDoc: linha.TomadorDoc, TomadorEmail: n.TomadorEmail,
+		CodigoTributacao: s.CodigoTributacaoNacional, CodigoNBS: s.CodigoNBS, Descricao: descricao, Valor: n.Valor,
+	})
+	if err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
+	return ArquivoParaVer{OK: true, Nome: fmt.Sprintf("previa-%d.pdf", notaID), Base64: base64.StdEncoding.EncodeToString(pdf)}
+}
