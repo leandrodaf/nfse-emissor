@@ -51,3 +51,22 @@ func TestRelogioForaDoHorarioDoGoverno(t *testing.T) {
 		t.Fatalf("a tela é avisada quando passa do limite e quando volta: %v", eventos)
 	}
 }
+
+// Configurações → Fila: envios ao mesmo tempo (spec: "até 2 ... (ajustável)").
+func TestEnviosSimultaneosAjustaveis(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	if tela, _ := c.app.Configuracoes(); tela.EnviosSimultaneos != 2 {
+		t.Fatalf("padrão 2: %d", tela.EnviosSimultaneos)
+	}
+	for _, n := range []int{0, 5} {
+		if r := c.app.DefinirEnviosSimultaneos(n); r.OK || r.Erros["enviosSimultaneos"] == "" {
+			t.Fatalf("%d fora do limite: %+v", n, r)
+		}
+	}
+	if r := c.app.DefinirEnviosSimultaneos(3); !r.OK {
+		t.Fatalf("3: %+v", r)
+	}
+	if tela, _ := c.app.Configuracoes(); tela.EnviosSimultaneos != 3 {
+		t.Fatalf("gravado: %d", tela.EnviosSimultaneos)
+	}
+}
