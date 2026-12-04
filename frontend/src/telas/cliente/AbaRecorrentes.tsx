@@ -63,7 +63,7 @@ export function AbaRecorrentes({ clienteID }: { clienteID: number }) {
         </div>
       </div>
 
-      <div className="rounded-lg border">
+      <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow>
@@ -89,11 +89,11 @@ export function AbaRecorrentes({ clienteID }: { clienteID: number }) {
                     {m.form.nome} <SeloCor cor={m.cor}>{m.situacao}</SeloCor>
                   </div>
                   <div className="text-muted-foreground text-xs tabular-nums">{m.resumo}</div>
-                  {m.descricaoMes && <div className="text-muted-foreground max-w-72 truncate text-xs" title={m.descricaoMes}>“{m.descricaoMes}”</div>}
+                  {m.descricaoMes && <div className="text-muted-foreground max-w-56 truncate text-xs" title={m.descricaoMes}>“{m.descricaoMes}”</div>}
                 </TableCell>
-                <TableCell texto className="align-top text-sm">{m.tomador}</TableCell>
+                <TableCell className="min-w-32 align-top text-sm break-words whitespace-normal">{m.tomador}</TableCell>
                 <TableCell className="hidden align-top text-sm tabular-nums lg:table-cell">{m.vigencia}</TableCell>
-                <TableCell texto className="align-top text-sm">
+                <TableCell className="min-w-32 align-top text-sm break-words whitespace-normal">
                   {m.mesAtual || '—'}
                   {m.podeGerarDeNovo && (
                     <Button variant="link" size="sm" className="h-auto p-0 pl-1.5" onClick={() => gerarDeNovo(m)}>
@@ -101,7 +101,7 @@ export function AbaRecorrentes({ clienteID }: { clienteID: number }) {
                     </Button>
                   )}
                 </TableCell>
-                <TableCell className="text-right align-top whitespace-nowrap">
+                <TableCell className="w-0 px-1 text-right align-top whitespace-nowrap">
                   <Button variant="ghost" size="icon" onClick={() => setEditando({ ...m.form })} aria-label="Editar">
                     <Pencil />
                   </Button>
