@@ -31,7 +31,7 @@ import (
 )
 
 // Versao do aplicativo; também vai no campo verAplic da DPS.
-const Versao = "1.6.1"
+const Versao = "1.7.0"
 
 // Credenciais do "Entrar com Google" (app de computador no Google Cloud). Vêm
 // do build (-ldflags "-X main.googleClientID=… -X main.googleClientSecret=…",
