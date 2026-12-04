@@ -282,4 +282,11 @@ Em desenvolvimento.
 - Etapa 14: nome Notefy, ícone e créditos; menus nativos e atalhos;
   instaladores (dmg, NSIS, deb); "Entrar com Google" no início; destravar
   com Touch ID no Mac.
+- Etapa 15: provas de consistência da especificação, automatizadas — o app
+  morre em cada passo do envio (assinada, enviando sem resposta, enviando com
+  a nota gerada, no meio da requisição) e, ao reabrir, sai no máximo uma nota
+  por DPS sem gastar número; internet cai no meio do lote (nada sai, nenhuma
+  tentativa é gasta, o lote termina na ordem quando volta); governo lento
+  dentro e além do tempo limite (consulta antes de reenviar); duplo clique
+  simultâneo em Emitir.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

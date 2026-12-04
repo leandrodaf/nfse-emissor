@@ -26,6 +26,7 @@ type cenario struct {
 	banco  *store.Store
 	gov    *sefinteste.Governo
 	fila   *Fila
+	cfg    Config // para reabrir o app com outra Fila no mesmo banco
 	certs  map[int64]*cert.Certificado
 	mu     sync.Mutex
 	evento []Evento
@@ -62,6 +63,7 @@ func novoCenario(t *testing.T, ajustar func(*Config)) *cenario {
 	if ajustar != nil {
 		ajustar(&cfg)
 	}
+	c.cfg = cfg
 	c.fila = Nova(cfg)
 	return c
 }
