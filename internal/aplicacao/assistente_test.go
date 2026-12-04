@@ -114,9 +114,12 @@ func TestAssistenteSeguranca(t *testing.T) {
 	}
 	corpo := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`
 	for nome, ajuste := range map[string]func(*http.Request){
-		"sem chave":      func(*http.Request) {},
-		"chave errada":   func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+strings.Repeat("0", 64)) },
-		"de um site":     func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+con.Chave); r.Header.Set("Origin", "https://site.mal") },
+		"sem chave":    func(*http.Request) {},
+		"chave errada": func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+strings.Repeat("0", 64)) },
+		"de um site": func(r *http.Request) {
+			r.Header.Set("Authorization", "Bearer "+con.Chave)
+			r.Header.Set("Origin", "https://site.mal")
+		},
 		"host diferente": func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+con.Chave); r.Host = "evil.com" },
 	} {
 		req, _ := http.NewRequest(http.MethodPost, con.URL(), strings.NewReader(corpo))

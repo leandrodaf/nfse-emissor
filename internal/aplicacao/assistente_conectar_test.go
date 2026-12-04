@@ -19,7 +19,9 @@ func casaFalsa(t *testing.T) string {
 	sistema = "linux"
 	procurarComando = func(string) (string, error) { return "", errors.New("sem") }
 	t.Setenv("CODEX_HOME", "")
-	t.Cleanup(func() { pastaInicio, pastaConfig, sistema, procurarComando = velhoInicio, velhoConfig, velhoSistema, velhoCmd })
+	t.Cleanup(func() {
+		pastaInicio, pastaConfig, sistema, procurarComando = velhoInicio, velhoConfig, velhoSistema, velhoCmd
+	})
 	return casa
 }
 
