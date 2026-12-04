@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  WAILS_VERSAO: v2.12.0
+  WAILS_VERSAO: v2.17.1 # mesma do go.mod
   CGO_ENABLED: "1"
 
 jobs:
@@ -44,6 +44,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
@@ -54,18 +55,19 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Pacotes do sistema (com cache)
-        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # v1.6.3
-        with:
-          packages: libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1
-          version: "1"
+      # apt direto: o cache de pacotes (cache-apt-pkgs-action) restaurava sem
+      # os .pc do GTK/WebKit e o build do app quebrava.
+      - name: Pacotes do sistema
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1 poppler-utils
 
       - name: Wails (binário em cache)
         id: wails
         uses: actions/cache@v6
         with:
           path: ~/go/bin/wails
-          key: wails-${{ env.WAILS_VERSAO }}-${{ runner.os }}-${{ runner.arch }}
+          key: wails-${{ env.WAILS_VERSAO }}-go${{ steps.go.outputs.go-version }}-${{ runner.os }}-${{ runner.arch }}
 
       - if: steps.wails.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSAO}
@@ -136,6 +138,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
@@ -181,7 +184,7 @@ jobs:
           path: |
             ~/go/bin/wails
             ~/go/bin/wails.exe
-          key: wails-${{ env.WAILS_VERSAO }}-${{ runner.os }}-${{ runner.arch }}
+          key: wails-${{ env.WAILS_VERSAO }}-go${{ steps.go.outputs.go-version }}-${{ runner.os }}-${{ runner.arch }}
 
       - if: steps.wails.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSAO}

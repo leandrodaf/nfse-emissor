@@ -2,8 +2,10 @@ package danfse
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,15 +41,41 @@ func textoPDF(t *testing.T, pdf []byte) (string, bool) {
 	return string(out), true
 }
 
+// conteudoPDF junta os fluxos de conteúdo do PDF (descompactados). A marca
+// d'água sai em diagonal, e o pdftotext descarta texto diagonal: ela é
+// conferida aqui, no comando que a desenha.
+func conteudoPDF(t *testing.T, pdf []byte) []byte {
+	t.Helper()
+	var tudo []byte
+	for resto := pdf; ; {
+		i := bytes.Index(resto, []byte("stream"))
+		if i < 0 {
+			return tudo
+		}
+		resto = bytes.TrimPrefix(bytes.TrimPrefix(resto[i+len("stream"):], []byte("\r")), []byte("\n"))
+		fim := bytes.Index(resto, []byte("endstream"))
+		if fim < 0 {
+			return tudo
+		}
+		if r, err := zlib.NewReader(bytes.NewReader(resto[:fim])); err == nil {
+			if b, err := io.ReadAll(r); err == nil {
+				tudo = append(tudo, b...)
+			}
+		}
+		resto = resto[fim+len("endstream"):]
+	}
+}
+
 func TestGerarLeiauteOficial(t *testing.T) {
 	casos := map[string]struct {
 		op     Opcoes
 		trecho []string
+		marca  string // texto da marca d'água, em WinAnsi (como vai no PDF)
 	}{
 		"valida": {Opcoes{Canhoto: true}, []string{"SALÃO DA ANA LTDA", "José Conceição Eventos ME",
-			"TRIBUTAÇÃO IBS / CBS", "NFS-e SEM VALIDADE JURÍDICA", "1.000,00", "06.01.01"}},
-		"cancelada":   {Opcoes{Situacao: Cancelada}, []string{"CANCELADA"}},
-		"substituida": {Opcoes{Situacao: Substituida}, []string{"SUBSTITUÍDA"}},
+			"TRIBUTAÇÃO IBS / CBS", "NFS-e SEM VALIDADE JURÍDICA", "1.000,00", "06.01.01"}, ""},
+		"cancelada":   {Opcoes{Situacao: Cancelada}, nil, "(CANCELADA) Tj"},
+		"substituida": {Opcoes{Situacao: Substituida}, nil, "(SUBSTITU\xcdDA) Tj"},
 	}
 	for nome, c := range casos {
 		t.Run(nome, func(t *testing.T) {
@@ -58,17 +86,16 @@ func TestGerarLeiauteOficial(t *testing.T) {
 			if !bytes.HasPrefix(pdf, []byte("%PDF-")) || len(pdf) < 5000 {
 				t.Fatalf("não parece um PDF: %d bytes", len(pdf))
 			}
+			if c.marca != "" && !bytes.Contains(conteudoPDF(t, pdf), []byte(c.marca)) {
+				t.Errorf("PDF sem a marca d'água %q", c.marca)
+			}
 			texto, ok := textoPDF(t, pdf)
 			if !ok {
 				t.Log("pdftotext ausente: conferido só o formato do PDF")
 				return
 			}
-			// A marca d'água (CANCELADA, SUBSTITUÍDA) é desenhada letra a letra na
-			// diagonal e sai do pdftotext uma letra por linha: compara também sem
-			// espaços e quebras.
-			corrido := strings.Join(strings.Fields(texto), "")
 			for _, tr := range c.trecho {
-				if !strings.Contains(texto, tr) && !strings.Contains(corrido, strings.Join(strings.Fields(tr), "")) {
+				if !strings.Contains(texto, tr) {
 					t.Errorf("PDF sem %q:\n%s", tr, texto)
 				}
 			}
