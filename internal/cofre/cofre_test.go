@@ -157,3 +157,13 @@ func TestEmbrulhoParaBackup(t *testing.T) {
 		t.Fatalf("certificado restaurado: %q %v", d, err)
 	}
 }
+
+// A senha mestra pede pelo menos 8 caracteres (contados como letras, com acento).
+func TestTamanhoMinimoDaSenhaMestra(t *testing.T) {
+	if err := novo(t).Criar("ação123"); !errors.Is(err, ErrSenhaCurta) {
+		t.Fatalf("7 caracteres: %v", err)
+	}
+	if err := novo(t).Criar("ação1234"); err != nil {
+		t.Fatalf("8 caracteres: %v", err)
+	}
+}

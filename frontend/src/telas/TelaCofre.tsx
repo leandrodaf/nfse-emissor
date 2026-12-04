@@ -1,7 +1,7 @@
-import { ArchiveRestore, Fingerprint } from 'lucide-react'
+import { ArchiveRestore, Check, Circle, Eye, EyeOff, Fingerprint } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import icone from '@/assets/icone.png'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { Campo } from '@/components/Campo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -21,6 +21,8 @@ type Props = {
 export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
   const [senha, setSenha] = useState('')
   const [confirmacao, setConfirmacao] = useState('')
+  const [visivel, setVisivel] = useState(false)
+  const [minimo, setMinimo] = useState(0)
   const [erros, setErros] = useState<Record<string, string>>({})
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -41,6 +43,10 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
     }
   }, [criado, touchId, comDigital])
 
+  useEffect(() => {
+    if (!criado) api.TamanhoMinimoSenhaMestra().then(setMinimo).catch(() => {})
+  }, [criado])
+
   async function enviar(e: FormEvent) {
     e.preventDefault()
     setEnviando(true)
@@ -56,30 +62,59 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
 
   if (restaurando) return <Restaurar aoVoltar={() => setRestaurando(false)} aoAbrir={aoAbrir} />
 
+  const tipo = visivel ? 'text' : 'password'
+  const olho = (
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      className="text-muted-foreground size-7"
+      aria-label={visivel ? 'Ocultar a senha' : 'Mostrar a senha'}
+      onClick={() => setVisivel((v) => !v)}
+    >
+      {visivel ? <EyeOff /> : <Eye />}
+    </Button>
+  )
+  // Só acompanhamento enquanto digita: quem valida é o backend.
+  const tamanhoOk = minimo > 0 && [...senha].length >= minimo
+  const iguais = confirmacao !== '' && confirmacao === senha
+
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
-      <Card className="w-full max-w-sm rounded-2xl py-6 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.25),0_0_0_0.5px_rgb(0_0_0/0.08)]">
+    <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
+      <Card className="w-full max-w-sm min-w-0 rounded-2xl py-6 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.25),0_0_0_0.5px_rgb(0_0_0/0.08)]">
         <CardHeader className="items-center text-center">
-          {/* Ícone do app no estilo dos ícones do macOS. */}
           <img src={icone} alt="" className="mx-auto mb-2 size-20" draggable={false} />
           <CardTitle className="text-[17px]">{criado ? 'Notefy está bloqueado' : 'Crie a senha mestra'}</CardTitle>
-          <CardDescription>
+          <CardDescription className="text-balance">
             {criado
               ? 'Digite a senha mestra para abrir os clientes e certificados.'
               : 'Ela protege os certificados dos clientes neste computador. Guarde num gerenciador de senhas: sem ela, os certificados precisam ser importados de novo.'}
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <form className="grid gap-4" onSubmit={enviar}>
-            <Campo id="senha" rotulo="Senha mestra" tipo="password" valor={senha} aoMudar={setSenha} erro={erros.senha} autoFocus />
+        <CardContent className="min-w-0">
+          <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={enviar}>
+            <Campo
+              id="senha"
+              rotulo="Senha mestra"
+              tipo={tipo}
+              valor={senha}
+              aoMudar={setSenha}
+              erro={erros.senha}
+              autoFocus
+              acao={olho}
+              autoComplete={criado ? 'current-password' : 'new-password'}
+              dica={!criado && minimo > 0 ? <Requisito ok={tamanhoOk}>Pelo menos {minimo} caracteres</Requisito> : undefined}
+            />
             {!criado && (
               <Campo
                 id="confirmacao"
                 rotulo="Repita a senha"
-                tipo="password"
+                tipo={tipo}
                 valor={confirmacao}
                 aoMudar={setConfirmacao}
                 erro={erros.confirmacao}
+                autoComplete="new-password"
+                dica={confirmacao !== '' ? <Requisito ok={iguais}>{iguais ? 'As senhas conferem' : 'As senhas ainda não conferem'}</Requisito> : undefined}
               />
             )}
             {erro && (
@@ -87,23 +122,36 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
                 <AlertDescription>{erro}</AlertDescription>
               </Alert>
             )}
-            <Button type="submit" disabled={enviando}>
-              {criado ? 'Abrir' : 'Criar e abrir'}
+            <Button type="submit" disabled={enviando || senha === ''}>
+              {enviando ? (criado ? 'Abrindo…' : 'Criando…') : criado ? 'Abrir' : 'Criar e abrir'}
             </Button>
             {criado && touchId && (
-              <Button type="button" variant="outline" onClick={comDigital}>
+              <Button type="button" variant="outline" className="h-auto min-h-7 py-1 whitespace-normal" onClick={comDigital}>
                 <Fingerprint /> Destravar com Touch ID
               </Button>
             )}
-            {!criado && (
-              <Button type="button" variant="ghost" onClick={() => setRestaurando(true)}>
-                <ArchiveRestore /> Já usava em outro computador? Restaurar um backup
-              </Button>
-            )}
           </form>
+          {!criado && (
+            <div className="mt-5 border-t pt-4 text-center">
+              <p className="text-muted-foreground text-xs">Já usava o app em outro computador?</p>
+              <Button type="button" variant="link" size="sm" className="h-auto whitespace-normal" onClick={() => setRestaurando(true)}>
+                <ArchiveRestore /> Restaurar um backup
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+// Linha de requisito com ✓ quando atendido.
+function Requisito({ ok, children }: { ok: boolean; children: ReactNode }) {
+  return (
+    <span className={`inline-flex items-center gap-1 ${ok ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+      {ok ? <Check className="size-3.5" /> : <Circle className="size-3" />}
+      {children}
+    </span>
   )
 }
 
@@ -166,7 +214,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
 
   return (
     <div className="flex flex-1 items-center justify-center p-6">
-      <Card className="w-full max-w-md">
+      <Card className="w-full max-w-md min-w-0">
         <CardHeader>
           <CardTitle>Restaurar um backup</CardTitle>
           <CardDescription>
@@ -174,14 +222,14 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="grid gap-4" onSubmit={restaurar}>
+          <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={restaurar}>
             {googleDisponivel && (
-              <Button type="button" variant="outline" onClick={buscarNoDrive} disabled={enviando}>
+              <Button type="button" variant="outline" className="h-auto min-h-7 py-1 whitespace-normal" onClick={buscarNoDrive} disabled={enviando}>
                 Buscar no meu Google Drive
               </Button>
             )}
             {copiasDrive && copiasDrive.length > 0 && (
-              <select className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
+              <select className="border-input h-7 w-full min-w-0 rounded-md border bg-background px-2 text-[13px] shadow-xs" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
                 {copiasDrive.map((c) => (
                   <option key={c.nome} value={c.nome}>
                     {c.quando} ({c.tamanho})
@@ -189,7 +237,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
                 ))}
               </select>
             )}
-            {!daNuvem && <input type="file" accept=".nfsebak" className="text-sm" onChange={(e) => escolher(e.target.files?.[0])} />}
+            {!daNuvem && <input type="file" accept=".nfsebak" className="w-full min-w-0 text-sm" onChange={(e) => escolher(e.target.files?.[0])} />}
             {info && !info.ok && <p className="text-destructive text-sm">{info.erro}</p>}
             {info?.ok && !daNuvem && (
               <p className="text-muted-foreground text-sm">

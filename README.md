@@ -42,7 +42,10 @@ internal/importacao    CSV e colagem do Excel (encoding, separador, valores e da
 internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
 internal/emissao       nota → DPS assinada e conferida (único caminho para gerar DPS)
 internal/evento        pedido de cancelamento (evento e101101) assinado e conferido no XSD
-internal/documentos    PDF da nota (DANFSe com QR code), demonstrativo do honorário, planilha CSV e ZIP de XMLs
+internal/danfse        DANFSe no leiaute oficial (NT 008) a partir do XML autorizado; fachada do gerador da Receita
+internal/danfse/rfb    cópia do gerador oficial da Receita Federal (MIT); não editar: scripts/atualizar-danfse-rfb.sh
+internal/rtc           tabelas oficiais de IBS/CBS (CST, cClassTrib, cIndOp, Anexo VIII, NBS) com vigência
+internal/documentos    PDF simples (reserva sem XML autorizado), demonstrativo do honorário, planilha CSV e ZIP de XMLs
 internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
@@ -103,6 +106,29 @@ O assistente usa as mesmas regras da tela, com camadas extras de proteção:
     própria pessoa quem digita a quantidade numa pergunta do app dele, e a IA não consegue
     responder por ela. Acima do teto de valor, a confirmação volta para a janela do Notefy.
 - Limite de ritmo, painel de atividade ao vivo e tudo no registro de uso de cada nota.
+
+## Reforma Tributária (IBS/CBS) e DANFSe oficial
+
+Dois componentes vêm de repositórios públicos da Receita Federal (licença MIT):
+
+- **DANFSe**: o PDF da nota usa o [gerador oficial](https://github.com/ReceitaFederal/calculadora-rtc-gerador-danfse)
+  (NT 008, DANFSe v1.02), copiado em `internal/danfse/rfb`. Sem o XML autorizado
+  (notas antigas do simulador), cai no PDF simples de `internal/documentos`.
+- **Tabelas de IBS/CBS**: vêm da [Calculadora de Tributos](https://github.com/ReceitaFederal/calculadora-rtc-regime-regular)
+  e ficam embutidas em `internal/rtc/tabelas.json.gz`. No cadastro do serviço, "Sugerir pela
+  tabela oficial" oferece as combinações de indicador de operação, CST e cClassTrib do Anexo VIII;
+  com os três preenchidos, a DPS leva o grupo `IBSCBS` (no formato de cada ambiente) e a revisão
+  confere a vigência dos códigos na data do serviço.
+
+A Receita muda essas tabelas com frequência. Para atualizar:
+
+```bash
+scripts/atualizar-tabelas-rtc.sh
+```
+
+```bash
+scripts/atualizar-danfse-rfb.sh
+```
 
 ## Login do Google (opcional)
 

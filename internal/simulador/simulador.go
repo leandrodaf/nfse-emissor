@@ -298,9 +298,18 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"erros": []map[string]string{{"Codigo": codigo, "Descricao": "Rejeição de teste"}}})
 	default:
+		razao := ""
+		if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+			razao = razaoDoCertificado(r.TLS.PeerCertificates[0].Subject.CommonName)
+		}
+		nota, err := nfseSimulada(xml, chave, razao, time.Now())
+		if err != nil {
+			http.Error(w, "DPS ilegível: "+err.Error(), http.StatusBadRequest)
+			return
+		}
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
-		_, _ = zw.Write([]byte("<NFSe>" + id + "</NFSe>"))
+		_, _ = zw.Write(nota)
 		_ = zw.Close()
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]any{"idDps": id, "chaveAcesso": chave,

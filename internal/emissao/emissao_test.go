@@ -47,3 +47,32 @@ func TestPrepararNotaDeMEEPP(t *testing.T) {
 		t.Fatalf("descrição da nota: %v", err)
 	}
 }
+
+// Com IBS/CBS no serviço, a DPS assinada leva o grupo no leiaute do ambiente e
+// passa na conferência (assinatura + XSD) dos dois ambientes.
+func TestPrepararComIBSCBS(t *testing.T) {
+	cad := certteste.Nova(t, certteste.Opcoes{})
+	c, err := cert.Abrir(cad.PFX, certteste.Senha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sv := clientes.Servico{CodigoTributacaoNacional: "060101", CodigoNBS: "126021000", Descricao: "Corte",
+		CIndOp: "030101", CST: "000", CClassTrib: "000001"}
+	agora := time.Now()
+	n := notas.Nota{DataServico: notas.Dia(agora), Valor: 8500}
+	quer := map[ambiente.Ambiente]string{
+		ambiente.ProducaoRestrita: "<IBSCBS><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>",
+		ambiente.Producao:         "<IBSCBS><finNFSe>0</finNFSe><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS>",
+	}
+	for amb, trecho := range quer {
+		cli := clientes.Cliente{CNPJ: "11222333000181", RazaoSocial: "Studio", Municipio: "3513801", Regime: dps.MEI,
+			Serie: 1, Ambiente: amb}
+		_, xml, err := Preparar(DPS(Entrada{Cliente: cli, Servico: sv, Nota: n, Numero: 1, Agora: agora, VersaoAplicativo: "teste"}), c)
+		if err != nil {
+			t.Fatalf("%v: %v", amb, err)
+		}
+		if !strings.Contains(string(xml), trecho) {
+			t.Errorf("%v: XML sem o grupo IBSCBS esperado:\n%s", amb, xml)
+		}
+	}
+}

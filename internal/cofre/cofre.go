@@ -37,7 +37,7 @@ const (
 )
 
 // Tamanho mínimo da senha mestra.
-const TamanhoMinimoSenha = 10
+const TamanhoMinimoSenha = 8
 
 // Erros do cofre, em português para a tela.
 var (

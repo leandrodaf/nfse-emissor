@@ -79,7 +79,7 @@ func TestHistoricoDetalhePDFEExportacoes(t *testing.T) {
 	if v := c.app.VerPDF(999); v.OK || v.Erro == "" {
 		t.Fatal("nota que não existe")
 	}
-	if r := c.app.SalvarXML(itens[0].NotaID); !r.OK || !bytes.Contains(c.salvo, []byte("<NFSe>")) {
+	if r := c.app.SalvarXML(itens[0].NotaID); !r.OK || !bytes.Contains(c.salvo, []byte("<infNFSe Id=\"NFS")) {
 		t.Fatalf("XML: %+v %s", r, c.salvo)
 	}
 	if r := c.app.ExportarPlanilha(0, time.Now().Format("2006-01")); !r.OK || !strings.Contains(string(c.salvo), "Salão da Ana") {

@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/carteiro"
@@ -410,25 +413,44 @@ func (a *App) anexosDoEmail(ctx context.Context, e *store.Email) ([]email.Anexo,
 		}
 		ids := map[int64]bool{}
 		arquivos := map[string][]byte{}
+		// Os dados vêm do banco em sequência; os PDFs (o DANFSe oficial leva
+		// alguns décimos de segundo cada) são desenhados em paralelo.
+		type pedidoPDF struct {
+			nome    string
+			dados   *documentos.Nota
+			nfseXML []byte
+			pdf     []byte
+		}
+		var pedidos []*pedidoPDF
 		for _, n := range lista {
 			if n.Estado != notas.Emitida {
 				continue
 			}
 			ids[n.ID] = true
-			d, err := a.dadosPDF(n.ID)
+			d, nfseXML, err := a.dadosPDF(n.ID)
 			if err != nil {
 				return nil, err
 			}
-			pdf, err := documentos.DANFSe(*d)
-			if err != nil {
-				return nil, err
-			}
-			arquivos[fmt.Sprintf("NFSe-%d.pdf", n.DPSNumero)] = pdf
+			pedidos = append(pedidos, &pedidoPDF{nome: fmt.Sprintf("NFSe-%d.pdf", n.DPSNumero), dados: d, nfseXML: nfseXML})
 			if e.XMLs {
 				if nfse, _, err := a.banco.NFSeDaNota(ctx, n.ID); err == nil && len(nfse) > 0 {
 					arquivos[fmt.Sprintf("NFSe-%d.xml", n.DPSNumero)] = nfse
 				}
 			}
+		}
+		var g errgroup.Group
+		g.SetLimit(runtime.GOMAXPROCS(0))
+		for _, p := range pedidos {
+			g.Go(func() (err error) {
+				p.pdf, err = a.danfse(p.dados, p.nfseXML)
+				return err
+			})
+		}
+		if err := g.Wait(); err != nil {
+			return nil, err
+		}
+		for _, p := range pedidos {
+			arquivos[p.nome] = p.pdf
 		}
 		itens, err := a.banco.ListarHistorico(ctx, store.FiltroHistorico{ClienteID: e.ClienteID})
 		if err != nil {

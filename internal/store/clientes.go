@@ -147,8 +147,9 @@ func (s *Store) SalvarServico(ctx context.Context, sv *clientes.Servico) error {
 	}
 	if sv.ID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO servicos (cliente_id, apelido, ctribnac, cnbs, descricao,
-			valor_padrao, padrao) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			sv.ClienteID, sv.Apelido, sv.CodigoTributacaoNacional, sv.CodigoNBS, sv.Descricao, valor, boolInt(sv.Padrao))
+			valor_padrao, padrao, cindop, cst_ibscbs, cclasstrib) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			sv.ClienteID, sv.Apelido, sv.CodigoTributacaoNacional, sv.CodigoNBS, sv.Descricao, valor, boolInt(sv.Padrao),
+			sv.CIndOp, sv.CST, sv.CClassTrib)
 		if err != nil {
 			return traduzirUnico(err)
 		}
@@ -157,9 +158,9 @@ func (s *Store) SalvarServico(ctx context.Context, sv *clientes.Servico) error {
 		}
 	} else {
 		res, err := tx.ExecContext(ctx, `UPDATE servicos SET apelido = ?, ctribnac = ?, cnbs = ?, descricao = ?,
-			valor_padrao = ?, padrao = ? WHERE id = ? AND cliente_id = ?`,
+			valor_padrao = ?, padrao = ?, cindop = ?, cst_ibscbs = ?, cclasstrib = ? WHERE id = ? AND cliente_id = ?`,
 			sv.Apelido, sv.CodigoTributacaoNacional, sv.CodigoNBS, sv.Descricao, valor, boolInt(sv.Padrao),
-			sv.ID, sv.ClienteID)
+			sv.CIndOp, sv.CST, sv.CClassTrib, sv.ID, sv.ClienteID)
 		if err != nil {
 			return traduzirUnico(err)
 		}
@@ -180,7 +181,7 @@ func (s *Store) RemoverServico(ctx context.Context, clienteID, servicoID int64) 
 // ListarServicos do cliente, o padrão primeiro.
 func (s *Store) ListarServicos(ctx context.Context, clienteID int64) ([]clientes.Servico, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, cliente_id, apelido, ctribnac, cnbs, descricao,
-		valor_padrao, padrao FROM servicos WHERE cliente_id = ? ORDER BY padrao DESC, apelido`, clienteID)
+		valor_padrao, padrao, cindop, cst_ibscbs, cclasstrib FROM servicos WHERE cliente_id = ? ORDER BY padrao DESC, apelido`, clienteID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +194,7 @@ func (s *Store) ListarServicos(ctx context.Context, clienteID int64) ([]clientes
 			padrao int
 		)
 		if err := rows.Scan(&sv.ID, &sv.ClienteID, &sv.Apelido, &sv.CodigoTributacaoNacional, &sv.CodigoNBS,
-			&sv.Descricao, &valor, &padrao); err != nil {
+			&sv.Descricao, &valor, &padrao, &sv.CIndOp, &sv.CST, &sv.CClassTrib); err != nil {
 			return nil, err
 		}
 		if valor.Valid {

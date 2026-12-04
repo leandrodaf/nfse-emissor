@@ -14,6 +14,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/rtc"
 )
 
 // MunicipioPadrao é Diadema/SP (código IBGE conferido na API do IBGE).
@@ -52,7 +53,15 @@ type Servico struct {
 	Descricao                string
 	ValorPadrao              *dps.Centavos
 	Padrao                   bool
+	// IBS/CBS (Reforma Tributária): os três juntos ou nenhum. Com eles, a DPS
+	// leva o grupo IBSCBS; os códigos são conferidos nas tabelas oficiais (rtc).
+	CIndOp     string
+	CST        string
+	CClassTrib string
 }
+
+// TemIBSCBS diz se o serviço declara o grupo IBS/CBS.
+func (s Servico) TemIBSCBS() bool { return s.CIndOp != "" || s.CST != "" || s.CClassTrib != "" }
 
 // Certificado é o resumo do A1 guardado no cofre (sem a chave).
 type Certificado struct {
@@ -145,8 +154,10 @@ func (c *Cliente) Normalizar() ErrosCampo {
 	return nil
 }
 
-// Normalizar limpa e valida o serviço.
-func (s *Servico) Normalizar() ErrosCampo {
+// Normalizar limpa e valida o serviço (códigos de IBS/CBS conferidos na data de hoje).
+func (s *Servico) Normalizar() ErrosCampo { return s.normalizar(time.Now()) }
+
+func (s *Servico) normalizar(agora time.Time) ErrosCampo {
 	erros := ErrosCampo{}
 	s.Apelido = strings.Join(strings.Fields(s.Apelido), " ")
 	if n := utf8.RuneCountInString(s.Apelido); n < 1 || n > 40 {
@@ -167,6 +178,7 @@ func (s *Servico) Normalizar() ErrosCampo {
 	if v := s.ValorPadrao; v != nil && *v <= 0 {
 		erros["valorPadrao"] = "o valor padrão deve ser maior que zero (ou deixe em branco)"
 	}
+	s.normalizarIBSCBS(agora, erros)
 	if len(erros) > 0 {
 		return erros
 	}
@@ -242,4 +254,43 @@ func soDigitos(s string, tamanho int) bool {
 		}
 	}
 	return true
+}
+
+// normalizarIBSCBS confere o grupo IBS/CBS: formato, todos ou nenhum, NBS
+// presente e códigos existentes e compatíveis nas tabelas oficiais em agora.
+// Combinação fora do Anexo VIII não impede salvar (a revisão avisa).
+func (s *Servico) normalizarIBSCBS(agora time.Time, erros ErrosCampo) {
+	s.CIndOp = documento.Limpar(s.CIndOp)
+	s.CST = documento.Limpar(s.CST)
+	s.CClassTrib = documento.Limpar(s.CClassTrib)
+	if !s.TemIBSCBS() {
+		return
+	}
+	formato := map[string]struct {
+		valor   *string
+		tamanho int
+		msg     string
+	}{
+		"cIndOp":     {&s.CIndOp, 6, "o indicador de operação (cIndOp) tem 6 dígitos"},
+		"cst":        {&s.CST, 3, "o CST do IBS/CBS tem 3 dígitos"},
+		"cClassTrib": {&s.CClassTrib, 6, "a classificação tributária (cClassTrib) tem 6 dígitos"},
+	}
+	ok := true
+	for campo, f := range formato {
+		if !soDigitos(*f.valor, f.tamanho) {
+			erros[campo] = f.msg + " (preencha os três ou deixe os três em branco)"
+			ok = false
+		}
+	}
+	if s.CodigoNBS == "" {
+		erros["codigoNBS"] = "para declarar IBS/CBS, informe o código NBS (o indicador de operação depende dela)"
+	}
+	if !ok {
+		return
+	}
+	for _, p := range rtc.Oficiais().ConferirServico(s.CodigoTributacaoNacional, s.CodigoNBS, s.CIndOp, s.CST, s.CClassTrib, agora) {
+		if _, ja := erros[p.Campo]; p.Grave && !ja {
+			erros[p.Campo] = p.Mensagem
+		}
+	}
 }

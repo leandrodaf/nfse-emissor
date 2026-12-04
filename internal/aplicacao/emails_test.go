@@ -46,7 +46,9 @@ func (c *caixaFalsa) mensagens() []email.Mensagem {
 
 func esperarEmails(t *testing.T, c *cenarioEmissao, id int64, quer func([]LinhaEmail) bool) []LinhaEmail {
 	t.Helper()
-	limite := time.Now().Add(10 * time.Second)
+	// Prazo só contra travamento (volta assim que o estado chega): os anexos
+	// trazem o DANFSe oficial, que sob -race leva segundos por PDF.
+	limite := time.Now().Add(90 * time.Second)
 	for time.Now().Before(limite) {
 		tela, err := c.app.EmailsDoCliente(id)
 		if err == nil && quer(tela.Emails) {

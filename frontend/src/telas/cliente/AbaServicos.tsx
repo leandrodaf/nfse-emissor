@@ -1,4 +1,4 @@
-import { Pencil, Plus, Star, Trash2 } from 'lucide-react'
+import { Check, Pencil, Plus, Sparkles, Star, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { Campo } from '@/components/Campo'
@@ -26,6 +26,9 @@ const vazio = {
   valorPadrao: '',
   valorExibicao: '',
   padrao: false,
+  cIndOp: '',
+  cst: '',
+  cClassTrib: '',
 } as aplicacao.ServicoForm
 
 export function AbaServicos({ clienteID, servicos, aoMudar }: Props) {
@@ -51,6 +54,7 @@ export function AbaServicos({ clienteID, servicos, aoMudar }: Props) {
               <TableHead>Apelido</TableHead>
               <TableHead>Cód. nacional</TableHead>
               <TableHead>NBS</TableHead>
+              <TableHead>IBS/CBS</TableHead>
               <TableHead>Descrição padrão</TableHead>
               <TableHead className="text-right">Valor padrão</TableHead>
               <TableHead />
@@ -59,7 +63,7 @@ export function AbaServicos({ clienteID, servicos, aoMudar }: Props) {
           <TableBody>
             {servicos.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground py-6 text-center">
+                <TableCell colSpan={7} className="text-muted-foreground py-6 text-center">
                   Nenhum serviço cadastrado.
                 </TableCell>
               </TableRow>
@@ -76,6 +80,9 @@ export function AbaServicos({ clienteID, servicos, aoMudar }: Props) {
                 </TableCell>
                 <TableCell>{s.codigoTributacaoNacional}</TableCell>
                 <TableCell>{s.codigoNBS || '—'}</TableCell>
+                <TableCell className="tabular-nums" title={s.cIndOp ? `cIndOp ${s.cIndOp} · CST ${s.cst} · cClassTrib ${s.cClassTrib}` : 'Sem grupo IBS/CBS na nota'}>
+                  {s.cIndOp ? `${s.cIndOp} · ${s.cClassTrib}` : '—'}
+                </TableCell>
                 <TableCell className="max-w-64 truncate">{s.descricao}</TableCell>
                 <TableCell className="text-right tabular-nums">{s.valorExibicao}</TableCell>
                 <TableCell className="text-right">
@@ -132,7 +139,7 @@ function DialogServico({
 
   return (
     <Dialog open onOpenChange={(a) => !a && fechar()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{s.id ? 'Editar serviço' : 'Novo serviço'}</DialogTitle>
         </DialogHeader>
@@ -157,6 +164,7 @@ function DialogServico({
             <Checkbox id="padrao" checked={s.padrao} onCheckedChange={(v) => mudar('padrao', v === true)} />
             <Label htmlFor="padrao">Serviço padrão deste cliente</Label>
           </div>
+          <SecaoIBSCBS s={s} erros={erros} mudar={mudar} />
         </div>
         {erro && <p className="text-destructive text-sm">{erro}</p>}
         <DialogFooter>
@@ -167,5 +175,99 @@ function DialogServico({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// IBS/CBS da Reforma Tributária: opcional. As opções vêm das tabelas oficiais
+// (o backend decide o que vale); a tela só mostra e preenche os três campos.
+function SecaoIBSCBS({
+  s,
+  erros,
+  mudar,
+}: {
+  s: aplicacao.ServicoForm
+  erros: Record<string, string>
+  mudar: (campo: keyof aplicacao.ServicoForm, valor: string) => void
+}) {
+  const [sugestao, setSugestao] = useState<aplicacao.SugestaoIBSCBS | null>(null)
+  const [buscando, setBuscando] = useState(false)
+
+  async function sugerir() {
+    setBuscando(true)
+    try {
+      setSugestao(await api.SugerirIBSCBS(s.codigoTributacaoNacional, s.codigoNBS))
+    } finally {
+      setBuscando(false)
+    }
+  }
+
+  function escolher(o: aplicacao.OpcaoIBSCBS) {
+    mudar('cIndOp', o.cIndOp)
+    mudar('cst', o.cst)
+    mudar('cClassTrib', o.cClassTrib)
+  }
+
+  const preenchido = Boolean(s.cIndOp || s.cst || s.cClassTrib)
+
+  return (
+    <div className="grid gap-3 rounded-lg border p-3 sm:col-span-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="grid gap-0.5">
+          <p className="text-sm font-medium">IBS/CBS (Reforma Tributária)</p>
+          <p className="text-muted-foreground text-xs">Opcional. Com os três códigos, a nota leva o grupo IBS/CBS.</p>
+        </div>
+        <Button type="button" size="sm" variant="outline" onClick={sugerir} disabled={buscando}>
+          <Sparkles /> Sugerir pela tabela oficial
+        </Button>
+      </div>
+
+      {sugestao && (
+        <div className="grid gap-2">
+          {sugestao.descricaoNBS && <p className="text-muted-foreground text-xs">NBS: {sugestao.descricaoNBS}</p>}
+          {sugestao.aviso && <p className="text-sm text-amber-700 dark:text-amber-400">{sugestao.aviso}</p>}
+          {sugestao.opcoes.map((o) => {
+            const escolhida = o.cIndOp === s.cIndOp && o.cst === s.cst && o.cClassTrib === s.cClassTrib
+            return (
+              <button
+                key={`${o.cIndOp}-${o.cClassTrib}`}
+                type="button"
+                onClick={() => escolher(o)}
+                aria-pressed={escolhida}
+                className={`hover:bg-accent grid gap-0.5 rounded-md border p-2 text-left text-sm transition-colors ${escolhida ? 'border-primary bg-accent' : ''}`}
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  {escolhida && <Check className="size-4" />}
+                  {o.titulo} <span className="text-muted-foreground font-normal tabular-nums">(cIndOp {o.cIndOp})</span>
+                </span>
+                <span className="text-muted-foreground text-xs">{o.detalhe}</span>
+                {o.valeAte && <span className="text-xs text-amber-700 dark:text-amber-400">Vale só até {o.valeAte} pela tabela oficial.</span>}
+              </button>
+            )
+          })}
+          <p className="text-muted-foreground text-xs">{sugestao.fonte}</p>
+        </div>
+      )}
+
+      <div className="grid items-start gap-3 sm:grid-cols-3">
+        <Campo id="cIndOp" rotulo="Ind. de operação" valor={s.cIndOp} aoMudar={(v) => mudar('cIndOp', v)} erro={erros.cIndOp} placeholder="6 dígitos" mascara={soNumeros(6)} inputMode="numeric" />
+        <Campo id="cst" rotulo="CST" valor={s.cst} aoMudar={(v) => mudar('cst', v)} erro={erros.cst} placeholder="3 dígitos" mascara={soNumeros(3)} inputMode="numeric" />
+        <Campo id="cClassTrib" rotulo="Classificação" valor={s.cClassTrib} aoMudar={(v) => mudar('cClassTrib', v)} erro={erros.cClassTrib} placeholder="6 dígitos" mascara={soNumeros(6)} inputMode="numeric" />
+      </div>
+      {preenchido && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="justify-self-start"
+          onClick={() => {
+            mudar('cIndOp', '')
+            mudar('cst', '')
+            mudar('cClassTrib', '')
+          }}
+        >
+          Não declarar IBS/CBS
+        </Button>
+      )}
+    </div>
   )
 }

@@ -1,6 +1,7 @@
 package revisao
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,5 +138,30 @@ func TestRetroativaImportacaoEAvisos(t *testing.T) {
 		if x.Codigo == "retroativa" && !strings.Contains(x.Mensagem, "outubro em novembro") {
 			t.Fatalf("mensagem retroativa: %s", x.Mensagem)
 		}
+	}
+}
+
+func TestIBSCBSNaDataDoServico(t *testing.T) {
+	c := contexto()
+	c.Agora = time.Date(2026, 12, 15, 12, 0, 0, 0, dps.FusoBrasilia)
+	c.Servicos[0].CodigoTributacaoNacional, c.Servicos[0].CodigoNBS = "060101", "126021000"
+	c.Servicos[0].CIndOp, c.Servicos[0].CST, c.Servicos[0].CClassTrib = "030103", "000", "000001"
+	n := nota(3, 30000)
+	n.DataServico = time.Date(2026, 12, 5, 0, 0, 0, 0, dps.FusoBrasilia)
+	// 05/12: o cIndOp 030103 ainda vale.
+	if v := Verificar(n, c); len(codigos(v, Bloqueia)) != 0 || len(codigos(v, Avisa)) != 0 {
+		t.Fatalf("antes da troca de tabela: %+v", v)
+	}
+	// 10/12: saiu da tabela em 07/12 → bloqueia, explicando.
+	n.DataServico = time.Date(2026, 12, 10, 0, 0, 0, 0, dps.FusoBrasilia)
+	v := Verificar(n, c)
+	if b := codigos(v, Bloqueia); len(b) != 1 || b[0] != "ibscbs" || !strings.Contains(v[0].Mensagem, "valeu até 06/12/2026") {
+		t.Fatalf("depois da troca: %+v", v)
+	}
+	// Códigos válidos mas fora do Anexo VIII para o serviço: só aviso.
+	c.Servicos[0].CIndOp, c.Servicos[0].CST, c.Servicos[0].CClassTrib = "100301", "200", "200052"
+	v = Verificar(n, c)
+	if len(codigos(v, Bloqueia)) != 0 || !slices.Contains(codigos(v, Avisa), "ibscbs") {
+		t.Fatalf("fora do Anexo VIII: %+v", v)
 	}
 }

@@ -20,7 +20,7 @@ func lerReferencia(t *testing.T, nome string) []byte {
 }
 
 func TestReferenciasValidasNaProducaoRestrita(t *testing.T) {
-	for _, nome := range []string{"dps_mei.xml", "dps_meepp.xml"} {
+	for _, nome := range []string{"dps_mei.xml", "dps_meepp.xml", "dps_meepp_ibscbs.xml"} {
 		t.Run(nome, func(t *testing.T) {
 			if err := ValidarDPS(ambiente.ProducaoRestrita, lerReferencia(t, nome)); err != nil {
 				t.Fatal(err)
@@ -31,8 +31,20 @@ func TestReferenciasValidasNaProducaoRestrita(t *testing.T) {
 
 func TestReferenciaValidaNaProducao(t *testing.T) {
 	// Exige a correção do padrão de série (^...$) aplicada ao pacote de produção.
-	if err := ValidarDPS(ambiente.Producao, lerReferencia(t, "dps_mei_producao.xml")); err != nil {
-		t.Fatal(err)
+	for _, nome := range []string{"dps_mei_producao.xml", "dps_mei_ibscbs_producao.xml"} {
+		if err := ValidarDPS(ambiente.Producao, lerReferencia(t, nome)); err != nil {
+			t.Fatalf("%s: %v", nome, err)
+		}
+	}
+}
+
+// O grupo IBSCBS de um leiaute não passa no esquema do outro.
+func TestIBSCBSNaoSeMistura(t *testing.T) {
+	if err := ValidarDPS(ambiente.Producao, lerReferencia(t, "dps_meepp_ibscbs.xml")); err == nil {
+		t.Error("esquema de produção aceitou o IBSCBS da produção restrita")
+	}
+	if err := ValidarDPS(ambiente.ProducaoRestrita, lerReferencia(t, "dps_mei_ibscbs_producao.xml")); err == nil {
+		t.Error("esquema da produção restrita aceitou o IBSCBS da produção")
 	}
 }
 
