@@ -90,7 +90,10 @@ export default function App() {
           l.forEach((a) =>
             (a.grave ? toast.error : toast.warning)(a.texto, {
               duration: 20_000,
-              action: { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
+              action:
+                a.tela === 'honorarios'
+                  ? { label: 'Abrir Honorários', onClick: () => navegar({ nome: 'honorarios' }) }
+                  : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
             }),
           ),
         )

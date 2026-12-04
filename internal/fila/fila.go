@@ -88,6 +88,7 @@ type Fila struct {
 	// queda seguida espera mais (as mesmas esperas das tentativas).
 	governoForaAte time.Time
 	nivelGoverno   int
+	maxClientes    int // envios ao mesmo tempo (clientes diferentes); ajustável
 	parar          context.CancelFunc
 	trabalhos      sync.WaitGroup
 	laco           sync.WaitGroup
@@ -113,7 +114,26 @@ func Nova(cfg Config) *Fila {
 	if cfg.Ocioso == 0 {
 		cfg.Ocioso = 30 * time.Second
 	}
-	return &Fila{cfg: cfg, acordar: make(chan struct{}, 1), emAndamento: map[int64]bool{}}
+	return &Fila{cfg: cfg, acordar: make(chan struct{}, 1), emAndamento: map[int64]bool{}, maxClientes: cfg.MaxClientes}
+}
+
+// Limites de envios ao mesmo tempo (clientes diferentes; um por cliente sempre).
+const (
+	MinEnviosSimultaneos = 1
+	MaxEnviosSimultaneos = 4
+)
+
+// DefinirEnviosSimultaneos muda quantos clientes enviam ao mesmo tempo
+// (spec: "até 2 envios ao mesmo tempo (ajustável)"). Vale no próximo ciclo.
+func (f *Fila) DefinirEnviosSimultaneos(n int) error {
+	if n < MinEnviosSimultaneos || n > MaxEnviosSimultaneos {
+		return fmt.Errorf("envios ao mesmo tempo: de %d a %d", MinEnviosSimultaneos, MaxEnviosSimultaneos)
+	}
+	f.mu.Lock()
+	f.maxClientes = n
+	f.mu.Unlock()
+	f.Acordar()
+	return nil
 }
 
 // Iniciar recupera envios interrompidos e liga o laço em segundo plano.
@@ -237,7 +257,7 @@ func (f *Fila) distribuir(ctx context.Context) time.Duration {
 		f.mu.Unlock()
 		return min(falta+time.Millisecond, f.cfg.Ocioso) // governo fora do ar: ninguém sai
 	}
-	livres := f.cfg.MaxClientes - len(f.emAndamento)
+	livres := f.maxClientes - len(f.emAndamento)
 	ocupados := make([]int64, 0, len(f.emAndamento))
 	for c := range f.emAndamento {
 		ocupados = append(ocupados, c)

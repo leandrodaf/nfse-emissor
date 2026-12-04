@@ -14,6 +14,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cert"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/documentos"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/fila"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
@@ -41,6 +42,7 @@ func (a *App) iniciarFila() {
 		return
 	}
 	a.fila = fila.Nova(fila.Config{
+		MaxClientes:      a.enviosSimultaneos(a.ctx),
 		Banco:            a.banco,
 		Certificado:      a.abrirCertificado,
 		Sefin:            a.clienteSefin,
@@ -885,4 +887,71 @@ func formatarDocumento(d string) string {
 	default:
 		return d
 	}
+}
+
+// BaixarLote salva num zip os PDFs e os XMLs das notas emitidas mostradas no
+// Resultado (as enviadas nas últimas 24 horas) — Tela 4: "baixar todos".
+func (a *App) BaixarLote(clienteID int64) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	cli, err := a.banco.BuscarCliente(a.ctx, clienteID)
+	if err != nil {
+		return falha(err)
+	}
+	lista, err := a.banco.ListarNotas(a.ctx, store.FiltroNotas{ClienteID: clienteID, Estados: []notas.Estado{notas.Emitida},
+		EnfileiradasDesde: a.cfg.Agora().Add(-24 * time.Hour)})
+	if err != nil {
+		return falha(err)
+	}
+	arquivos := map[string][]byte{}
+	for _, n := range lista {
+		pdf, nome, err := a.pdfDaNota(n.ID)
+		if err != nil {
+			return falha(fmt.Errorf("PDF da nota %d: %w", n.DPSNumero, err))
+		}
+		arquivos[nome] = pdf
+		if nfse, _, err := a.banco.NFSeDaNota(a.ctx, n.ID); err == nil && len(nfse) > 0 {
+			arquivos["NFSe-"+n.ChaveAcesso+".xml"] = nfse
+		}
+	}
+	if len(arquivos) == 0 {
+		return falha(errors.New("nenhuma nota emitida neste lote ainda"))
+	}
+	z, err := documentos.ZIP(arquivos)
+	if err != nil {
+		return falha(err)
+	}
+	return a.salvar(fmt.Sprintf("notas-%s-%s.zip", cli.CNPJ, a.cfg.Agora().In(dps.FusoBrasilia).Format("2006-01-02")), z)
+}
+
+const cfgEnviosSimultaneos = "envios_simultaneos"
+
+// enviosSimultaneos: quantos clientes enviam ao mesmo tempo (padrão 2).
+func (a *App) enviosSimultaneos(ctx context.Context) int {
+	if v, err := a.banco.Configuracao(ctx, cfgEnviosSimultaneos); err == nil {
+		if n, err := strconv.Atoi(v); err == nil && n >= fila.MinEnviosSimultaneos && n <= fila.MaxEnviosSimultaneos {
+			return n
+		}
+	}
+	return 2
+}
+
+// DefinirEnviosSimultaneos grava e aplica na hora (Configurações → Fila).
+func (a *App) DefinirEnviosSimultaneos(n int) Resultado {
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	if n < fila.MinEnviosSimultaneos || n > fila.MaxEnviosSimultaneos {
+		return Resultado{Erros: map[string]string{"enviosSimultaneos": fmt.Sprintf("de %d a %d", fila.MinEnviosSimultaneos, fila.MaxEnviosSimultaneos)}}
+	}
+	if err := a.banco.DefinirConfiguracao(a.ctx, cfgEnviosSimultaneos, strconv.Itoa(n)); err != nil {
+		return falha(err)
+	}
+	a.filaMu.Lock()
+	if a.fila != nil {
+		_ = a.fila.DefinirEnviosSimultaneos(n)
+	}
+	a.filaMu.Unlock()
+	return Resultado{OK: true}
 }

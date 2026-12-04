@@ -308,4 +308,8 @@ Em desenvolvimento.
   configurável (padrão 80%); a revisão pergunta quando o lote chega ao alerta
   ou passa do limite, e mostra o faturado no ano. Corrige: salvar o cadastro
   voltava um cliente de produção para testes.
+- Etapa 20: lembrete de fechamento no começo do mês (aviso do dia que abre
+  Honorários enquanto o mês passado estiver aberto); "Baixar PDFs e XMLs" do
+  lote num zip, na tela de Resultado; envios ao mesmo tempo ajustáveis (1 a 4)
+  em Configurações → Fila de emissão, aplicados na hora.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

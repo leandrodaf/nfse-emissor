@@ -6,6 +6,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
+	"github.com/leandrodaf/nfse-emissor/internal/honorario"
 )
 
 const cfgAvisosDoDia = "avisos_do_dia"
@@ -15,6 +16,8 @@ type AvisoDoDia struct {
 	ClienteID int64  `json:"clienteId"`
 	Texto     string `json:"texto"`
 	Grave     bool   `json:"grave"` // vencido: a nota não sai
+	// Tela que o botão abre: "cliente" (cadastro do ClienteID) ou "honorarios".
+	Tela string `json:"tela"`
 }
 
 // AvisosDoDia: certificados perto de vencer ou vencidos (spec: "ao abrir o app
@@ -43,12 +46,19 @@ func (a *App) AvisosDoDia() ([]AvisoDoDia, error) {
 		switch clientes.Situacao(info, c.CNPJ, agora) {
 		case clientes.CertificadoVenceEmBreve:
 			dias := int(info.ValidoAte.Sub(agora).Hours() / 24)
-			avisos = append(avisos, AvisoDoDia{ClienteID: c.ID, Texto: fmt.Sprintf("O certificado de %s vence em %d dias (%s). Peça o novo ao cliente.",
+			avisos = append(avisos, AvisoDoDia{ClienteID: c.ID, Tela: "cliente", Texto: fmt.Sprintf("O certificado de %s vence em %d dias (%s). Peça o novo ao cliente.",
 				c.RazaoSocial, dias, formato.Data(info.ValidoAte))})
 		case clientes.CertificadoVencido:
-			avisos = append(avisos, AvisoDoDia{ClienteID: c.ID, Grave: true, Texto: fmt.Sprintf("O certificado de %s venceu em %s: as notas dele não saem até trocar.",
+			avisos = append(avisos, AvisoDoDia{ClienteID: c.ID, Tela: "cliente", Grave: true, Texto: fmt.Sprintf("O certificado de %s venceu em %s: as notas dele não saem até trocar.",
 				c.RazaoSocial, formato.Data(info.ValidoAte))})
 		}
+	}
+	// Lembrete de fechamento (spec: "dia 1"): mês passado ainda aberto para
+	// clientes com plano. Avisa todo dia até ela fechar.
+	anterior := honorario.MesesAte(a.mesAtual(), 2)[1]
+	if abertos, err := a.clientesAbertos(ctx, lista, anterior); err == nil && abertos > 0 {
+		avisos = append(avisos, AvisoDoDia{Tela: "honorarios", Texto: fmt.Sprintf("%s ainda não foi fechado (%s). Feche o mês em Honorários.",
+			primeiraMaiuscula(rotuloMes(anterior)), plural(abertos, "cliente", "clientes"))})
 	}
 	if err := a.banco.DefinirConfiguracao(ctx, cfgAvisosDoDia, hoje); err != nil {
 		return nil, err

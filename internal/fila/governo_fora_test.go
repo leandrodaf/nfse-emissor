@@ -61,3 +61,25 @@ func TestGovernoForaDoArPausaAFilaInteira(t *testing.T) {
 		t.Fatal("governo de volta: a fila não está mais pausada")
 	}
 }
+
+// Ajustar os envios ao mesmo tempo vale na hora: com 1, um cliente por vez.
+func TestEnviosSimultaneosAjustados(t *testing.T) {
+	c := novoCenario(t, nil)
+	c.gov.Atraso = 40 * time.Millisecond
+	if err := c.fila.DefinirEnviosSimultaneos(0); err == nil {
+		t.Fatal("0 é recusado")
+	}
+	if err := c.fila.DefinirEnviosSimultaneos(1); err != nil {
+		t.Fatal(err)
+	}
+	a := c.cliente(cnpjProva)
+	b := c.cliente("45997418000153")
+	c.iniciar()
+	ids := append(c.lancar(a, 2), c.lancar(b, 2)...)
+	for _, id := range ids {
+		c.esperar("emitida", c.estado(id, notas.Emitida))
+	}
+	if _, _, _, maxEmCurso, _, _ := c.gov.Copia(); maxEmCurso != 1 {
+		t.Fatalf("um envio por vez: %d", maxEmCurso)
+	}
+}

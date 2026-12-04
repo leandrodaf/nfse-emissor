@@ -1,4 +1,4 @@
-import { CheckCircle2, DatabaseBackup, ExternalLink, Fingerprint, KeyRound, Mail, Send, Users, Wand2 } from 'lucide-react'
+import { CheckCircle2, DatabaseBackup, ExternalLink, Fingerprint, KeyRound, ListOrdered, Mail, Send, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -95,6 +95,34 @@ export function Configuracoes() {
       <div id="secao-senha" className="scroll-mt-4 rounded-xl">
         <SecaoSenha />
       </div>
+      <Card id="secao-fila" className="scroll-mt-4">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ListOrdered className="size-4" /> Fila de emissão
+          </CardTitle>
+          <CardDescription>
+            Quantos clientes enviam ao mesmo tempo (as notas de um mesmo cliente saem sempre uma por vez, na ordem). Comece com 2; aumente só se a
+            fila ficar lenta e o governo estiver respondendo bem.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex items-center gap-2">
+          {[1, 2, 3, 4].map((n) => (
+            <Button
+              key={n}
+              size="sm"
+              variant={tela.enviosSimultaneos === n ? 'default' : 'outline'}
+              onClick={async () => {
+                const r = await api.DefinirEnviosSimultaneos(n)
+                if (r.ok) carregar()
+                else toast.error(r.erro ?? r.erros?.enviosSimultaneos ?? 'Não foi possível')
+              }}
+            >
+              {n}
+            </Button>
+          ))}
+          <span className="text-muted-foreground text-sm">ao mesmo tempo</span>
+        </CardContent>
+      </Card>
       <Card>
         <CardContent className="flex items-center gap-4">
           <img src={icone} alt="" className="size-14" draggable={false} />

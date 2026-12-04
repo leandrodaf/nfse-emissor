@@ -1,4 +1,4 @@
-import { FilePlus2, RotateCcw, Undo2 } from 'lucide-react'
+import { Download, FilePlus2, RotateCcw, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -41,6 +41,12 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
     carregar()
   }
 
+  async function baixarTudo() {
+    const r = await api.BaixarLote(clienteID)
+    if (r.ok) toast.success('Arquivo salvo')
+    else if (r.erro) toast.error(r.erro)
+  }
+
   if (!tela) {
     return (
       <div className="mx-auto grid w-full max-w-6xl gap-3 p-6">
@@ -57,9 +63,16 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
           <h1 className="text-xl font-semibold">Resultado</h1>
           <p className="text-muted-foreground text-sm">{tela.resumo} (últimas 24 horas)</p>
         </div>
-        <Button variant="outline" onClick={aoLancar}>
-          <FilePlus2 /> Lançar mais notas
-        </Button>
+        <div className="flex gap-2">
+          {tela.emitidas > 0 && (
+            <Button variant="outline" onClick={baixarTudo}>
+              <Download /> Baixar PDFs e XMLs
+            </Button>
+          )}
+          <Button variant="outline" onClick={aoLancar}>
+            <FilePlus2 /> Lançar mais notas
+          </Button>
+        </div>
       </div>
 
       <div className="rounded-lg border">
