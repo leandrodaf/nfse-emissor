@@ -9,9 +9,10 @@ type Props = {
   erros: Record<string, string>
   opcoes: aplicacao.OpcoesCadastro
   mudar: (campo: keyof aplicacao.ClienteForm, valor: string) => void
+  mudarBool: (campo: keyof aplicacao.ClienteForm, valor: boolean) => void
 }
 
-export function AbaTributacao({ form, erros, opcoes, mudar }: Props) {
+export function AbaTributacao({ form, erros, opcoes, mudar, mudarBool }: Props) {
   // Quais campos aparecem em cada regime é decidido no backend.
   const campos = new Set(opcoes.camposPorRegime[form.regime] ?? [])
 
@@ -47,6 +48,30 @@ export function AbaTributacao({ form, erros, opcoes, mudar }: Props) {
           erro={erros.percentualTributosSN}
           placeholder="6,00"
           dica="Vai na nota como pTotTribSN."
+        />
+      )}
+      {campos.has('issRetido') && (
+        <label className="flex items-start gap-2 self-center pt-5 text-sm">
+          <input type="checkbox" className="mt-0.5" checked={form.issRetido} onChange={(e) => mudarBool('issRetido', e.target.checked)} />
+          <span>
+            ISS retido quando o tomador é empresa (CNPJ)
+            <span className="text-muted-foreground block text-xs">Notas para pessoa física seguem sem retenção.</span>
+            {erros.issRetido && <span className="text-destructive block text-xs">{erros.issRetido}</span>}
+          </span>
+        </label>
+      )}
+      {campos.has('aliquotaISS') && form.issRetido && (
+        <Campo
+          id="aliquotaISS"
+          mascara={mascaraPercentual}
+          completar={completarDinheiro}
+          inputMode="decimal"
+          rotulo="Alíquota do ISS retido (%)"
+          valor={form.aliquotaISS}
+          aoMudar={(v) => mudar('aliquotaISS', v)}
+          erro={erros.aliquotaISS}
+          placeholder="2,00"
+          dica="Vai na nota como pAliq quando o tomador retém (de 2,00 a 5,00)."
         />
       )}
       {campos.has('serie') && (

@@ -44,6 +44,10 @@ type Cliente struct {
 	// percentual em que a revisão pergunta (0 = AlertaLimitePadrao).
 	LimiteAnual  dps.Centavos
 	AlertaLimite int
+	// ISSRetido: quando o tomador é empresa (CNPJ), ele retém o ISS e a nota
+	// leva a alíquota AliquotaISS (só ME/EPP; pessoa física segue sem retenção).
+	ISSRetido   bool
+	AliquotaISS dps.Percentual
 }
 
 // Limites anuais de faturamento do Simples Nacional.
@@ -172,6 +176,15 @@ func (c *Cliente) Normalizar() ErrosCampo {
 		erros["serie"] = fmt.Sprintf("a série vai de %d a %d", dps.SerieMinima, dps.SerieMaxima)
 	}
 
+	if c.ISSRetido {
+		if c.Regime != dps.MEEPP {
+			erros["issRetido"] = "MEI não tem ISS retido"
+		} else if c.AliquotaISS < dps.AliquotaISSMinima || c.AliquotaISS > dps.AliquotaISSMaxima {
+			erros["aliquotaISS"] = "informe a alíquota do ISS, de 2,00 a 5,00"
+		}
+	} else {
+		c.AliquotaISS = 0
+	}
 	if c.Ambiente == 0 {
 		c.Ambiente = ambiente.Padrao
 	}

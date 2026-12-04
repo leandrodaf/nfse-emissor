@@ -14,6 +14,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cert"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 	"github.com/leandrodaf/nfse-emissor/internal/xmlsig"
@@ -66,6 +67,10 @@ func DPS(e Entrada) dps.DPS {
 	if e.Nota.TomadorDoc != "" {
 		d.Tomador = &dps.Tomador{Documento: e.Nota.TomadorDoc, Nome: e.Nota.TomadorNome, Email: e.Nota.TomadorEmail}
 	}
+	// Retenção só quando o tomador é empresa (CNPJ); pessoa física não retém.
+	if e.Cliente.ISSRetido && TomadorRetem(e.Nota.TomadorDoc) {
+		d.ISSRetido = &dps.RetencaoISS{Aliquota: e.Cliente.AliquotaISS}
+	}
 	return d
 }
 
@@ -101,3 +106,6 @@ func Conferir(xml []byte, a ambiente.Ambiente, c *cert.Certificado) error {
 	g.Go(func() error { return xsd.ValidarDPS(a, xml) })
 	return g.Wait()
 }
+
+// TomadorRetem: só tomador empresa (CNPJ, 14 posições) retém o ISS.
+func TomadorRetem(doc string) bool { return len(documento.Limpar(doc)) == 14 }

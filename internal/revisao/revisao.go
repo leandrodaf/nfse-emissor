@@ -176,8 +176,13 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 				tipoDoc(n.TomadorDoc), anterior, n.TomadorNome))
 		}
 		if len(n.TomadorDoc) == 14 {
-			pergunta("tomador_empresa", n.TomadorDoc, fmt.Sprintf("O tomador %s é uma empresa (CNPJ). A nota vai sem retenção de ISS. Está certo?",
-				nomeOuDoc(n)))
+			if c.Cliente.ISSRetido {
+				pergunta("tomador_empresa_retem", n.TomadorDoc, fmt.Sprintf("O tomador %s é uma empresa (CNPJ): o ISS vai RETIDO por ele, "+
+					"com alíquota de %s%%. Está certo?", nomeOuDoc(n), formato.Decimal(int64(c.Cliente.AliquotaISS))))
+			} else {
+				pergunta("tomador_empresa", n.TomadorDoc, fmt.Sprintf("O tomador %s é uma empresa (CNPJ). A nota vai sem retenção de ISS. Está certo?",
+					nomeOuDoc(n)))
+			}
 		}
 	}
 	primeiraDoLote := len(c.Lote) > 0 && c.Lote[0].ID == n.ID

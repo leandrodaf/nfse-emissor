@@ -14,7 +14,7 @@ func TestSerieLivre(t *testing.T) {
 	if n, err := s.SerieLivre(ctx, c.CNPJ, c.Municipio, c.Serie); err != nil || n != 2 {
 		t.Fatalf("sem nada usado: %d %v", n, err)
 	}
-	_ = notaEm(t, s, cli, time.Now(), false) // DPS na série 1
+	_ = notaEm(t, s, cli, time.Now(), false)                                       // DPS na série 1
 	if err := s.AjustarProximoNumero(ctx, c.CNPJ, c.Municipio, 5, 1); err != nil { // numeração na série 5
 		t.Fatal(err)
 	}

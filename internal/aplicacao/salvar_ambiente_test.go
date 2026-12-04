@@ -61,3 +61,44 @@ func TestLimiteAnualNoCadastro(t *testing.T) {
 		t.Fatalf("acumulado na revisão: %q %v", rev.AcumuladoAno, err)
 	}
 }
+
+// ISS retido: só ME/EPP, com alíquota de 2,00 a 5,00; a revisão avisa a retenção.
+func TestISSRetidoNoCadastro(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	id := c.clientePronto(t) // MEI
+	d, _ := c.app.ObterCliente(id)
+	f := d.Form
+	f.IssRetido, f.AliquotaISS = true, "3,00"
+	if r := c.app.SalvarCliente(f); !r.OK {
+		t.Fatalf("MEI: a opção é ignorada (não se aplica): %+v", r)
+	}
+	if d, _ = c.app.ObterCliente(id); d.Form.IssRetido {
+		t.Fatal("MEI não fica com ISS retido")
+	}
+	f = d.Form
+	f.Regime, f.Apuracao, f.PercentualTributosSN = "meepp", "1", "6,00"
+	f.IssRetido, f.AliquotaISS = true, "7,00"
+	if r := c.app.SalvarCliente(f); r.OK || r.Erros["aliquotaISS"] == "" {
+		t.Fatalf("alíquota fora do limite: %+v", r)
+	}
+	f.AliquotaISS = "2,50"
+	if r := c.app.SalvarCliente(f); !r.OK {
+		t.Fatalf("salvar: %+v", r)
+	}
+	if d, _ = c.app.ObterCliente(id); !d.Form.IssRetido || d.Form.AliquotaISS != "2,50" {
+		t.Fatalf("volta do banco: %+v", d.Form)
+	}
+	_ = c.app.SalvarNota(id, NotaLinha{DataServico: hoje(), Valor: "85,00", ServicoID: "0", TomadorDoc: "45.997.418/0001-53", TomadorNome: "Hotel X"})
+	rev, _ := c.app.Revisao(id)
+	var achou bool
+	for _, it := range rev.Itens {
+		for _, p := range it.Perguntas {
+			if strings.Contains(p.Texto, "o ISS vai RETIDO por ele, com alíquota de 2,50%") {
+				achou = true
+			}
+		}
+	}
+	if !achou {
+		t.Fatalf("revisão avisa a retenção: %+v", rev.Itens)
+	}
+}

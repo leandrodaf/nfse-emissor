@@ -138,7 +138,22 @@ type DPS struct {
 	Valor            Centavos
 	// IBSCBS é opcional: sem ele a DPS sai sem o grupo (como até a etapa 14).
 	IBSCBS *IBSCBS
+	// ISSRetido: o tomador (empresa) retém o ISS (tpRetISSQN = 2). Só ME/EPP;
+	// com retenção a ME/EPP do Simples informa a alíquota (sem retenção, não
+	// informa: E0625; MEI nunca informa: E0600). nil = não retido.
+	ISSRetido *RetencaoISS
 }
+
+// RetencaoISS: o ISS retido pelo tomador e a alíquota do prestador.
+type RetencaoISS struct {
+	Aliquota Percentual // em centésimos: 2,00% = 200
+}
+
+// Limites da alíquota do ISS (LC 116: mínimo de 2%, máximo de 5%).
+const (
+	AliquotaISSMinima Percentual = 200
+	AliquotaISSMaxima Percentual = 500
+)
 
 // ID monta o identificador de 45 posições da DPS:
 // "DPS" + município (7) + tipo de inscrição (1; 2 = CNPJ) + CNPJ (14) +
@@ -249,6 +264,17 @@ func (d DPS) normalizar() (DPS, error) {
 		}
 	default:
 		add("regime do prestador deve ser MEI ou ME/EPP")
+	}
+	if r := d.ISSRetido; r != nil {
+		if d.Prestador.Regime != MEEPP {
+			add("MEI não tem ISS retido nem informa alíquota (regra E0600)")
+		}
+		if r.Aliquota < AliquotaISSMinima || r.Aliquota > AliquotaISSMaxima {
+			add("alíquota do ISS retido deve ir de 2,00%% a 5,00%%")
+		}
+		if d.Tomador == nil || len(documento.Limpar(d.Tomador.Documento)) != 14 {
+			add("ISS retido pelo tomador exige tomador empresa (CNPJ)")
+		}
 	}
 
 	if t := d.Tomador; t != nil {
@@ -474,8 +500,10 @@ type tribXML struct {
 type tribMunXML struct {
 	// 1 = operação tributável.
 	TribISSQN string `xml:"tribISSQN"`
-	// 1 = não retido. Sem retenção, ME/EPP no Simples não informa alíquota (E0625).
+	// 1 = não retido; 2 = retido pelo tomador. Sem retenção, ME/EPP no Simples
+	// não informa alíquota (E0625); com retenção, informa a dela.
 	TpRetISSQN string `xml:"tpRetISSQN"`
+	PAliq      string `xml:"pAliq,omitempty"`
 }
 
 type totTribXML struct {
@@ -518,6 +546,10 @@ func (d DPS) paraXML(id string) dpsXML {
 				TribMun: tribMunXML{TribISSQN: "1", TpRetISSQN: "1"},
 			},
 		},
+	}
+	if r := d.ISSRetido; r != nil {
+		inf.Valores.Trib.TribMun.TpRetISSQN = "2"
+		inf.Valores.Trib.TribMun.PAliq = r.Aliquota.Decimal()
 	}
 	if nbs := d.Servico.CodigoNBS; nbs != "" {
 		e := &elemento{XMLName: xml.Name{Local: "cNBS"}, Valor: nbs}
