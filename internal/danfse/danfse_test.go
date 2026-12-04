@@ -45,7 +45,7 @@ func TestGerarLeiauteOficial(t *testing.T) {
 		trecho []string
 	}{
 		"valida": {Opcoes{Canhoto: true}, []string{"SALÃO DA ANA LTDA", "José Conceição Eventos ME",
-			"TRIBUTAÇÃO IBS / CBS", "NFS-e SEM VALIDADE JURÍDICA", "1.000,00", "060101"}},
+			"TRIBUTAÇÃO IBS / CBS", "NFS-e SEM VALIDADE JURÍDICA", "1.000,00", "06.01.01"}},
 		"cancelada":   {Opcoes{Situacao: Cancelada}, []string{"CANCELADA"}},
 		"substituida": {Opcoes{Situacao: Substituida}, []string{"SUBSTITUÍDA"}},
 	}
@@ -63,8 +63,12 @@ func TestGerarLeiauteOficial(t *testing.T) {
 				t.Log("pdftotext ausente: conferido só o formato do PDF")
 				return
 			}
+			// A marca d'água (CANCELADA, SUBSTITUÍDA) é desenhada letra a letra na
+			// diagonal e sai do pdftotext uma letra por linha: compara também sem
+			// espaços e quebras.
+			corrido := strings.Join(strings.Fields(texto), "")
 			for _, tr := range c.trecho {
-				if !strings.Contains(texto, tr) {
+				if !strings.Contains(texto, tr) && !strings.Contains(corrido, strings.Join(strings.Fields(tr), "")) {
 					t.Errorf("PDF sem %q:\n%s", tr, texto)
 				}
 			}
