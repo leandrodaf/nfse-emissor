@@ -59,7 +59,8 @@ internal/fila          envio em segundo plano (goroutines), idempotente e com no
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
 internal/certdev       AC e certificados de teste do perfil dev
 internal/clientes      regras do cadastro: validação, selo do certificado, pendências
-internal/cofre         senha mestra + chave no cofre de credenciais do sistema; AES-GCM
+internal/cofre         senha mestra + chave no cofre de credenciais do sistema (porta CofreDoSistema); AES-GCM
+internal/edicao        edição da loja (-tags loja: Mac App Store e Microsoft Store) × de fora da loja
 internal/formato       valores, CNPJ e datas no jeito brasileiro
 internal/ambiente      produção restrita × produção (tpAmb, URLs da Sefin e do ADN, rótulo)
 internal/documento     CPF e CNPJ (inclusive alfanumérico)
@@ -78,6 +79,10 @@ Os pacotes saem do CI a cada release (tag `v*`):
 - **macOS**: `Notefy-macos.dmg` — abra e arraste o Notefy para a pasta Aplicativos (binário universal: Apple Silicon e Intel). Sem assinatura da Apple, na primeira vez abra com clique direito → Abrir.
 - **Windows**: `Notefy-instalador-windows.exe` — instala em Arquivos de Programas\Notefy, com atalho no menu Iniciar e na área de trabalho, e desinstalador no Painel de Controle.
 - **Linux (Ubuntu/Debian)**: `notefy_<versão>_amd64.deb` — `sudo apt install ./notefy_*.deb`; o Notefy aparece no menu de aplicativos.
+
+Edição para a Mac App Store e a Microsoft Store (`-tags loja`: a loja atualiza o app e o
+assistente de IA não escreve na configuração de outros apps): empacotamento e o que falta
+para publicar em [docs/lojas.md](docs/lojas.md).
 
 ## Assistente de IA (MCP)
 

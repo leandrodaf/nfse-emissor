@@ -13,6 +13,9 @@ vendor/
 
 # --- Wails ---
 build/bin/
+build/loja/
+*.provisionprofile
+*.msix
 frontend/node_modules/
 frontend/dist/*
 !frontend/dist/.gitkeep

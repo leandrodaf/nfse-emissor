@@ -5,9 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	goruntime "runtime"
 
 	"github.com/leandrodaf/nfse-emissor/internal/aplicacao"
 	"github.com/leandrodaf/nfse-emissor/internal/assistente"
+	"github.com/leandrodaf/nfse-emissor/internal/edicao"
 )
 
 // rodarPonteMCP liga o assistente (stdin/stdout) ao Notefy aberto. Com o app
@@ -21,7 +23,14 @@ func rodarPonteMCP(perfil string) int {
 	}
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer parar()
-	err = assistente.Ponte(ctx, assistente.OpcoesPonte{Pasta: pasta, AbrirApp: abrirApp})
+	op := assistente.OpcoesPonte{Pasta: pasta, AbrirApp: abrirApp}
+	// Mac App Store: a ponte roda dentro do App Sandbox e um processo do
+	// sandbox não pode iniciar de novo o executável do app (que também pede o
+	// sandbox). Ela só avisa que é preciso abrir o Notefy.
+	if edicao.Loja && goruntime.GOOS == "darwin" {
+		op.AbrirApp = nil
+	}
+	err = assistente.Ponte(ctx, op)
 	if err != nil {
 		println("Notefy:", err.Error())
 		return 1

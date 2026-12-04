@@ -154,6 +154,11 @@ export function Configuracoes() {
           <div className="grid gap-0.5">
             <span className="text-[15px] font-semibold">
               {tela.nome} <span className="text-muted-foreground text-[12px] font-normal">versão {tela.versao}</span>
+              {tela.edicao && (
+                <Badge variant="secondary" className="ml-2 align-middle">
+                  {tela.edicao}
+                </Badge>
+              )}
             </span>
             <span className="text-[13px]">
               Criado por <strong>{tela.autor}</strong> ·{' '}
@@ -161,7 +166,9 @@ export function Configuracoes() {
                 {tela.autorUrl.replace('https://', '')}
               </button>
             </span>
-            {tela.atualizacao.nova ? (
+            {tela.edicao ? (
+              <span className="text-muted-foreground text-[12px]">As atualizações chegam pela loja.</span>
+            ) : tela.atualizacao.nova ? (
               <span className="text-[13px]">
                 <Badge variant="secondary" className="mr-1">
                   Versão {tela.atualizacao.nova} disponível

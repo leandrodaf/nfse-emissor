@@ -82,6 +82,11 @@ type Config struct {
 	// UltimaVersao busca a última release publicada (no app:
 	// atualizacao.Ultima no GitHub). nil = sem aviso de versão nova (testes).
 	UltimaVersao func(ctx context.Context) (atualizacao.Release, error)
+	// Loja: edição da Mac App Store / Microsoft Store (no app: edicao.Loja,
+	// build com -tags loja). A loja atualiza (sem aviso de versão nova nem
+	// link para baixar) e o "Conectar" do assistente não escreve na
+	// configuração de outros apps: mostra o trecho para copiar.
+	Loja bool
 	// SondarConexao confere se há internet (no app: conexao.SondarTCP). nil =
 	// sem monitor (sempre "com internet"; os testes usam assim ou um falso).
 	SondarConexao func(ctx context.Context) error

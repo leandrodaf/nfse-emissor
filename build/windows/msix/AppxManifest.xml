@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Notefy, edição da loja (Microsoft Store), pacote MSIX.
+
+  Modelo: scripts/empacotar-msix.ps1 troca os marcadores abaixo e empacota com
+  o makeappx do Windows SDK. Os valores de verdade vêm do Partner Center
+  (Produto → Identidade do produto):
+    __NOME_PACOTE__       Package/Identity/Name        (ex.: 12345LeandroFerreira.Notefy)
+    __PUBLISHER__         Package/Identity/Publisher   (ex.: CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX)
+    __NOME_PUBLICADOR__   Package/Properties/PublisherDisplayName
+    __VERSAO__            versão do wails.json + ".0" (a Store exige o último número 0)
+
+  - Aplicativo de área de trabalho com confiança total (runFullTrust): o
+    Notefy é um .exe do Wails (WebView2), não um app UWP.
+  - Apelido de execução notefy.exe: no MSIX o .exe fica em
+    C:\Program Files\WindowsApps\…, que outros apps não podem executar. O
+    assistente de IA (Claude Desktop etc.) chama "notefy.exe mcp", que fica em
+    %LOCALAPPDATA%\Microsoft\WindowsApps. Tem que ser igual a AliasMSIX em
+    internal/aplicacao/assistente_loja.go.
+  - Sem virtualização desligada: arquivos novos em %LOCALAPPDATA% ficam numa
+    pasta privada do pacote (o Notefy enxerga normalmente; somem ao
+    desinstalar). Por isso a edição da loja não escreve a configuração de
+    outros apps. Ver docs/lojas.md.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 desktop4 rescap">
+
+  <Identity
+    Name="__NOME_PACOTE__"
+    Publisher="__PUBLISHER__"
+    Version="__VERSAO__"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Notefy</DisplayName>
+    <PublisherDisplayName>__NOME_PUBLICADOR__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Emissão de NFS-e pelo Sistema Nacional para escritórios de contabilidade.</Description>
+  </Properties>
+
+  <Dependencies>
+    <!-- Windows 10 1809 ou mais novo. O WebView2 já vem no Windows 11 e no Windows 10 atualizado. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="pt-BR" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Notefy" Executable="nfse-emissor.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Notefy"
+        Description="Emissão de NFS-e pelo Sistema Nacional"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="nfse-emissor.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="windows">
+            <uap5:ExecutionAlias Alias="notefy.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

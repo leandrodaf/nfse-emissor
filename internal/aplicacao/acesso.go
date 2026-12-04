@@ -48,11 +48,13 @@ type Estado struct {
 	Pessoa *PessoaSessao `json:"pessoa,omitempty"`
 	// Erro impede o uso do app (banco não abriu, cofre do sistema indisponível).
 	Erro string `json:"erro,omitempty"`
+	// Edicao: "Edição da loja" (Mac App Store / Microsoft Store) ou "" (a de fora da loja).
+	Edicao string `json:"edicao,omitempty"`
 }
 
 // Estado atual do app.
 func (a *App) Estado() Estado {
-	e := Estado{Versao: a.cfg.Versao, Ambiente: a.infoAmbiente(ambiente.Padrao), Plataforma: runtime.GOOS}
+	e := Estado{Versao: a.cfg.Versao, Ambiente: a.infoAmbiente(ambiente.Padrao), Plataforma: runtime.GOOS, Edicao: a.nomeEdicao()}
 	if a.erroBanco != nil {
 		e.Erro = "O banco de dados não abriu: " + a.erroBanco.Error()
 		return e

@@ -191,6 +191,9 @@ type TelaAssistente struct {
 	Exemplo string `json:"exemplo"`
 	// Exemplos: primeiras mensagens para mandar ao assistente.
 	Exemplos []string `json:"exemplos"`
+	// Loja: edição da loja; "Conectar" mostra o trecho para copiar em vez de
+	// escrever na configuração do assistente.
+	Loja bool `json:"loja"`
 }
 
 // AssistenteConectado é um assistente que falou com o app nesta sessão.
@@ -248,7 +251,8 @@ func (a *App) Assistente() (*TelaAssistente, error) {
 	if m != nil {
 		t.Conectados, t.Atividade = m.painel()
 	}
-	exe, perfil := executavel(), a.cfg.Perfil
+	exe, perfil := a.executavelParaAssistente(), a.cfg.Perfil
+	t.Loja = a.cfg.Loja
 	t.ComandoClaudeCode = comandoClaudeCode(nomeServidorMCP(perfil), exe, perfil)
 	t.ConfigJSON = configJSON(nomeServidorMCP(perfil), exe, perfil)
 	t.Apps = a.appsAssistente()
