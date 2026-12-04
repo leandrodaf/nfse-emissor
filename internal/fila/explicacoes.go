@@ -34,6 +34,13 @@ var oQueFazer = map[string]string{
 	"E0840": "O prazo de cancelamento do município passou. Fale com a prefeitura ou emita nota de substituição.",
 }
 
+// TemExplicacao diz se o app já sabe explicar o código (os outros são
+// candidatos a regra: viram explicação ou bloqueio na revisão).
+func TemExplicacao(codigo string) bool {
+	_, ok := oQueFazer[codigo]
+	return ok
+}
+
 // Explicar monta a mensagem da rejeição para a tela: código, descrição do
 // governo e o que fazer.
 func Explicar(rej *sefin.Rejeicao) string {

@@ -44,6 +44,10 @@ func TestTentativaGuardaXMLEResposta(t *testing.T) {
 		strings.Contains(ok.Resposta, "H4sI") { // sem o XML compactado (gzip em base64)
 		t.Fatalf("tentativa emitida: %s / %q", ok.Resultado, ok.Resposta)
 	}
+	// O código da rejeição fica registrado (candidato a regra se não tiver explicação).
+	if l, err := c.banco.Rejeicoes(context.Background()); err != nil || len(l) != 1 || l[0].Codigo != "E0206" || l[0].Vezes != 1 || l[0].UltimaDPS != n.DPSID {
+		t.Fatalf("rejeições registradas: %+v %v", l, err)
+	}
 	if bytes.Equal(rej.XMLEnviado, ok.XMLEnviado) || !bytes.Contains(ok.XMLEnviado, []byte("<vServ>43.21</vServ>")) {
 		t.Fatal("o XML da rejeitada fica guardado como foi; o da correção é outro")
 	}
