@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
@@ -144,6 +145,35 @@ type Cliente struct {
 	baseADN   string
 	http      *http.Client
 	userAgent string
+
+	// Diferença do relógio deste computador para o do governo, medida pelo
+	// cabeçalho Date de cada resposta (nanossegundos; ver DiferencaRelogio).
+	diferenca atomic.Int64
+	medido    atomic.Bool
+}
+
+// LimiteRelogio: acima disso a diferença do relógio merece aviso (o governo
+// recusa DPS com data de emissão fora do horário dele).
+const LimiteRelogio = time.Minute
+
+// DiferencaRelogio diz quanto o relógio deste computador está adiantado
+// (positivo) ou atrasado (negativo) em relação ao servidor do governo, pela
+// última resposta. A precisão é de cerca de um segundo (o Date vem em
+// segundos). ok=false se nenhuma resposta trouxe o horário ainda.
+func (c *Cliente) DiferencaRelogio() (d time.Duration, ok bool) {
+	return time.Duration(c.diferenca.Load()), c.medido.Load()
+}
+
+func (c *Cliente) medirRelogio(enviado, recebido time.Time, resp *http.Response) {
+	servidor, err := http.ParseTime(resp.Header.Get("Date"))
+	if err != nil {
+		return
+	}
+	// O servidor carimbou a resposta entre o envio e a chegada: usa o meio.
+	// O Date é truncado no segundo; meio segundo a mais centra o erro.
+	meio := enviado.Add(recebido.Sub(enviado) / 2)
+	c.diferenca.Store(int64(meio.Sub(servidor.Add(500 * time.Millisecond))))
+	c.medido.Store(true)
 }
 
 // Novo cria o cliente com o certificado do prestador para o mTLS.
@@ -305,7 +335,11 @@ func (c *Cliente) chamarURL(ctx context.Context, metodo, url string, corpo []byt
 	if corpo != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	enviado := time.Now()
 	resp, err := c.http.Do(req)
+	if err == nil {
+		c.medirRelogio(enviado, time.Now(), resp)
+	}
 	if err != nil {
 		// O servidor recusou o certificado no handshake TLS: nada foi enviado.
 		if recusadoNoHandshake(err) {

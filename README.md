@@ -294,4 +294,9 @@ Em desenvolvimento.
   em 2 de 5 clientes"), atualizada na hora em que o ambiente muda. Revisão
   pergunta na primeira emissão em produção (sai só a primeira nota; as outras
   esperam a conferência no portal) e quando o lote é muito maior que o normal.
+- Etapa 17: avisos que faltavam — cancelar nota que já foi ao dono por e-mail
+  ou cujo mês já foi cobrado pede confirmação (o backend recusa sem ela);
+  relógio do computador comparado com o do governo a cada resposta (aviso
+  acima de 1 minuto no topo e no "Testar conexão"); certificado perto de
+  vencer ou vencido avisado ao abrir o app, uma vez por dia.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

@@ -52,6 +52,7 @@ func (a *App) iniciarFila() {
 			}
 			// Nota mudou: um lote pode ter terminado e o resumo fica pronto.
 			a.avisarResumos()
+			a.conferirRelogio()
 			if e.Estado == string(notas.Emitida) {
 				a.pedirBackup() // backup depois do lote (spec)
 			}
@@ -87,7 +88,8 @@ func (a *App) acordarFila() {
 func (a *App) clienteSefin(c *cert.Certificado, amb ambiente.Ambiente) (*sefin.Cliente, error) {
 	op := a.cfg.OpcoesSefin(amb)
 	op.UserAgent = "nfse-emissor/" + a.cfg.Versao
-	return sefin.Novo(c.TLS(), op)
+	sf, err := sefin.Novo(c.TLS(), op)
+	return a.relogio.usar(sf), err
 }
 
 // SituacaoFila para o rodapé/cabeçalho.

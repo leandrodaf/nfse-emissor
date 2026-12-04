@@ -106,6 +106,7 @@ func (biometriaDoSistema) Autenticar(motivo string) error { return biometria.Aut
 // Wails chama cada método numa goroutine própria).
 type App struct {
 	cfg       Config
+	relogio   relogio
 	ctx       context.Context
 	iniciar   sync.Once
 	banco     *store.Store

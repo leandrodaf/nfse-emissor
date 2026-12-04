@@ -1,6 +1,7 @@
 package aplicacao
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -153,9 +154,11 @@ type DetalheNota struct {
 	Cancelamento *InfoCancelamento   `json:"cancelamento"`
 	LinhaDoTempo []PassoLinhaDoTempo `json:"linhaDoTempo"`
 	PodeCancelar bool                `json:"podeCancelar"`
-	TemXML       bool                `json:"temXml"`
-	Motivos      []Opcao             `json:"motivos"`
-	Origens      []Opcao             `json:"origens"`
+	// AvisosCancelar: perguntas antes de cancelar (já enviada ao dono, mês cobrado).
+	AvisosCancelar []string `json:"avisosCancelar"`
+	TemXML         bool     `json:"temXml"`
+	Motivos        []Opcao  `json:"motivos"`
+	Origens        []Opcao  `json:"origens"`
 }
 
 // DetalheDaNota devolve a nota emitida com a linha do tempo.
@@ -227,6 +230,14 @@ func (a *App) DetalheDaNota(notaID int64) (*DetalheNota, error) {
 			}
 		}
 	}
+	if d.PodeCancelar {
+		if avisos, err := a.avisosAntesDeCancelar(a.ctx, n.ID); err == nil {
+			d.AvisosCancelar = avisos
+		}
+	}
+	if d.AvisosCancelar == nil {
+		d.AvisosCancelar = []string{}
+	}
 	return d, nil
 }
 
@@ -245,8 +256,43 @@ type ResultadoCancelamento struct {
 // tentativa anterior ficou incerta, consulta os eventos da nota antes de
 // reenviar; grava o pedido assinado; envia; grava a resposta.
 func (a *App) CancelarNota(notaID int64, motivo, justificativa, origem string) ResultadoCancelamento {
+	return a.CancelarNotaConfirmando(notaID, motivo, justificativa, origem, false)
+}
+
+// avisosAntesDeCancelar: o que ela precisa saber antes de cancelar (pergunta
+// da especificação: nota já enviada ao dono ou já cobrada).
+func (a *App) avisosAntesDeCancelar(ctx context.Context, notaID int64) ([]string, error) {
+	c, err := a.banco.ComunicacaoDaNota(ctx, notaID)
+	if err != nil {
+		return nil, err
+	}
+	var avisos []string
+	if c.EmailEnviado {
+		quando := ""
+		if !c.EmailEnviadoEm.IsZero() {
+			quando = ", em " + formato.Data(c.EmailEnviadoEm.In(dps.FusoBrasilia))
+		}
+		avisos = append(avisos, fmt.Sprintf("Esta nota já foi enviada ao dono da empresa (%s%s). Avise-o do cancelamento.", c.EmailPara, quando))
+	}
+	switch c.StatusMes {
+	case "cobrado":
+		avisos = append(avisos, "O honorário do mês desta nota já foi cobrado. O cancelamento entra como ajuste no próximo fechamento.")
+	case "pago":
+		avisos = append(avisos, "O honorário do mês desta nota já foi cobrado e pago. O cancelamento entra como ajuste no próximo fechamento.")
+	}
+	return avisos, nil
+}
+
+// CancelarNotaConfirmando cancela; se há avisos (nota já enviada ao dono ou
+// mês já cobrado), só segue com avisosConfirmados — ela leu e confirmou.
+func (a *App) CancelarNotaConfirmando(notaID int64, motivo, justificativa, origem string, avisosConfirmados bool) ResultadoCancelamento {
 	if err := a.pronto(); err != nil {
 		return ResultadoCancelamento{Erro: err.Error()}
+	}
+	if avisos, err := a.avisosAntesDeCancelar(a.ctx, notaID); err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	} else if len(avisos) > 0 && !avisosConfirmados {
+		return ResultadoCancelamento{Erros: map[string]string{"avisos": "Leia os avisos e confirme antes de cancelar"}}
 	}
 	ctx := a.ctx
 	erros := map[string]string{}
