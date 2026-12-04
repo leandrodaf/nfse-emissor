@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import icone from '@/assets/icone.png'
 import { Campo } from '@/components/Campo'
 import { EntrarComGoogle } from '@/components/EntrarComGoogle'
+import { SecaoAssistente } from '@/components/SecaoAssistente'
 import { SecaoBackup } from '@/components/SecaoBackup'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { consumirFoco, EVENTO_FOCO, type Foco } from '@/lib/foco'
 import { soNumeros } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
 
@@ -30,6 +32,22 @@ export function Configuracoes() {
   }, [])
   useEffect(carregar, [carregar])
 
+  // O assistente de IA pediu para abrir uma seção: rola até ela e destaca.
+  const [secao, setSecao] = useState<string | undefined>(() => consumirFoco()?.secao)
+  useEffect(() => {
+    const ouvir = (e: Event) => setSecao((e as CustomEvent<Foco>).detail.secao)
+    window.addEventListener(EVENTO_FOCO, ouvir)
+    return () => window.removeEventListener(EVENTO_FOCO, ouvir)
+  }, [])
+  useEffect(() => {
+    if (!tela || !secao) return
+    const el = document.getElementById(`secao-${secao}`)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el?.classList.add('ring-2', 'ring-violet-500/70')
+    const id = window.setTimeout(() => el?.classList.remove('ring-2', 'ring-violet-500/70'), 4000)
+    return () => window.clearTimeout(id)
+  }, [tela, secao])
+
   if (!tela) {
     return (
       <div className="mx-auto grid w-full max-w-4xl gap-3 p-6">
@@ -43,18 +61,27 @@ export function Configuracoes() {
     <div className="mx-auto grid w-full max-w-4xl gap-5 p-6">
       <div>
         <h1 className="text-xl font-semibold">Configurações</h1>
-        <p className="text-muted-foreground text-sm">Ambiente de cada cliente, e-mail, backup e senha mestra.</p>
+        <p className="text-muted-foreground text-sm">Ambiente de cada cliente, assistente de IA, e-mail, backup e senha mestra.</p>
       </div>
       {tela.simulador && (
         <Alert>
           <AlertDescription>{tela.simulador}</AlertDescription>
         </Alert>
       )}
-      <EntrarComGoogle aoConectar={carregar} />
-      <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
+      <div id="secao-google" className="scroll-mt-4 rounded-xl">
+        <EntrarComGoogle aoConectar={carregar} />
+      </div>
+      <div id="secao-assistente" className="scroll-mt-4 rounded-xl">
+        <SecaoAssistente />
+      </div>
+      <div id="secao-ambiente" className="scroll-mt-4 rounded-xl">
+        <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
+      </div>
       {/* Recria o formulário quando o backend devolve a conta salva. */}
-      <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />
-      <Card>
+      <div id="secao-email" className="scroll-mt-4 rounded-xl">
+        <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />
+      </div>
+      <Card id="secao-backup" className="scroll-mt-4">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <DatabaseBackup className="size-4" /> Backup
@@ -65,7 +92,9 @@ export function Configuracoes() {
           <SecaoBackup key={tela.email.via} />
         </CardContent>
       </Card>
-      <SecaoSenha />
+      <div id="secao-senha" className="scroll-mt-4 rounded-xl">
+        <SecaoSenha />
+      </div>
       <Card>
         <CardContent className="flex items-center gap-4">
           <img src={icone} alt="" className="size-14" draggable={false} />

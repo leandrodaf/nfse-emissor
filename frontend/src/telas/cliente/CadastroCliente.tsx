@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, type aplicacao } from '@/lib/backend'
+import { consumirFoco, EVENTO_FOCO, type Foco } from '@/lib/foco'
 
 import { AbaCertificado } from './AbaCertificado'
 import { AbaDados } from './AbaDados'
@@ -29,7 +30,16 @@ export function CadastroCliente({ id, aoCriar }: Props) {
   const [opcoes, setOpcoes] = useState<aplicacao.OpcoesCadastro | null>(null)
   const [erros, setErros] = useState<Record<string, string>>({})
   const [salvando, setSalvando] = useState(false)
-  const [aba, setAba] = useState('dados')
+  // O assistente de IA pode pedir uma aba (ex.: Certificado para importar o .pfx).
+  const [aba, setAba] = useState(() => (id ? consumirFoco()?.aba : undefined) ?? 'dados')
+  useEffect(() => {
+    const ouvir = (e: Event) => {
+      const f = (e as CustomEvent<Foco>).detail
+      if (f.aba) setAba(f.aba)
+    }
+    window.addEventListener(EVENTO_FOCO, ouvir)
+    return () => window.removeEventListener(EVENTO_FOCO, ouvir)
+  }, [])
 
   const carregar = useCallback(async () => {
     setOpcoes(await api.Opcoes())

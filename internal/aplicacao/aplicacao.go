@@ -136,6 +136,9 @@ type App struct {
 	google *google.Google // nil = build sem login do Google
 
 	conexao *conexao.Monitor // nil = sem monitor
+
+	// Assistente de IA (MCP): servidor local, pedidos de emissão e painel.
+	assist estadoAssistente
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -195,11 +198,17 @@ func Iniciar(a *App, ctx context.Context) {
 			// Cancelamento que estava sendo enviado quando o app fechou: incerto.
 			a.erroBanco = a.banco.RecuperarEventos(ctx)
 		}
+		if a.erroBanco == nil {
+			// O assistente escuta mesmo com o app bloqueado: assim ele avisa
+			// "destrave o Notefy" em vez de parecer quebrado.
+			a.ligarAssistenteSeConfigurado()
+		}
 	})
 }
 
 // Encerrar para a fila, fecha o banco e apaga a chave do cofre da memória.
 func Encerrar(a *App) {
+	a.desligarAssistente()
 	if a.conexao != nil {
 		a.conexao.Parar()
 	}
