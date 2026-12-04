@@ -1,6 +1,6 @@
 # Componentes de terceiros
 
-O Notefy é proprietário (veja `LICENSE`), mas inclui componentes de terceiros
+O Notefy é licenciado sob a PolyForm Shield 1.0.0 (veja `LICENSE`) e inclui componentes de terceiros
 que continuam sob as licenças deles:
 
 | Componente | Onde | Licença |
