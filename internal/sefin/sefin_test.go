@@ -84,6 +84,16 @@ func (s *sefinFalsa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(r.URL.Path, "/parametrizacao/"):
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"mensagem":"Convênio não encontrado para o município."}`))
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/SefinNacional/nfse/"):
+		chave := strings.TrimPrefix(r.URL.Path, "/SefinNacional/nfse/")
+		switch chave {
+		case chaveComXML:
+			_ = json.NewEncoder(w).Encode(map[string]string{"chaveAcesso": chave, "nfseXmlGZipB64": compactar(s.t, []byte("<NFSe>ok</NFSe>"))})
+		case chaveSemXML:
+			_ = json.NewEncoder(w).Encode(map[string]string{"chaveAcesso": chave})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
 	case strings.HasPrefix(r.URL.Path, "/SefinNacional/dps/"):
 		id := strings.TrimPrefix(r.URL.Path, "/SefinNacional/dps/")
 		s.mu.Lock()
