@@ -28,8 +28,18 @@ https://claude.ai/artifact/MweCgH4P6tWbpPyoKHkxTP
 
 ## Licença
 
-Software proprietário: todos os direitos reservados (veja `LICENSE`). Os
-componentes de terceiros e as licenças deles estão em `TERCEIROS.md`.
+O código é aberto e o uso é livre, sob a [PolyForm Shield 1.0.0](https://polyformproject.org/licenses/shield/1.0.0)
+(texto completo em `LICENSE`). Em palavras simples (o que vale é o texto da licença):
+
+- **pode**: usar de graça, inclusive no seu escritório ou na sua empresa, para emitir as
+  notas dos seus clientes; estudar, modificar e compilar; compartilhar mantendo a licença
+  e o aviso de copyright;
+- **não pode**: usar este código (ou obra derivada) para oferecer um produto ou serviço que
+  concorra com o Notefy — por exemplo, outro emissor de NFS-e, um SaaS ou uma API de emissão,
+  pago ou gratuito.
+
+Para outro uso, fale com o autor. Os componentes de terceiros e as licenças deles estão em
+`TERCEIROS.md`. O software é fornecido sem garantia: confira as notas antes de emitir em produção.
 
 ## Segurança
 
