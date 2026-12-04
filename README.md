@@ -17,6 +17,10 @@
 </h3>
 
 <p align="center">
+  🌐 <a href="https://leandrodaf.github.io/nfse-emissor/"><b>Conheça o Notefy e teste no navegador</b></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/leandrodaf/nfse-emissor/releases/latest/download/Notefy-instalador-windows.exe"><b>⬇️ Baixar para Windows</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/leandrodaf/nfse-emissor/releases/latest/download/Notefy-macos.dmg"><b>⬇️ Baixar para macOS</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/leandrodaf/nfse-emissor/releases/latest"><b>⬇️ Baixar para Linux</b></a>
