@@ -48,6 +48,8 @@ type Cliente struct {
 	// leva a alíquota AliquotaISS (só ME/EPP; pessoa física segue sem retenção).
 	ISSRetido   bool
 	AliquotaISS dps.Percentual
+	// SalaoParceiro: o cliente é salão-parceiro (as notas dividem o valor em cotas).
+	SalaoParceiro bool
 }
 
 // Limites anuais de faturamento do Simples Nacional.

@@ -439,10 +439,20 @@ func (f *Fila) garantirDPS(ctx context.Context, n store.NotaComDPS, cli *cliente
 	if !ok {
 		return nil, errors.New("o serviço da nota não existe mais no cadastro")
 	}
+	var profissional *clientes.Profissional
+	if n.ProfissionalCNPJ != "" && cli.SalaoParceiro {
+		profs, err := f.cfg.Banco.Profissionais(ctx, cli.ID)
+		if err != nil {
+			return nil, err
+		}
+		if profissional = revisao.ProfissionalDaNota(n.Nota, profs); profissional == nil {
+			return nil, errors.New("o profissional-parceiro da nota não está mais cadastrado")
+		}
+	}
 	montar := func(numero int64) (string, []byte, error) {
 		return emissao.Preparar(emissao.DPS(emissao.Entrada{
 			Cliente: *cli, Servico: servico, Nota: n.Nota, Numero: numero,
-			Agora: f.cfg.Agora(), VersaoAplicativo: f.cfg.VersaoAplicativo,
+			Agora: f.cfg.Agora(), VersaoAplicativo: f.cfg.VersaoAplicativo, Profissional: profissional,
 		}), c)
 	}
 	if n.DPSID == "" {

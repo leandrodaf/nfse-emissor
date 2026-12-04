@@ -38,10 +38,10 @@ func (s *Store) SalvarNota(ctx context.Context, n *notas.Nota) error {
 			n.Origem = notas.OrigemManual
 		}
 		res, err := s.db.ExecContext(ctx, `INSERT INTO notas (cliente_id, data_servico, valor, servico_id, descricao,
-			tomador_doc, tomador_nome, tomador_email, origem, importacao_id, linha, alertas, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			tomador_doc, tomador_nome, tomador_email, profissional_cnpj, origem, importacao_id, linha, alertas, criado_em, atualizado_em)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			n.ClienteID, n.DataServico.Format(formatoDia), int64(n.Valor), n.ServicoID, n.Descricao,
-			n.TomadorDoc, n.TomadorNome, n.TomadorEmail, n.Origem, nulo(n.ImportacaoID), n.Linha, string(alertas), agora, agora)
+			n.TomadorDoc, n.TomadorNome, n.TomadorEmail, n.ProfissionalCNPJ, n.Origem, nulo(n.ImportacaoID), n.Linha, string(alertas), agora, agora)
 		if err != nil {
 			return fmt.Errorf("gravar nota: %w", err)
 		}
@@ -51,10 +51,10 @@ func (s *Store) SalvarNota(ctx context.Context, n *notas.Nota) error {
 	}
 	// Editar uma nota limpa as dúvidas da importação: quem editou já conferiu.
 	res, err := s.db.ExecContext(ctx, `UPDATE notas SET data_servico = ?, valor = ?, servico_id = ?, descricao = ?,
-		tomador_doc = ?, tomador_nome = ?, tomador_email = ?, alertas = '[]', versao = versao + 1, atualizado_em = ?
+		tomador_doc = ?, tomador_nome = ?, tomador_email = ?, profissional_cnpj = ?, alertas = '[]', versao = versao + 1, atualizado_em = ?
 		WHERE id = ? AND cliente_id = ? AND estado = 'rascunho'`,
 		n.DataServico.Format(formatoDia), int64(n.Valor), n.ServicoID, n.Descricao, n.TomadorDoc, n.TomadorNome,
-		n.TomadorEmail, agora, n.ID, n.ClienteID)
+		n.TomadorEmail, n.ProfissionalCNPJ, agora, n.ID, n.ClienteID)
 	if err != nil {
 		return fmt.Errorf("gravar nota: %w", err)
 	}
@@ -113,10 +113,10 @@ func (s *Store) ImportarNotas(ctx context.Context, imp Importacao, lista []notas
 		n := &lista[i]
 		alertas, _ := json.Marshal(orVazio(n.AlertasImportacao))
 		r, err := tx.ExecContext(ctx, `INSERT INTO notas (cliente_id, data_servico, valor, servico_id, descricao,
-			tomador_doc, tomador_nome, tomador_email, origem, importacao_id, linha, alertas, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			tomador_doc, tomador_nome, tomador_email, profissional_cnpj, origem, importacao_id, linha, alertas, criado_em, atualizado_em)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			n.ClienteID, n.DataServico.Format(formatoDia), int64(n.Valor), n.ServicoID, n.Descricao, n.TomadorDoc,
-			n.TomadorNome, n.TomadorEmail, n.Origem, impID, n.Linha, string(alertas), agora, agora)
+			n.TomadorNome, n.TomadorEmail, n.ProfissionalCNPJ, n.Origem, impID, n.Linha, string(alertas), agora, agora)
 		if err != nil {
 			return 0, fmt.Errorf("linha %d: %w", n.Linha, err)
 		}
@@ -137,7 +137,7 @@ type NotaComDPS struct {
 }
 
 const colunasNota = `n.id, n.cliente_id, n.data_servico, n.valor, n.servico_id, n.descricao, n.tomador_doc,
-	n.tomador_nome, n.tomador_email, n.origem, coalesce(n.importacao_id, 0), n.linha, n.alertas, n.estado,
+	n.tomador_nome, n.tomador_email, n.profissional_cnpj, n.origem, coalesce(n.importacao_id, 0), n.linha, n.alertas, n.estado,
 	coalesce(n.dps_id, ''), n.mensagem, n.criado_em, n.tentativas,
 	coalesce(d.estado, ''), coalesce(d.numero, 0), coalesce(d.chave_acesso, '')`
 
@@ -149,7 +149,7 @@ func lerNota(row interface{ Scan(...any) error }) (*NotaComDPS, error) {
 		estado, dpsEstado       string
 	)
 	if err := row.Scan(&r.ID, &r.ClienteID, &data, &valor, &r.ServicoID, &r.Descricao, &r.TomadorDoc,
-		&r.TomadorNome, &r.TomadorEmail, &r.Origem, &r.ImportacaoID, &r.Linha, &alertas, &estado,
+		&r.TomadorNome, &r.TomadorEmail, &r.ProfissionalCNPJ, &r.Origem, &r.ImportacaoID, &r.Linha, &alertas, &estado,
 		&r.DPSID, &r.Mensagem, &criadoEm, &r.Tentativas, &dpsEstado, &r.DPSNumero, &r.ChaveAcesso); err != nil {
 		return nil, err
 	}

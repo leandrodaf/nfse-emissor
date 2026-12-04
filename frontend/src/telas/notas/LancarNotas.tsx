@@ -19,7 +19,7 @@ type Props = {
   aoAbrirCadastro: () => void
 }
 
-type Campo = 'dataServico' | 'valor' | 'servicoId' | 'descricao' | 'tomadorDoc' | 'tomadorNome' | 'tomadorEmail'
+type Campo = 'dataServico' | 'valor' | 'servicoId' | 'descricao' | 'tomadorDoc' | 'tomadorNome' | 'tomadorEmail' | 'profissionalCnpj'
 
 // Tela 2: lançamento rápido tipo planilha. Enter salva a linha e vai para a
 // próxima; colar várias linhas do Excel cria várias notas (o backend interpreta).
@@ -126,18 +126,20 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
               <TableHead>Descrição (vazio = padrão)</TableHead>
               <TableHead className="w-[170px]">CPF/CNPJ</TableHead>
               <TableHead>Nome do tomador</TableHead>
+              {tela.profissionais.length > 0 && <TableHead className="w-[170px]">Profissional</TableHead>}
               <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {tela.rascunhos.map((n) => (
-              <LinhaNota key={n.id} clienteID={clienteID} inicial={n} servicos={tela.servicos} aoMudar={carregar} />
+              <LinhaNota key={n.id} clienteID={clienteID} inicial={n} servicos={tela.servicos} profissionais={tela.profissionais} aoMudar={carregar} />
             ))}
             <LinhaNota
               key={`nova-${tela.rascunhos.length}-${escolhida?.valor ?? ''}`}
               clienteID={clienteID}
               inicial={{ ...tela.novaLinha, dataServico: dataPadrao } as aplicacao.NotaLinha}
               servicos={tela.servicos}
+              profissionais={tela.profissionais}
               aoMudar={carregar}
               nova
             />
@@ -162,12 +164,14 @@ function LinhaNota({
   clienteID,
   inicial,
   servicos,
+  profissionais,
   aoMudar,
   nova = false,
 }: {
   clienteID: number
   inicial: aplicacao.NotaLinha
   servicos: aplicacao.Opcao[]
+  profissionais: aplicacao.Opcao[]
   aoMudar: () => void
   nova?: boolean
 }) {
@@ -257,6 +261,25 @@ function LinhaNota({
         <TableCell className="align-top">{celula('descricao')}</TableCell>
         <TableCell className="align-top">{celula('tomadorDoc')}</TableCell>
         <TableCell className="align-top">{celula('tomadorNome')}</TableCell>
+        {profissionais.length > 0 && (
+          <TableCell className="align-top">
+            <select
+              aria-label="Profissional-parceiro"
+              className="border-input h-8 w-full rounded-md border bg-background px-2 text-[13px] shadow-xs"
+              value={linha.profissionalCnpj}
+              onChange={(e) => mudar('profissionalCnpj', e.target.value)}
+              onKeyDown={teclar}
+            >
+              <option value="">— nenhum —</option>
+              {profissionais.map((p) => (
+                <option key={p.valor} value={p.valor}>
+                  {p.rotulo}
+                </option>
+              ))}
+            </select>
+            {erros.profissionalCnpj && <span className="text-destructive text-[11px]">{erros.profissionalCnpj}</span>}
+          </TableCell>
+        )}
         <TableCell className="align-top">
           {!nova && !linha.numerada && (
             <Button variant="ghost" size="icon" className="size-8" onClick={remover} aria-label="Apagar">
@@ -267,7 +290,7 @@ function LinhaNota({
       </TableRow>
       {linha.mensagem && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={7} className="text-destructive pt-0 text-xs">
+          <TableCell colSpan={profissionais.length > 0 ? 8 : 7} className="text-destructive pt-0 text-xs">
             {linha.mensagem}
           </TableCell>
         </TableRow>

@@ -106,3 +106,27 @@ func TestPrepararComISSRetido(t *testing.T) {
 		}
 	}
 }
+
+// Salão-parceiro: as cotas vão na discriminação e a DPS assinada passa no XSD.
+func TestPrepararSalaoParceiro(t *testing.T) {
+	cad := certteste.Nova(t, certteste.Opcoes{})
+	c, err := cert.Abrir(cad.PFX, certteste.Senha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli := clientes.Cliente{CNPJ: "11222333000181", RazaoSocial: "Salão da Ana", Municipio: "3513801", Regime: dps.MEI,
+		Serie: 1, Ambiente: ambiente.ProducaoRestrita, SalaoParceiro: true}
+	sv := clientes.Servico{CodigoTributacaoNacional: "060101", CodigoNBS: "126011100", Descricao: "Corte de cabelo"}
+	prof := &clientes.Profissional{Nome: "Ana Lima", CNPJ: "45997418000153", Cota: 6000}
+	agora := time.Now()
+	n := notas.Nota{DataServico: notas.Dia(agora), Valor: 8501, ProfissionalCNPJ: "45997418000153"}
+	_, xml, err := Preparar(DPS(Entrada{Cliente: cli, Servico: sv, Nota: n, Numero: 1, Agora: agora, VersaoAplicativo: "t", Profissional: prof}), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Corte de cabelo | Salão-parceiro (Lei 13.352/2016): cota-parte do salão Salão da Ana, R$ 34,01; " +
+		"cota-parte do profissional-parceiro Ana Lima, CNPJ 45.997.418/0001-53, R$ 51,00."
+	if !strings.Contains(string(xml), want) {
+		t.Fatalf("discriminação:\n%s", xml)
+	}
+}

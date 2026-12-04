@@ -39,11 +39,11 @@ func (s *Store) SalvarCliente(ctx context.Context, c *clientes.Cliente) error {
 	if c.ID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO clientes (cnpj, razao_social, inscricao_municipal, email,
 			telefone, municipio, regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite,
-			iss_retido, aliquota_iss, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			iss_retido, aliquota_iss, salao_parceiro, criado_em, atualizado_em)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c.CNPJ, c.RazaoSocial, c.InscricaoMunicipal, c.Email, c.Telefone, c.Municipio, int(c.Regime),
 			int(c.Apuracao), pct, c.Serie, int(c.Ambiente), int64(c.LimiteAnual), c.AlertaLimite,
-			boolInt(c.ISSRetido), int(c.AliquotaISS), agora, agora)
+			boolInt(c.ISSRetido), int(c.AliquotaISS), boolInt(c.SalaoParceiro), agora, agora)
 		if err != nil {
 			return traduzirUnico(err)
 		}
@@ -74,16 +74,16 @@ func (s *Store) SalvarCliente(ctx context.Context, c *clientes.Cliente) error {
 	// conferências da troca). Antes, salvar o cadastro voltava o cliente para testes.
 	if _, err := tx.ExecContext(ctx, `UPDATE clientes SET cnpj = ?, razao_social = ?, inscricao_municipal = ?,
 		email = ?, telefone = ?, municipio = ?, regime = ?, apuracao = ?, percentual_sn = ?, serie = ?,
-		limite_anual = ?, alerta_limite = ?, iss_retido = ?, aliquota_iss = ?, atualizado_em = ? WHERE id = ?`,
+		limite_anual = ?, alerta_limite = ?, iss_retido = ?, aliquota_iss = ?, salao_parceiro = ?, atualizado_em = ? WHERE id = ?`,
 		c.CNPJ, c.RazaoSocial, c.InscricaoMunicipal, c.Email, c.Telefone, c.Municipio, int(c.Regime),
-		int(c.Apuracao), pct, c.Serie, int64(c.LimiteAnual), c.AlertaLimite, boolInt(c.ISSRetido), int(c.AliquotaISS), agora, c.ID); err != nil {
+		int(c.Apuracao), pct, c.Serie, int64(c.LimiteAnual), c.AlertaLimite, boolInt(c.ISSRetido), int(c.AliquotaISS), boolInt(c.SalaoParceiro), agora, c.ID); err != nil {
 		return traduzirUnico(err)
 	}
 	return tx.Commit()
 }
 
 const colunasCliente = `id, cnpj, razao_social, inscricao_municipal, email, telefone, municipio,
-	regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite, iss_retido, aliquota_iss`
+	regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite, iss_retido, aliquota_iss, salao_parceiro`
 
 func lerCliente(row interface{ Scan(...any) error }) (*clientes.Cliente, error) {
 	var (
@@ -92,9 +92,10 @@ func lerCliente(row interface{ Scan(...any) error }) (*clientes.Cliente, error) 
 		pct                   sql.NullInt64
 		limite                int64
 		issRetido, aliquota   int
+		salao                 int
 	)
 	if err := row.Scan(&c.ID, &c.CNPJ, &c.RazaoSocial, &c.InscricaoMunicipal, &c.Email, &c.Telefone,
-		&c.Municipio, &regime, &apuracao, &pct, &c.Serie, &amb, &limite, &c.AlertaLimite, &issRetido, &aliquota); err != nil {
+		&c.Municipio, &regime, &apuracao, &pct, &c.Serie, &amb, &limite, &c.AlertaLimite, &issRetido, &aliquota, &salao); err != nil {
 		return nil, err
 	}
 	c.Regime = dps.Regime(regime)
@@ -102,6 +103,7 @@ func lerCliente(row interface{ Scan(...any) error }) (*clientes.Cliente, error) 
 	c.Ambiente = ambiente.Ambiente(amb)
 	c.LimiteAnual = dps.Centavos(limite)
 	c.ISSRetido, c.AliquotaISS = issRetido == 1, dps.Percentual(aliquota)
+	c.SalaoParceiro = salao == 1
 	if pct.Valid {
 		p := dps.Percentual(pct.Int64)
 		c.PercentualTributosSN = &p

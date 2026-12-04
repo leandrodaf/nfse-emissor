@@ -353,4 +353,11 @@ Em desenvolvimento.
   Tributação com a alíquota (2,00 a 5,00); notas com tomador CNPJ saem com
   tpRetISSQN 2 e pAliq, as de pessoa física seguem sem retenção; MEI não tem
   retenção (E0600); a revisão avisa a retenção; DPS conferida no XSD oficial.
+- Etapa 33: salão-parceiro (Lei 13.352/2016) — liga na aba Tributação e
+  cadastra os profissionais (nome, CNPJ, % da cota); a nota aponta o
+  profissional (lançamento ou coluna profissional_cnpj do CSV); as cotas são
+  calculadas em centavos (a sobra fica com o salão), aparecem na revisão e vão
+  na discriminação da DPS (regra da capital; a de Diadema está nos pontos em
+  aberto). Revisão bloqueia profissional não cadastrado e avisa nota sem
+  profissional.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

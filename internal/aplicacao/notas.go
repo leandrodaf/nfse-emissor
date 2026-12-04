@@ -190,7 +190,10 @@ type NotaLinha struct {
 	TomadorDoc   string `json:"tomadorDoc"`
 	TomadorNome  string `json:"tomadorNome"`
 	TomadorEmail string `json:"tomadorEmail"`
+	// ProfissionalCNPJ: salão-parceiro, o profissional da nota (vazio = nenhum).
+	ProfissionalCNPJ string `json:"profissionalCnpj"`
 	// Só para exibir:
+	Cotas         string `json:"cotas"` // "salão R$ 34,00 · profissional R$ 51,00"
 	ValorExibicao string `json:"valorExibicao"`
 	Servico       string `json:"servico"`
 	Origem        string `json:"origem"`
@@ -215,6 +218,8 @@ type TelaLancamento struct {
 	// Competencias que ela escolhe no topo (mês atual e os dois anteriores):
 	// a escolhida define a data das linhas novas e da colagem.
 	Competencias []OpcaoCompetencia `json:"competencias"`
+	// Profissionais do salão-parceiro (vazio se o cliente não é salão-parceiro).
+	Profissionais []Opcao `json:"profissionais"`
 }
 
 // OpcaoCompetencia: um mês para lançar e a data que as linhas novas recebem
@@ -262,6 +267,14 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 		Pronto: len(pend) == 0, Pendencias: orVazio(pend), Servicos: opcoesServico(servicos),
 		Rascunhos: make([]NotaLinha, 0, len(rascunhos)), NovaLinha: a.linhaNova(),
 		Ambiente: a.infoAmbiente(cli.Ambiente), Faixa: a.contadorFaixa(clienteID), Competencias: a.competencias(),
+	}
+	t.Profissionais = []Opcao{}
+	if cli.SalaoParceiro {
+		if profs, err := a.banco.Profissionais(ctx, clienteID); err == nil {
+			for _, p := range profs {
+				t.Profissionais = append(t.Profissionais, Opcao{Valor: formato.CNPJ(p.CNPJ), Rotulo: fmt.Sprintf("%s (%s%%)", p.Nome, formato.Decimal(int64(p.Cota)))})
+			}
+		}
 	}
 	var total int64
 	for _, n := range rascunhos {
@@ -663,8 +676,13 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 	if err != nil {
 		return nil, nil, err
 	}
+	profs, err := a.banco.Profissionais(ctx, clienteID)
+	if err != nil {
+		return nil, nil, err
+	}
 	rc := revisao.Contexto{
-		Cliente: *cli, Servicos: servicos, Certificado: certInfo, Agora: agora,
+		Profissionais: profs,
+		Cliente:       *cli, Servicos: servicos, Certificado: certInfo, Agora: agora,
 		MediaValor: hist.MediaValor, QtdHistorico: hist.QtdNotas, MediaPorMes: hist.MediaPorMes,
 		NomePorDocumento: hist.NomePorDocumento, Existentes: hist.Existentes, Lote: lote,
 		NotasEmProducao: emProducao, FaturadoNoAno: faturado,
@@ -676,6 +694,10 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 		it := itemInterno{nota: r.Nota, situacao: situacao, perguntas: map[string]string{}}
 		it.tela = ItemRevisao{Nota: paraLinha(r, servicos), Situacao: string(situacao), Cor: corDe(situacao),
 			Bloqueios: []string{}, Perguntas: []PerguntaRevisao{}, Avisos: []string{}}
+		if p := revisao.ProfissionalDaNota(r.Nota, profs); p != nil && cli.SalaoParceiro {
+			prof, sal := clientes.DividirCotas(r.Valor, p.Cota)
+			it.tela.Nota.Cotas = fmt.Sprintf("salão %s · %s %s", formato.Reais(int64(sal)), p.Nome, formato.Reais(int64(prof)))
+		}
 		for _, x := range v {
 			switch x.Nivel {
 			case revisao.Bloqueia:
@@ -926,6 +948,9 @@ func paraLinha(n store.NotaComDPS, servicos []clientes.Servico) NotaLinha {
 		Origem: n.Origem, Mensagem: n.Mensagem, Numerada: n.DPSID != "",
 	}
 	l.TomadorDoc = formatarDocumento(n.TomadorDoc)
+	if n.ProfissionalCNPJ != "" {
+		l.ProfissionalCNPJ = formato.CNPJ(n.ProfissionalCNPJ)
+	}
 	if s, ok := revisao.ServicoDaNota(n.Nota, servicos); ok {
 		l.Servico = s.Apelido
 	} else {
@@ -937,7 +962,7 @@ func paraLinha(n store.NotaComDPS, servicos []clientes.Servico) NotaLinha {
 func daLinha(l NotaLinha, agora time.Time) (*notas.Nota, map[string]string) {
 	erros := map[string]string{}
 	n := &notas.Nota{ID: l.ID, Descricao: l.Descricao, TomadorDoc: l.TomadorDoc, TomadorNome: l.TomadorNome,
-		TomadorEmail: l.TomadorEmail, Origem: notas.OrigemManual}
+		TomadorEmail: l.TomadorEmail, ProfissionalCNPJ: l.ProfissionalCNPJ, Origem: notas.OrigemManual}
 	if d := strings.TrimSpace(l.DataServico); d != "" {
 		t, err := time.ParseInLocation("02/01/2006", d, dps.FusoBrasilia)
 		if err != nil {

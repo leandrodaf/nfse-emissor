@@ -264,7 +264,7 @@ func (s *Store) ListarHistorico(ctx context.Context, f FiltroHistorico) ([]ItemH
 			emitidaEm, canc    string
 		)
 		if err := rows.Scan(&it.ID, &it.ClienteID, &data, &valor, &it.ServicoID, &it.Descricao, &it.TomadorDoc,
-			&it.TomadorNome, &it.TomadorEmail, &it.Origem, &it.ImportacaoID, &it.Linha, &alertas, &estado,
+			&it.TomadorNome, &it.TomadorEmail, &it.ProfissionalCNPJ, &it.Origem, &it.ImportacaoID, &it.Linha, &alertas, &estado,
 			&it.DPSID, &it.Mensagem, &cri, &it.Tentativas, &dpsEstado, &it.DPSNumero, &it.ChaveAcesso,
 			&it.RazaoSocial, &emitidaEm, &canc); err != nil {
 			return nil, err

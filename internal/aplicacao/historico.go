@@ -14,6 +14,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/danfse"
 	"github.com/leandrodaf/nfse-emissor/internal/documentos"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/emissao"
 	"github.com/leandrodaf/nfse-emissor/internal/evento"
 	"github.com/leandrodaf/nfse-emissor/internal/fila"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
@@ -706,6 +707,13 @@ func (a *App) PreviaDaNota(clienteID, notaID int64) ArquivoParaVer {
 	descricao := n.Descricao
 	if descricao == "" {
 		descricao = s.Descricao
+	}
+	if cli.SalaoParceiro && n.ProfissionalCNPJ != "" {
+		if profs, err := a.banco.Profissionais(a.ctx, clienteID); err == nil {
+			if p := revisao.ProfissionalDaNota(n.Nota, profs); p != nil {
+				descricao += emissao.DiscriminacaoCotas(cli.RazaoSocial, *p, n.Valor)
+			}
+		}
 	}
 	linha := paraLinha(*n, servicos)
 	pdf, err := documentos.DANFSe(documentos.Nota{
