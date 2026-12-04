@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.7.0 — 2026-12-04
+
+### Outros
+- Versão 1.7.0 (b82ba09)
+- Conferência visual: ids próprios na janela de pessoa, Novo cliente só para quem cadastra, perfis dev-<nome> com o simulador (9ee304f)
+- Junta as notas recebidas (Distribuição do ADN) e a procuração (034b298)
+- Notas recebidas e procuração: distribuição de DF-e do ADN e certificado do escritório (ecaadad)
+- Junta a NT 009 e o IBS/CBS do Simples (0150bd6)
+- NT 009: leiaute da produção pela data oficial (07/12/2026), esquemas da produção restrita de 24/11/2026 e IBS/CBS do Simples Nacional na revisão (4f09e02)
+- Junta a edição para as lojas (c357166)
+- Edição para as lojas: build -tags loja (Mac App Store e Microsoft Store) sem aviso de versão nem "Baixar", assistente de IA que mostra o trecho para colar em vez de escrever na configuração de outros apps, Chaves nativas no macOS (porta CofreDoSistema), selo da edição em Sobre, empacotamento (entitlements + script da Mac App Store, AppxManifest + script do MSIX) e docs/lojas.md (e9cff4c)
+- Junta as notas recorrentes (56251aa)
+- Junta a exportação contábil (63e3fce)
+- Notas recorrentes: modelos por cliente (aba Recorrentes) que viram rascunho no mês, uma vez por modelo e competência (repetir não duplica, rascunho apagado não volta sem pedir), botão no Lançar notas, lembrete e "gerar sozinho no dia" nos avisos do dia, origem na revisão e no histórico, e ferramentas no assistente (02178f3)
+- Exportação contábil: "Exportar para a contabilidade" no Histórico (mês, cliente ou todos, formato), núcleo internal/exportacao com a nota neutra lida do XML autorizado e a porta Leiaute; planilha contábil completa (ISS, retenção, IBS/CBS, cotas do salão-parceiro) e ZIP dos XMLs com o cancelamento junto; canceladas com a data do cancelamento e cancelamentos de notas de meses anteriores (8a01ce0)
+- README: equipe, portas para a versão web e licença (8a0f116)
+- Equipe nas telas: login por pessoa, senha própria no primeiro acesso, Configurações → Equipe e menu conforme o papel; portas do frontend (transporte Wails/HTTP e plataforma) para a versão web; licença proprietária (94399ef)
+- Equipe (multiusuário): papéis e permissões no núcleo (portas Sessao e Repositorio), senha por pessoa que abre o mesmo cofre, permissão conferida em todo método exposto, registro de uso com a pessoa (cb104f5)
+- Histórico: "1 cancelada" no rodapé (0851ae4)
+
+
 ## v1.6.1 — 2026-12-04
 
 ### Outros
