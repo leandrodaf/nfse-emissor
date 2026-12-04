@@ -51,6 +51,9 @@ type Governo struct {
 	CodigoRejeicao string
 	// Atraso de cada POST (para medir concorrência).
 	Atraso time.Duration
+	// Relogio: quanto o relógio do "governo" está à frente do computador
+	// (cabeçalho Date das respostas; zero = o mesmo). Mude com AjustarRelogio.
+	relogio time.Duration
 
 	Recebidos [][]byte          // XMLs recebidos em POST, em ordem
 	Emitidas  map[string]string // Id da DPS → chave
@@ -140,7 +143,19 @@ func ChaveDe(id string) string {
 	return base + fmt.Sprint(dv)
 }
 
+// AjustarRelogio põe o relógio do governo falso d à frente do computador.
+func (g *Governo) AjustarRelogio(d time.Duration) {
+	g.mu.Lock()
+	g.relogio = d
+	g.mu.Unlock()
+}
+
 func (g *Governo) servir(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	if g.relogio != 0 {
+		w.Header().Set("Date", time.Now().Add(g.relogio).UTC().Format(http.TimeFormat))
+	}
+	g.mu.Unlock()
 	if len(r.TLS.PeerCertificates) == 0 {
 		w.WriteHeader(http.StatusForbidden)
 		return

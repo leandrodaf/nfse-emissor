@@ -395,6 +395,8 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 	if err != nil {
 		return ResultadoConexao{Titulo: "Não deu para preparar a conexão", Detalhes: []string{err.Error()}}
 	}
+	a.relogio.usar(sf)
+	defer a.conferirRelogio()
 	conv, err := sf.ConsultarConvenio(ctx, cli.Municipio)
 	if err != nil {
 		return ResultadoConexao{Titulo: "A conexão com o governo falhou (" + a.infoAmbiente(cli.Ambiente).Rotulo + ")",
@@ -407,7 +409,7 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 			fmt.Sprintf("Município %s: convênio %s", cli.Municipio, conv.TipoConvenioTexto()),
 			"Aderente ao ambiente nacional: " + conv.AderenteAmbienteNacional.String(),
 			"Aderente ao emissor nacional: " + conv.AderenteEmissorNacional.String(),
-		}, avisoEmissorNacional(cli, conv)...),
+		}, append(avisoEmissorNacional(cli, conv), avisoRelogio(sf)...)...),
 	}
 }
 
@@ -588,4 +590,11 @@ func orVazio(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+func avisoRelogio(sf *sefin.Cliente) []string {
+	if t := textoRelogio(sf); t != "" {
+		return []string{"Atenção: " + t}
+	}
+	return nil
 }

@@ -53,6 +53,8 @@ export default function App() {
   useEffect(atualizar, [atualizar])
   // O guardião do backup avisa quando termina a conferência depois de uma restauração.
   useEffect(() => EventsOn('backup', atualizar), [atualizar])
+  // Relógio do computador fora do horário do governo (ou de volta ao normal).
+  useEffect(() => EventsOn('relogio', atualizar), [atualizar])
 
   // Faixa de ambiente: dentro de um cliente, o ambiente dele; fora, o resumo
   // de todos (o backend decide; nunca "TESTES" com nota de verdade saindo).
@@ -75,6 +77,28 @@ export default function App() {
   }, [])
 
   const voltar = useCallback(() => setHistorico((h) => (h.length > 1 ? h.slice(0, -1) : h)), [])
+
+  // Avisos do dia (certificados perto de vencer ou vencidos): ao abrir e de
+  // hora em hora; o backend só devolve uma vez por dia.
+  const appAberto = Boolean(estado?.cofreAberto && !estado.primeirosPassos)
+  useEffect(() => {
+    if (!appAberto) return
+    const buscar = () =>
+      api
+        .AvisosDoDia()
+        .then((l) =>
+          l.forEach((a) =>
+            (a.grave ? toast.error : toast.warning)(a.texto, {
+              duration: 20_000,
+              action: { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
+            }),
+          ),
+        )
+        .catch(() => {})
+    buscar()
+    const id = setInterval(buscar, 60 * 60 * 1000)
+    return () => clearInterval(id)
+  }, [appAberto, navegar])
 
   // Troca a tela atual sem empilhar (ex.: cliente novo que acabou de ganhar id).
   const substituir = useCallback((nova: Tela) => setHistorico((h) => [...h.slice(0, -1), nova]), [])

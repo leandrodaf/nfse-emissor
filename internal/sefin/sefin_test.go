@@ -34,6 +34,7 @@ type sefinFalsa struct {
 	recebido [][]byte
 	cnpjs    []string
 	resposta func(w http.ResponseWriter, xml []byte) bool // devolve true se respondeu
+	relogio  time.Duration                                // quanto o relógio do "governo" está adiantado
 }
 
 func (s *sefinFalsa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +44,9 @@ func (s *sefinFalsa) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.cnpjs = append(s.cnpjs, r.TLS.PeerCertificates[0].Subject.CommonName)
+	if s.relogio != 0 {
+		w.Header().Set("Date", time.Now().Add(s.relogio).UTC().Format(http.TimeFormat))
+	}
 	s.mu.Unlock()
 
 	switch {
@@ -421,5 +425,29 @@ func TestServidorNaoConfiavel(t *testing.T) {
 	_, err := cli.ConsultarConvenio(context.Background(), "3513801")
 	if err == nil || !strings.Contains(err.Error(), "não é confiável") || errors.Is(err, sefin.ErrSemResposta) {
 		t.Fatalf("esperava erro de servidor não confiável, veio %v", err)
+	}
+}
+
+// O relógio do computador é comparado com o do governo a cada resposta.
+func TestDiferencaDeRelogio(t *testing.T) {
+	falsa, cli := novoAmbiente(t)
+	if _, ok := cli.DiferencaRelogio(); ok {
+		t.Fatal("sem resposta, sem medida")
+	}
+	if _, err := cli.ConsultarConvenio(context.Background(), "3513801"); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := cli.DiferencaRelogio(); !ok || d.Abs() > 2*time.Second {
+		t.Fatalf("relógios iguais: %v %v", d, ok)
+	}
+	// Governo 3 minutos à frente: este computador está 3 minutos atrasado.
+	falsa.mu.Lock()
+	falsa.relogio = 3 * time.Minute
+	falsa.mu.Unlock()
+	if _, err := cli.DPSExiste(context.Background(), idDPS); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := cli.DiferencaRelogio(); d > -3*time.Minute+2*time.Second || d < -3*time.Minute-2*time.Second || d.Abs() <= sefin.LimiteRelogio {
+		t.Fatalf("3 minutos atrasado: %v", d)
 	}
 }

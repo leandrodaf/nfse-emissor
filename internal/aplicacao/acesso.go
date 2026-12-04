@@ -62,6 +62,9 @@ func (a *App) Estado() Estado {
 	e.TouchID = criado && e.TouchIDDisponivel && a.cfg.Cofre.SenhaBiometria() != ""
 	if e.CofreAberto {
 		e.Aviso = a.reconciliacaoPendente(a.ctx)
+		if e.Aviso == "" {
+			e.Aviso = a.relogio.aviso()
+		}
 		if t, err := a.PrimeirosPassos(); err == nil {
 			e.PrimeirosPassos = !t.Dispensado && t.Pendentes > 0
 		}

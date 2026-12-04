@@ -388,3 +388,41 @@ func (s *Store) DevolverEmail(ctx context.Context, id int64, mensagem string) er
 	}
 	return nil
 }
+
+// Comunicacao da nota antes de um cancelamento: se ela já saiu num e-mail
+// enviado ao dono (lote, dia ou fechamento) e se o mês dela já foi cobrado.
+type Comunicacao struct {
+	EmailEnviado   bool
+	EmailPara      string
+	EmailEnviadoEm time.Time
+	StatusMes      string // "cobrado" ou "pago" (vazio se o mês não foi cobrado)
+}
+
+// ComunicacaoDaNota responde o que a revisão do cancelamento precisa saber.
+func (s *Store) ComunicacaoDaNota(ctx context.Context, notaID int64) (Comunicacao, error) {
+	var c Comunicacao
+	var para, enviado sql.NullString
+	// Diário: o dia da emissão no horário de Brasília (UTC-3, sem horário de verão).
+	err := s.db.QueryRowContext(ctx, `SELECT e.para, e.enviado_em FROM notas n
+		JOIN emails e ON e.cliente_id = n.cliente_id AND e.estado = 'enviado'
+		WHERE n.id = ? AND (
+			(e.tipo = 'lote' AND e.referencia = n.enfileirada_em)
+			OR (e.tipo = 'diario' AND n.emitida_em IS NOT NULL AND e.referencia = date(n.emitida_em, '-3 hours'))
+			OR (e.tipo = 'fechamento' AND e.referencia = substr(n.data_servico, 1, 7)))
+		ORDER BY e.enviado_em DESC LIMIT 1`, notaID).Scan(&para, &enviado)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return c, err
+	}
+	c.EmailEnviado = err == nil
+	c.EmailPara = para.String
+	c.EmailEnviadoEm, _ = time.Parse(time.RFC3339Nano, enviado.String)
+	var status sql.NullString
+	err = s.db.QueryRowContext(ctx, `SELECT f.status FROM notas n
+		JOIN fechamentos f ON f.cliente_id = n.cliente_id AND f.mes = substr(n.data_servico, 1, 7)
+		WHERE n.id = ? AND f.status IN ('cobrado', 'pago')`, notaID).Scan(&status)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return c, err
+	}
+	c.StatusMes = status.String
+	return c, nil
+}

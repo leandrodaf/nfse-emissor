@@ -138,6 +138,7 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
   const [motivo, setMotivo] = useState('')
   const [justificativa, setJustificativa] = useState('')
   const [origem, setOrigem] = useState('')
+  const [leuAvisos, setLeuAvisos] = useState(false)
   const [erros, setErros] = useState<Record<string, string>>({})
   const [enviando, setEnviando] = useState(false)
   // O aviso de um campo some assim que ele é mexido.
@@ -146,7 +147,7 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
   async function cancelar() {
     setEnviando(true)
     try {
-      const r = await api.CancelarNota(d.notaId, motivo, justificativa, origem)
+      const r = await api.CancelarNotaConfirmando(d.notaId, motivo, justificativa, origem, leuAvisos)
       setErros(r.erros ?? {})
       if (r.erro) toast.error(r.erro, { duration: 10_000 })
       if (r.ok) {
@@ -168,6 +169,20 @@ function DialogCancelar({ d, fechar, aoCancelar }: { d: aplicacao.DetalheNota; f
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
+          {d.avisosCancelar.length > 0 && (
+            <div className="grid gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+              <ul className="grid list-disc gap-1 pl-4">
+                {d.avisosCancelar.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+              <label className="flex items-center gap-2 font-medium">
+                <input type="checkbox" checked={leuAvisos} onChange={(e) => (setLeuAvisos(e.target.checked), limpar('avisos'))} />
+                Li os avisos e quero cancelar mesmo assim
+              </label>
+              {erros.avisos && <p className="text-destructive text-xs">{erros.avisos}</p>}
+            </div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="motivo">Motivo</Label>
             <select
