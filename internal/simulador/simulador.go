@@ -305,12 +305,26 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 	g.emCurso--
 	g.porCNPJ[cnpj]--
 	_, jaExiste := g.Emitidas[id]
-	if (acao == Emitir || acao == GerarEPerder) && !jaExiste {
+	gerou := (acao == Emitir || acao == GerarEPerder) && !jaExiste
+	if gerou {
 		g.Emitidas[id] = ChaveDe(id)
 		g.Ordem = append(g.Ordem, id)
 	}
 	chave := g.Emitidas[id]
 	g.mu.Unlock()
+	// A NFS-e gerada fica guardada (GET /nfse/{chave}), inclusive quando a
+	// resposta "se perde" no caminho.
+	if gerou {
+		razao := ""
+		if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+			razao = razaoDoCertificado(r.TLS.PeerCertificates[0].Subject.CommonName)
+		}
+		if nota, err := nfseSimulada(xml, chave, razao, time.Now()); err == nil {
+			g.mu.Lock()
+			g.NFSes[chave] = nota
+			g.mu.Unlock()
+		}
+	}
 
 	switch {
 	case acao == RecusarAcesso:
