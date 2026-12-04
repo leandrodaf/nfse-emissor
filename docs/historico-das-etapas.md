@@ -172,4 +172,11 @@ Em desenvolvimento.
   o governo": certificado próprio ou procuração eletrônica (cnpjConsulta). Emitir
   e cancelar pela procuração é opção à parte, em teste: falta confirmar numa
   nota real na produção restrita como a Sefin confere a DPS assinada pelo escritório.
+- Substituição de nota: "Substituir" no detalhe da nota emitida (motivo do
+  leiaute, justificativa e quem originou) cria um rascunho ligado à original
+  para corrigir; a DPS sai com o grupo subst e, quando a nova é emitida, a
+  original recebe o evento 105102 na mesma transação, aparece como
+  "Substituída" (PDF com a marca SUBSTITUÍDA) e sai do faturamento, do limite
+  anual e dos honorários. Uma substituta por nota; não substitui nota
+  cancelada nem com cancelamento em andamento.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
