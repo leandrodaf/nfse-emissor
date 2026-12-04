@@ -66,7 +66,7 @@ export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
               <TableHead>Simples</TableHead>
               <TableHead>Certificado</TableHead>
               <TableHead className="text-right">Notas no mês</TableHead>
-              <TableHead>Última emissão</TableHead>
+              <TableHead className="hidden lg:table-cell">Última emissão</TableHead>
               <TableHead>Situação</TableHead>
               <TableHead />
             </TableRow>
@@ -93,7 +93,7 @@ export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
                 className={cn('cursor-pointer', !c.pronto && 'text-muted-foreground bg-muted/40')}
                 onClick={() => aoAbrir(c.id)}
               >
-                <TableCell>
+                <TableCell texto>
                   <div className={cn('font-medium', c.pronto && 'text-foreground')}>{c.razaoSocial}</div>
                   <div className="text-xs">{c.cnpj}</div>
                 </TableCell>
@@ -102,8 +102,8 @@ export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
                   <SeloCertificado selo={c.certificado} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{c.notasNoMes}</TableCell>
-                <TableCell>{c.ultimaEmissao}</TableCell>
-                <TableCell>
+                <TableCell className="hidden lg:table-cell">{c.ultimaEmissao}</TableCell>
+                <TableCell texto>
                   {c.pronto ? (
                     <Badge className="bg-emerald-600 hover:bg-emerald-600">
                       <CheckCircle2 /> Pronto para emitir
@@ -113,8 +113,8 @@ export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
                   )}
                 </TableCell>
                 <TableCell className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                  <Button variant="outline" size="sm" onClick={() => aoLancar(c.id)}>
-                    <FilePlus2 /> Lançar notas
+                  <Button variant="outline" size="sm" onClick={() => aoLancar(c.id)} aria-label="Lançar notas" title="Lançar notas">
+                    <FilePlus2 /> <span className="hidden lg:inline">Lançar notas</span>
                   </Button>
                   <Button variant="ghost" size="icon" className="ml-1" onClick={() => aoResultado(c.id)} aria-label="Resultado dos envios">
                     <History />

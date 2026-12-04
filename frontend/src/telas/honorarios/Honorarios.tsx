@@ -145,7 +145,7 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
             )}
             {tela.linhas.map((l) => (
               <TableRow key={l.clienteId}>
-                <TableCell>
+                <TableCell texto>
                   <button className="text-left hover:underline" onClick={() => navegar({ nome: 'cadastro', id: l.clienteId })}>
                     {l.cliente}
                   </button>

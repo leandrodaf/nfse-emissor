@@ -90,7 +90,7 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
                 onClick={() => it.cor === 'verde' && aoAbrirNota(it.nota.id)}
               >
                 <TableCell className="tabular-nums">{it.nota.dataServico}</TableCell>
-                <TableCell>{[it.nota.tomadorNome, it.nota.tomadorDoc].filter(Boolean).join(' · ') || '—'}</TableCell>
+                <TableCell texto>{[it.nota.tomadorNome, it.nota.tomadorDoc].filter(Boolean).join(' · ') || '—'}</TableCell>
                 <TableCell className="text-right tabular-nums">{it.nota.valorExibicao}</TableCell>
                 <TableCell className="text-right tabular-nums">{it.numero || '—'}</TableCell>
                 <TableCell>

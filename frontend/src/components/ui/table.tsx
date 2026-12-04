@@ -75,12 +75,16 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+// texto: coluna de texto livre (cliente, tomador, serviço, assunto). As células
+// não quebram linha por padrão, e uma razão social longa empurrava as outras
+// colunas para fora da tela; com texto, quebra sem espremer a coluna.
+function TableCell({ className, texto, ...props }: React.ComponentProps<"td"> & { texto?: boolean }) {
   return (
     <td
       data-slot="table-cell"
       className={cn(
         "p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        texto && "min-w-44 whitespace-normal break-words",
         className
       )}
       {...props}

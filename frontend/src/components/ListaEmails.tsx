@@ -36,8 +36,8 @@ export function ListaEmails({
           {emails.map((e) => (
             <TableRow key={e.id} className="cursor-pointer" onClick={() => aoAbrir(e.id)}>
               <TableCell className="text-sm whitespace-nowrap tabular-nums">{e.quando}</TableCell>
-              {comCliente && <TableCell>{e.cliente}</TableCell>}
-              <TableCell>
+              {comCliente && <TableCell texto>{e.cliente}</TableCell>}
+              <TableCell texto>
                 <div className="text-sm">{e.assunto}</div>
                 <div className="text-muted-foreground text-xs">
                   {e.tipo} · para {e.para}

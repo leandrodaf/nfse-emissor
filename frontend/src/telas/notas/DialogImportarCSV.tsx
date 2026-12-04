@@ -97,8 +97,8 @@ export function DialogImportarCSV({ clienteID, aberto, fechar, aoImportar }: Pro
                       <TableRow key={i}>
                         <TableCell>{n.dataServico}</TableCell>
                         <TableCell className="text-right tabular-nums">{n.valorExibicao}</TableCell>
-                        <TableCell>{n.servico}</TableCell>
-                        <TableCell>{[n.tomadorNome, n.tomadorDoc].filter(Boolean).join(' · ') || '—'}</TableCell>
+                        <TableCell texto>{n.servico}</TableCell>
+                        <TableCell texto>{[n.tomadorNome, n.tomadorDoc].filter(Boolean).join(' · ') || '—'}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
