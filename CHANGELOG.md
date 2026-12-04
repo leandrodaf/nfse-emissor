@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.0 — 2026-12-04
+
+### Outros
+- Versão 1.5.0 (782fee1)
+- Textos no singular: "1 nota", "Emitir 1 nota", "1 emitida" (achados na conferência visual) (d73de18)
+- Etapa 30: computador ativo — a marca fica junto das cópias; restaurar assume; o outro para de emitir e oferece "Usar este computador" (f6cabf6)
+
+
 ## v1.4.0 — 2026-12-04
 
 ### Outros
