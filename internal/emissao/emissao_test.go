@@ -76,3 +76,33 @@ func TestPrepararComIBSCBS(t *testing.T) {
 		}
 	}
 }
+
+// ISS retido: só com tomador empresa; a DPS assinada passa no XSD dos dois ambientes.
+func TestPrepararComISSRetido(t *testing.T) {
+	cad := certteste.Nova(t, certteste.Opcoes{})
+	c, err := cert.Abrir(cad.PFX, certteste.Senha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := dps.Percentual(600)
+	agora := time.Now()
+	sv := clientes.Servico{CodigoTributacaoNacional: "060101", CodigoNBS: "126011100", Descricao: "Corte de cabelo"}
+	for _, amb := range []ambiente.Ambiente{ambiente.ProducaoRestrita, ambiente.Producao} {
+		cli := clientes.Cliente{CNPJ: "11222333000181", RazaoSocial: "Studio", Municipio: "3513801", Regime: dps.MEEPP,
+			Apuracao: dps.ApuracaoTudoPeloSN, PercentualTributosSN: &p, Serie: 3, Ambiente: amb, ISSRetido: true, AliquotaISS: 250}
+		empresa := notas.Nota{DataServico: notas.Dia(agora), Valor: 8500, TomadorDoc: "45997418000153", TomadorNome: "Hotel X"}
+		_, xml, err := Preparar(DPS(Entrada{Cliente: cli, Servico: sv, Nota: empresa, Numero: 7, Agora: agora, VersaoAplicativo: "teste"}), c)
+		if err != nil {
+			t.Fatalf("%v: %v", amb, err)
+		}
+		if !strings.Contains(string(xml), "<tpRetISSQN>2</tpRetISSQN><pAliq>2.50</pAliq>") {
+			t.Fatalf("%v: tomador empresa retém:\n%s", amb, xml)
+		}
+		pessoa := empresa
+		pessoa.TomadorDoc = "52998224725"
+		_, xml, err = Preparar(DPS(Entrada{Cliente: cli, Servico: sv, Nota: pessoa, Numero: 8, Agora: agora, VersaoAplicativo: "teste"}), c)
+		if err != nil || !strings.Contains(string(xml), "<tpRetISSQN>1</tpRetISSQN>") || strings.Contains(string(xml), "pAliq") {
+			t.Fatalf("%v: pessoa física não retém: %v", amb, err)
+		}
+	}
+}

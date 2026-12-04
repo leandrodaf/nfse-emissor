@@ -349,4 +349,8 @@ Em desenvolvimento.
   restaurar num computador novo faz dele o ativo; o outro, ao conferir (a cada
   5 minutos), para de emitir e avisa no topo com "Usar este computador". O
   identificador de cada computador fica fora do banco (o banco viaja no backup).
+- Etapa 32: ISS retido pelo tomador empresa (ME/EPP) — opção na aba
+  Tributação com a alíquota (2,00 a 5,00); notas com tomador CNPJ saem com
+  tpRetISSQN 2 e pAliq, as de pessoa física seguem sem retenção; MEI não tem
+  retenção (E0600); a revisão avisa a retenção; DPS conferida no XSD oficial.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

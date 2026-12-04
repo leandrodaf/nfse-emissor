@@ -59,7 +59,7 @@ type Governo struct {
 	Emitidas  map[string]string // Id da DPS → chave
 	// NFSes: chave → XML da NFS-e gerada (para GET /nfse/{chave}).
 	NFSes map[string][]byte
-	Ordem     []string          // Ids na ordem em que foram emitidos
+	Ordem []string // Ids na ordem em que foram emitidos
 
 	emCurso    int
 	MaxEmCurso int

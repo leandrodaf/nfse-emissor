@@ -58,6 +58,8 @@ export function CadastroCliente({ id, aoCriar }: Props) {
 
   const mudar = (campo: keyof aplicacao.ClienteForm, valor: string) =>
     setForm((f) => (f ? ({ ...f, [campo]: valor } as aplicacao.ClienteForm) : f))
+  const mudarBool = (campo: keyof aplicacao.ClienteForm, valor: boolean) =>
+    setForm((f) => (f ? ({ ...f, [campo]: valor } as aplicacao.ClienteForm) : f))
 
   async function salvar() {
     if (!form) return
@@ -137,7 +139,7 @@ export function CadastroCliente({ id, aoCriar }: Props) {
             <AbaDados form={form} erros={erros} mudar={mudar} />
           </TabsContent>
           <TabsContent value="tributacao">
-            <AbaTributacao form={form} erros={erros} opcoes={opcoes} mudar={mudar} />
+            <AbaTributacao form={form} erros={erros} opcoes={opcoes} mudar={mudar} mudarBool={mudarBool} />
           </TabsContent>
           {id && (
             <>

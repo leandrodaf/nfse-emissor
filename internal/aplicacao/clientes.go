@@ -124,6 +124,9 @@ type ClienteForm struct {
 	// LimiteAnual (vazio = o do regime) e AlertaLimite (% em que a revisão pergunta; vazio = 80).
 	LimiteAnual  string `json:"limiteAnual"`
 	AlertaLimite string `json:"alertaLimite"`
+	// IssRetido: tomador empresa retém o ISS (só ME/EPP); AliquotaISS em "2,50".
+	IssRetido   bool   `json:"issRetido"`
+	AliquotaISS string `json:"aliquotaISS"`
 }
 
 // ClienteDetalhe é tudo o que o cadastro em abas precisa.
@@ -532,6 +535,9 @@ func paraForm(c *clientes.Cliente, proximo int64) ClienteForm {
 	if c.AlertaLimite > 0 {
 		f.AlertaLimite = strconv.Itoa(c.AlertaLimite)
 	}
+	if c.ISSRetido {
+		f.IssRetido, f.AliquotaISS = true, formato.Decimal(int64(c.AliquotaISS))
+	}
 	if c.Regime == dps.MEEPP {
 		f.Regime = "meepp"
 		f.Apuracao = strconv.Itoa(int(c.Apuracao))
@@ -581,6 +587,12 @@ func doForm(f ClienteForm) (*clientes.Cliente, map[string]string) {
 			erros["alertaLimite"] = "um percentual de 1 a 100"
 		} else {
 			c.AlertaLimite = n
+		}
+	}
+	c.ISSRetido = f.IssRetido && c.Regime == dps.MEEPP
+	if c.ISSRetido {
+		if n, err := formato.LerCentesimos(strings.TrimSpace(f.AliquotaISS)); err == nil {
+			c.AliquotaISS = dps.Percentual(n)
 		}
 	}
 	if s := strings.TrimSpace(f.Serie); s != "" {

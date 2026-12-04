@@ -303,3 +303,45 @@ func TestIBSCBSErros(t *testing.T) {
 		}
 	}
 }
+
+// ISS retido pelo tomador empresa: tpRetISSQN = 2 e a alíquota da ME/EPP.
+func TestISSRetido(t *testing.T) {
+	d := dpsMEEPP()
+	d.Tomador = &Tomador{Documento: "11222333000181", Nome: "Empresa Tomadora"}
+	d.ISSRetido = &RetencaoISS{Aliquota: 300}
+	m, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(m.XML), "<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>2</tpRetISSQN><pAliq>3.00</pAliq></tribMun>") {
+		t.Fatalf("XML:\n%s", m.XML)
+	}
+	// Sem retenção: não retido e sem alíquota (E0625).
+	d.ISSRetido = nil
+	m, _ = Montar(d)
+	if !strings.Contains(string(m.XML), "<tpRetISSQN>1</tpRetISSQN></tribMun>") {
+		t.Fatalf("sem retenção:\n%s", m.XML)
+	}
+	casos := map[string]func(*DPS){
+		"MEI": func(x *DPS) {
+			*x = dpsMEI()
+			x.Tomador = &Tomador{Documento: "11222333000181", Nome: "E"}
+			x.ISSRetido = &RetencaoISS{Aliquota: 300}
+		},
+		"alíquota baixa": func(x *DPS) { x.ISSRetido = &RetencaoISS{Aliquota: 150} },
+		"alíquota alta":  func(x *DPS) { x.ISSRetido = &RetencaoISS{Aliquota: 501} },
+		"tomador PF": func(x *DPS) {
+			x.Tomador = &Tomador{Documento: "52998224725", Nome: "Maria"}
+			x.ISSRetido = &RetencaoISS{Aliquota: 300}
+		},
+		"sem tomador": func(x *DPS) { x.Tomador = nil; x.ISSRetido = &RetencaoISS{Aliquota: 300} },
+	}
+	for nome, ajuste := range casos {
+		x := dpsMEEPP()
+		x.Tomador = &Tomador{Documento: "11222333000181", Nome: "Empresa"}
+		ajuste(&x)
+		if _, err := Montar(x); err == nil {
+			t.Errorf("%s: deveria recusar", nome)
+		}
+	}
+}
