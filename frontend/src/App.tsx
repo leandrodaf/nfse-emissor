@@ -5,6 +5,7 @@ import { AvisoConexao } from '@/components/AvisoConexao'
 import { BarraCliente } from '@/components/BarraCliente'
 import { BarraLateral } from '@/components/BarraLateral'
 import { FaixaAmbiente } from '@/components/FaixaAmbiente'
+import { PedidoAssistente } from '@/components/PedidoAssistente'
 import { ProtecaoDeErro } from '@/components/ProtecaoDeErro'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -163,6 +164,8 @@ export default function App() {
           </div>
         </main>
       </div>
+      {/* Pedidos de emissão do assistente de IA: aparecem por cima de qualquer tela. */}
+      {comMenu && <PedidoAssistente />}
       <Toaster position="top-right" offset={56} />
     </div>
   )

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import icone from '@/assets/icone.png'
 import { Campo } from '@/components/Campo'
 import { EntrarComGoogle } from '@/components/EntrarComGoogle'
+import { SecaoAssistente } from '@/components/SecaoAssistente'
 import { SecaoBackup } from '@/components/SecaoBackup'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -43,7 +44,7 @@ export function Configuracoes() {
     <div className="mx-auto grid w-full max-w-4xl gap-5 p-6">
       <div>
         <h1 className="text-xl font-semibold">Configurações</h1>
-        <p className="text-muted-foreground text-sm">Ambiente de cada cliente, e-mail, backup e senha mestra.</p>
+        <p className="text-muted-foreground text-sm">Ambiente de cada cliente, assistente de IA, e-mail, backup e senha mestra.</p>
       </div>
       {tela.simulador && (
         <Alert>
@@ -51,6 +52,7 @@ export function Configuracoes() {
         </Alert>
       )}
       <EntrarComGoogle aoConectar={carregar} />
+      <SecaoAssistente />
       <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
       {/* Recria o formulário quando o backend devolve a conta salva. */}
       <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />

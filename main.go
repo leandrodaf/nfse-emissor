@@ -48,6 +48,11 @@ func main() {
 		println("NFSE_EMISSOR_PERFIL inválido: use letras minúsculas, números e hífen")
 		os.Exit(2)
 	}
+	// "nfse-emissor mcp": ponte do assistente de IA (Claude etc.) com o app
+	// aberto. O assistente inicia este comando e fala por stdin/stdout.
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		os.Exit(rodarPonteMCP(perfil))
+	}
 	var ctxJanela context.Context
 	cfg := aplicacao.Config{
 		Versao: Versao,
