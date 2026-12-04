@@ -287,6 +287,8 @@ type ResultadoImportacao struct {
 	Importadas int      `json:"importadas"`
 	Erros      []string `json:"erros"`
 	Erro       string   `json:"erro,omitempty"`
+	// PorCliente: quando o arquivo tinha vários clientes, quanto foi para cada um.
+	PorCliente []string `json:"porCliente,omitempty"`
 }
 
 // ColarDoExcel cria rascunhos a partir de um trecho copiado do Excel.
@@ -328,6 +330,8 @@ type PreviaImportacao struct {
 	// Erros por linha: com qualquer erro, nada é importado.
 	Erros   []string `json:"erros"`
 	Duvidas int      `json:"duvidas"`
+	// PorCliente: arquivo com vários clientes, separado ("Salão X: 3 notas · R$ 255,00").
+	PorCliente []string `json:"porCliente"`
 }
 
 // PreverImportacao lê o CSV sem gravar e mostra as 3 primeiras linhas interpretadas.
@@ -355,6 +359,7 @@ func (a *App) PreverImportacao(clienteID int64, arquivoBase64 string) PreviaImpo
 		}
 	}
 	p.Total = fmt.Sprintf("%d notas · %s", len(lista), formato.Reais(total))
+	p.PorCliente, _ = a.resumoPorCliente(a.ctx, lista)
 	return p
 }
 
@@ -374,10 +379,15 @@ func (a *App) ConfirmarImportacao(clienteID int64, nomeArquivo, arquivoBase64 st
 	if len(erros) > 0 {
 		return ResultadoImportacao{Erros: erros}
 	}
-	if _, err := a.banco.ImportarNotas(a.ctx, store.Importacao{ClienteID: clienteID, Hash: r.Hash, NomeArquivo: nomeArquivo}, lista); err != nil {
+	porCliente, quantos := a.resumoPorCliente(a.ctx, lista)
+	imp := store.Importacao{ClienteID: clienteID, Hash: r.Hash, NomeArquivo: nomeArquivo}
+	if quantos > 1 {
+		imp.ClienteID = 0 // arquivo com vários clientes
+	}
+	if _, err := a.banco.ImportarNotas(a.ctx, imp, lista); err != nil {
 		return ResultadoImportacao{Erro: err.Error()}
 	}
-	return ResultadoImportacao{OK: true, Importadas: len(lista), Erros: []string{}}
+	return ResultadoImportacao{OK: true, Importadas: len(lista), Erros: []string{}, PorCliente: porCliente}
 }
 
 // ModeloCSV abre o "salvar como" para guardar o modelo de CSV.
@@ -412,31 +422,53 @@ func (a *App) lerCSV(arquivoBase64 string) ([]byte, *importacao.Resultado, error
 
 // resolverLinhas liga cada linha ao cliente e ao serviço. Erros de qualquer
 // linha impedem a importação inteira (o arquivo é corrigido e importado de novo).
+//
+// Um CSV, vários clientes (spec): com a coluna cnpj_prestador, cada linha vai
+// para o cliente daquele CNPJ; linha sem o CNPJ fica com o cliente aberto na
+// tela; CNPJ que não é de nenhum cliente cadastrado é erro.
 func (a *App) resolverLinhas(ctx context.Context, clienteID int64, r *importacao.Resultado, origem string) ([]notas.Nota, []string, error) {
 	cli, err := a.banco.BuscarCliente(ctx, clienteID)
 	if err != nil {
 		return nil, nil, err
 	}
-	servicos, err := a.banco.ListarServicos(ctx, clienteID)
-	if err != nil {
-		return nil, nil, err
+	porCNPJ := map[string]*clientes.Cliente{cli.CNPJ: cli}
+	if r.VariosClientes {
+		todos, err := a.banco.ListarClientes(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		for i := range todos {
+			porCNPJ[todos[i].CNPJ] = &todos[i]
+		}
 	}
+	servicosDe := map[int64][]clientes.Servico{}
 	var (
 		lista []notas.Nota
 		erros []string
 	)
 	for _, l := range r.Linhas {
 		msgs := append([]string(nil), l.Erros...)
-		if l.CNPJPrestador != "" && l.CNPJPrestador != cli.CNPJ {
-			msgs = append(msgs, fmt.Sprintf("o CNPJ do prestador (%s) é de outro cliente, não de %s",
-				formato.CNPJ(l.CNPJPrestador), cli.RazaoSocial))
+		dono := cli
+		if l.CNPJPrestador != "" {
+			if c, ok := porCNPJ[l.CNPJPrestador]; ok {
+				dono = c
+			} else {
+				msgs = append(msgs, fmt.Sprintf("o CNPJ do prestador (%s) não é de nenhum cliente cadastrado", formato.CNPJ(l.CNPJPrestador)))
+			}
+		}
+		servicos, ok := servicosDe[dono.ID]
+		if !ok {
+			if servicos, err = a.banco.ListarServicos(ctx, dono.ID); err != nil {
+				return nil, nil, err
+			}
+			servicosDe[dono.ID] = servicos
 		}
 		n := l.Nota
-		n.ClienteID, n.Origem, n.Linha = clienteID, origem, l.Numero
+		n.ClienteID, n.Origem, n.Linha = dono.ID, origem, l.Numero
 		if l.Servico != "" {
 			idx := slices.IndexFunc(servicos, func(s clientes.Servico) bool { return strings.EqualFold(s.Apelido, l.Servico) })
 			if idx < 0 {
-				msgs = append(msgs, fmt.Sprintf("serviço '%s' não está cadastrado neste cliente", l.Servico))
+				msgs = append(msgs, fmt.Sprintf("serviço '%s' não está cadastrado em %s", l.Servico, dono.RazaoSocial))
 			} else {
 				n.ServicoID = servicos[idx].ID
 			}
@@ -448,6 +480,32 @@ func (a *App) resolverLinhas(ctx context.Context, clienteID int64, r *importacao
 		lista = append(lista, n)
 	}
 	return lista, erros, nil
+}
+
+// resumoPorCliente: "Salão da Ana: 3 notas · R$ 255,00", na ordem em que os
+// clientes aparecem no arquivo (só quando há mais de um cliente).
+func (a *App) resumoPorCliente(ctx context.Context, lista []notas.Nota) ([]string, int) {
+	var ordem []int64
+	qtd, soma := map[int64]int{}, map[int64]int64{}
+	for _, n := range lista {
+		if qtd[n.ClienteID] == 0 {
+			ordem = append(ordem, n.ClienteID)
+		}
+		qtd[n.ClienteID]++
+		soma[n.ClienteID] += int64(n.Valor)
+	}
+	if len(ordem) < 2 {
+		return []string{}, len(ordem)
+	}
+	out := make([]string, 0, len(ordem))
+	for _, id := range ordem {
+		nome := fmt.Sprint(id)
+		if c, err := a.banco.BuscarCliente(ctx, id); err == nil {
+			nome = c.RazaoSocial
+		}
+		out = append(out, fmt.Sprintf("%s: %s · %s", nome, plural(qtd[id], "nota", "notas"), formato.Reais(soma[id])))
+	}
+	return out, len(ordem)
 }
 
 // ---------- Tela 3: Revisão ----------

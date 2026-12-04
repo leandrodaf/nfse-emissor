@@ -319,4 +319,8 @@ Em desenvolvimento.
 - Etapa 22: aviso de versão nova — o app consulta a última release pública no
   GitHub uma vez por dia (só lê; nada do usuário é enviado), avisa ao abrir
   com o botão "Baixar" e mostra em Configurações → Sobre.
+- Etapa 23: um CSV, vários clientes — com a coluna cnpj_prestador, cada linha
+  vai para o cliente daquele CNPJ (linha sem CNPJ fica com o cliente aberto;
+  CNPJ não cadastrado impede a importação); a prévia e o resultado mostram
+  quantas notas e quanto foi para cada cliente.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

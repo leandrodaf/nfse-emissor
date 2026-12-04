@@ -36,7 +36,7 @@ export function DialogImportarCSV({ clienteID, aberto, fechar, aoImportar }: Pro
       const r = await api.ConfirmarImportacao(clienteID, arquivo.nome, arquivo.dados)
       if (r.erro) return toast.error(r.erro)
       if (r.erros.length > 0) return toast.error('Nada foi importado', { description: r.erros.slice(0, 5).join('\n') })
-      toast.success(`${r.importadas} notas importadas`)
+      toast.success(`${r.importadas} notas importadas`, r.porCliente?.length ? { description: r.porCliente.join('\n') } : undefined)
       limpar()
       aoImportar()
     } finally {
@@ -81,6 +81,16 @@ export function DialogImportarCSV({ clienteID, aberto, fechar, aoImportar }: Pro
               <span className="font-medium">{previa.total}</span> no arquivo ({previa.totalLinhas} linhas).
               {previa.duvidas > 0 && ` ${previa.duvidas} valor(es) lido(s) com dúvida: a revisão vai perguntar.`}
             </p>
+            {previa.porCliente.length > 0 && (
+              <div className="grid gap-1 rounded-md border p-3 text-sm">
+                <span className="font-medium">O arquivo tem notas de {previa.porCliente.length} clientes; cada uma vai para o seu:</span>
+                <ul className="text-muted-foreground list-disc pl-4">
+                  {previa.porCliente.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {previa.primeiras.length > 0 && (
               <div className="rounded-md border">
                 <Table>
