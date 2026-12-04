@@ -127,6 +127,8 @@ type ClienteForm struct {
 	// IssRetido: tomador empresa retém o ISS (só ME/EPP); AliquotaISS em "2,50".
 	IssRetido   bool   `json:"issRetido"`
 	AliquotaISS string `json:"aliquotaISS"`
+	// SalaoParceiro: o cliente é salão-parceiro (profissionais na aba Tributação).
+	SalaoParceiro bool `json:"salaoParceiro"`
 }
 
 // ClienteDetalhe é tudo o que o cadastro em abas precisa.
@@ -538,6 +540,7 @@ func paraForm(c *clientes.Cliente, proximo int64) ClienteForm {
 	if c.ISSRetido {
 		f.IssRetido, f.AliquotaISS = true, formato.Decimal(int64(c.AliquotaISS))
 	}
+	f.SalaoParceiro = c.SalaoParceiro
 	if c.Regime == dps.MEEPP {
 		f.Regime = "meepp"
 		f.Apuracao = strconv.Itoa(int(c.Apuracao))
@@ -589,6 +592,7 @@ func doForm(f ClienteForm) (*clientes.Cliente, map[string]string) {
 			c.AlertaLimite = n
 		}
 	}
+	c.SalaoParceiro = f.SalaoParceiro
 	c.ISSRetido = f.IssRetido && c.Regime == dps.MEEPP
 	if c.ISSRetido {
 		if n, err := formato.LerCentesimos(strings.TrimSpace(f.AliquotaISS)); err == nil {

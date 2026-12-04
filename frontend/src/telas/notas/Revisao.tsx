@@ -84,6 +84,7 @@ export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
                 <span className="tabular-nums">{it.nota.dataServico}</span>
                 <span className="font-medium tabular-nums">{it.nota.valorExibicao}</span>
                 <span>{it.nota.servico}</span>
+                {it.nota.cotas && <span className="text-muted-foreground text-xs">{it.nota.cotas}</span>}
                 <span className="text-muted-foreground">
                   {[it.nota.tomadorNome, it.nota.tomadorDoc].filter(Boolean).join(' · ') || 'sem tomador'}
                 </span>

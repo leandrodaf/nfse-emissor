@@ -2,6 +2,7 @@ import { Campo } from '@/components/Campo'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { aplicacao } from '@/lib/backend'
+import { SecaoProfissionais } from './SecaoProfissionais'
 import { completarDinheiro, mascaraDinheiro, mascaraPercentual, soNumeros } from '@/lib/mascaras'
 
 type Props = {
@@ -125,6 +126,21 @@ export function AbaTributacao({ form, erros, opcoes, mudar, mudarBool }: Props) 
           dica="A revisão pergunta antes de emitir o lote que chega nesse ponto."
         />
       )}
+      {campos.has('salaoParceiro') && (
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" className="mt-0.5" checked={form.salaoParceiro} onChange={(e) => mudarBool('salaoParceiro', e.target.checked)} />
+          <span>
+            Salão-parceiro (Lei 13.352/2016)
+            <span className="text-muted-foreground block text-xs">As notas dividem o valor entre o salão e o profissional-parceiro.</span>
+          </span>
+        </label>
+      )}
+      {form.salaoParceiro &&
+        (form.id ? (
+          <SecaoProfissionais clienteID={form.id} />
+        ) : (
+          <p className="text-muted-foreground text-xs sm:col-span-2">Salve o cliente para cadastrar os profissionais.</p>
+        ))}
     </div>
   )
 }

@@ -105,9 +105,12 @@ func TestCSVProblemas(t *testing.T) {
 	if len(r.Linhas[0].Erros) == 0 || !strings.Contains(r.Linhas[0].Erros[0], "americano") {
 		t.Fatalf("mês/dia: %+v", r.Linhas[0])
 	}
-	// Data futura, CPF inválido e salão-parceiro.
-	r, _ = LerCSV([]byte("data;valor;cpf;nome;profissional_cnpj\n20/12/2026;10;;;\n01/11/2026;10;111.111.111-11;Ana;\n01/11/2026;10;;;11222333000181\n"), agora)
-	for i, trecho := range []string{"futura", "CPF", "salão-parceiro"} {
+	// Data futura, CPF inválido e CNPJ do profissional (salão-parceiro) inválido.
+	r, _ = LerCSV([]byte("data;valor;cpf;nome;profissional_cnpj\n20/12/2026;10;;;\n01/11/2026;10;111.111.111-11;Ana;\n01/11/2026;10;;;11222333000180\n01/11/2026;10;;;11.222.333/0001-81\n"), agora)
+	if l := r.Linhas[3]; len(l.Erros) != 0 || l.Nota.ProfissionalCNPJ != "11222333000181" {
+		t.Errorf("profissional válido é aceito e normalizado: %+v", l)
+	}
+	for i, trecho := range []string{"futura", "CPF", "profissional"} {
 		if len(r.Linhas[i].Erros) == 0 || !strings.Contains(strings.Join(r.Linhas[i].Erros, " "), trecho) {
 			t.Errorf("linha %d deveria acusar %q: %+v", i+2, trecho, r.Linhas[i])
 		}

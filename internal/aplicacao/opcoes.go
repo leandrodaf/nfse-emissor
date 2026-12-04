@@ -39,9 +39,9 @@ func (a *App) Opcoes() OpcoesCadastro {
 		},
 		CamposPorRegime: map[string][]string{
 			// MEI não informa apuração (E0162) nem % do Simples (E0710).
-			"mei":   {"serie", "proximoNumero", "limiteAnual", "alertaLimite"},
+			"mei": {"serie", "proximoNumero", "limiteAnual", "alertaLimite", "salaoParceiro"},
 			// ISS retido pelo tomador empresa: só ME/EPP (MEI não tem retenção, E0600).
-			"meepp": {"apuracao", "percentualTributosSN", "issRetido", "aliquotaISS", "serie", "proximoNumero", "limiteAnual", "alertaLimite"},
+			"meepp": {"apuracao", "percentualTributosSN", "issRetido", "aliquotaISS", "serie", "proximoNumero", "limiteAnual", "alertaLimite", "salaoParceiro"},
 		},
 		LimitePorRegime: map[string]string{
 			"mei":   formato.Reais(int64(clientes.LimiteMEI)),

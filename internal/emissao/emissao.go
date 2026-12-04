@@ -7,6 +7,7 @@ package emissao
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -16,6 +17,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 	"github.com/leandrodaf/nfse-emissor/internal/xmlsig"
 	"github.com/leandrodaf/nfse-emissor/internal/xsd"
@@ -33,6 +35,9 @@ type Entrada struct {
 	Numero           int64
 	Agora            time.Time
 	VersaoAplicativo string
+	// Profissional: salão-parceiro, o profissional da nota (nil = nenhum). As
+	// cotas vão na discriminação do serviço (regra da capital, IN SF/SUREM 11/2025).
+	Profissional *clientes.Profissional
 }
 
 // DPS monta a estrutura da DPS (sem gerar XML).
@@ -40,6 +45,9 @@ func DPS(e Entrada) dps.DPS {
 	descricao := e.Nota.Descricao
 	if descricao == "" {
 		descricao = e.Servico.Descricao
+	}
+	if p := e.Profissional; p != nil {
+		descricao += DiscriminacaoCotas(e.Cliente.RazaoSocial, *p, e.Nota.Valor)
 	}
 	d := dps.DPS{
 		Ambiente:         e.Cliente.Ambiente,
@@ -109,3 +117,11 @@ func Conferir(xml []byte, a ambiente.Ambiente, c *cert.Certificado) error {
 
 // TomadorRetem: só tomador empresa (CNPJ, 14 posições) retém o ISS.
 func TomadorRetem(doc string) bool { return len(documento.Limpar(doc)) == 14 }
+
+// DiscriminacaoCotas: o texto das cotas do salão-parceiro na descrição do
+// serviço (Lei 13.352/2016). A sobra de centavo fica com o salão.
+func DiscriminacaoCotas(salao string, p clientes.Profissional, valor dps.Centavos) string {
+	prof, sal := clientes.DividirCotas(valor, p.Cota)
+	return fmt.Sprintf(" | Salão-parceiro (Lei 13.352/2016): cota-parte do salão %s, R$ %s; cota-parte do profissional-parceiro %s, CNPJ %s, R$ %s.",
+		salao, formato.Decimal(int64(sal)), p.Nome, formato.CNPJ(p.CNPJ), formato.Decimal(int64(prof)))
+}

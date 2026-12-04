@@ -265,9 +265,7 @@ func interpretar(registros [][]string, numeros []int, indices map[string]int, da
 		n.TomadorEmail = campo(rec, "tomador_email")
 		l.Servico = campo(rec, "servico")
 
-		if p := campo(rec, "profissional_cnpj"); p != "" {
-			l.Erros = append(l.Erros, "salão-parceiro (profissional_cnpj) ainda não é tratado pelo app; tire esta coluna ou lance a nota à mão")
-		}
+		n.ProfissionalCNPJ = campo(rec, "profissional_cnpj") // salão-parceiro: conferido na revisão
 		if p := campo(rec, "cnpj_prestador"); p != "" {
 			cnpj, err := documento.NormalizarCNPJ(p)
 			if err != nil {
@@ -279,7 +277,7 @@ func interpretar(registros [][]string, numeros []int, indices map[string]int, da
 
 		if len(l.Erros) == 0 {
 			if erros := n.Normalizar(agora); erros != nil {
-				for _, campo := range []string{"dataServico", "valor", "tomadorDoc", "tomadorNome", "tomadorEmail", "descricao"} {
+				for _, campo := range []string{"dataServico", "valor", "tomadorDoc", "tomadorNome", "tomadorEmail", "descricao", "profissionalCnpj"} {
 					if msg, ok := erros[campo]; ok {
 						l.Erros = append(l.Erros, msg)
 					}

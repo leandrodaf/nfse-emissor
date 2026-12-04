@@ -76,6 +76,8 @@ type Contexto struct {
 	NotasEmProducao int
 	// FaturadoNoAno: emitidas no ano corrente (sem canceladas), no ambiente do cliente.
 	FaturadoNoAno dps.Centavos
+	// Profissionais do salão-parceiro cadastrados no cliente.
+	Profissionais []clientes.Profissional
 	// Existentes: notas emitidas ou na fila por chave "data|doc|valor".
 	Existentes map[string]int
 
@@ -136,6 +138,16 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 			} else {
 				avisosIBSCBS = append(avisosIBSCBS, msg)
 			}
+		}
+	}
+
+	// Salão-parceiro: o profissional da nota tem de estar cadastrado.
+	if n.ProfissionalCNPJ != "" {
+		switch {
+		case !c.Cliente.SalaoParceiro:
+			bloqueia("salao", "A nota tem profissional-parceiro, mas o cliente não está marcado como salão-parceiro (aba Tributação)")
+		case ProfissionalDaNota(n, c.Profissionais) == nil:
+			bloqueia("salao", "O profissional "+n.ProfissionalCNPJ+" não está cadastrado neste salão (aba Tributação)")
 		}
 	}
 
@@ -231,6 +243,9 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 	if c.Cliente.Email == "" {
 		avisa("sem_email", "Cliente sem e-mail cadastrado")
 	}
+	if c.Cliente.SalaoParceiro && n.ProfissionalCNPJ == "" {
+		avisa("salao_sem_profissional", "Salão-parceiro sem profissional informado: a nota sai sem cotas")
+	}
 	descricao := n.Descricao
 	if descricao == "" && temServico {
 		descricao = servico.Descricao
@@ -312,4 +327,14 @@ func PassaDoAlerta(c Contexto) (pct int, total dps.Centavos, ok bool) {
 	}
 	pct = int(int64(total) * 100 / int64(limite))
 	return pct, total, int64(total)*100 >= int64(limite)*int64(c.Cliente.Alerta())
+}
+
+// ProfissionalDaNota: o profissional cadastrado da nota (nil se não há ou não está cadastrado).
+func ProfissionalDaNota(n notas.Nota, l []clientes.Profissional) *clientes.Profissional {
+	for i := range l {
+		if n.ProfissionalCNPJ != "" && l[i].CNPJ == n.ProfissionalCNPJ {
+			return &l[i]
+		}
+	}
+	return nil
 }

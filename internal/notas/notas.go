@@ -49,8 +49,10 @@ type Nota struct {
 	TomadorDoc   string
 	TomadorNome  string
 	TomadorEmail string
-	Origem       string
-	ImportacaoID int64
+	// ProfissionalCNPJ: salão-parceiro, o profissional da nota (vazio = nenhum).
+	ProfissionalCNPJ string
+	Origem           string
+	ImportacaoID     int64
 	// Linha do arquivo importado (0 se não veio de arquivo).
 	Linha int
 	// AlertasImportacao: o que a importação interpretou com dúvida (vira pergunta na revisão).
@@ -83,6 +85,15 @@ func (n *Nota) Normalizar(agora time.Time) clientes.ErrosCampo {
 	n.Descricao = strings.TrimSpace(n.Descricao)
 	if utf8.RuneCountInString(n.Descricao) > 2000 {
 		erros["descricao"] = "a descrição tem até 2000 caracteres"
+	}
+	if p := strings.TrimSpace(n.ProfissionalCNPJ); p != "" {
+		if cnpj, err := documento.NormalizarCNPJ(p); err != nil {
+			erros["profissionalCnpj"] = "CNPJ do profissional: " + err.Error()
+		} else {
+			n.ProfissionalCNPJ = cnpj
+		}
+	} else {
+		n.ProfissionalCNPJ = ""
 	}
 	n.TomadorNome = strings.Join(strings.Fields(n.TomadorNome), " ")
 	n.TomadorEmail = strings.TrimSpace(n.TomadorEmail)
