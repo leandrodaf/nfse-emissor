@@ -341,4 +341,8 @@ Em desenvolvimento.
 - Etapa 28: na Revisão, clicar numa nota abre a correção ali mesmo (data,
   valor, tomador, descrição, com as máscaras) e "Ver como vai sair": a prévia
   em PDF com a marca PRÉVIA, sem chave nem número, antes de emitir.
+- Etapa 29: competência escolhida no topo do Lançar notas (mês atual e os dois
+  anteriores): as linhas novas e a colagem recebem a data dela (hoje, no mês
+  atual; o último dia, nos meses passados); a Revisão mostra a competência do
+  lote e avisa quando ele mistura meses.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

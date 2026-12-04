@@ -211,6 +211,34 @@ type TelaLancamento struct {
 	Ambiente    InfoAmbiente `json:"ambiente"`
 	// Faixa do honorário no mês ("28 de 30 notas na faixa 1"); vazio sem plano.
 	Faixa string `json:"faixa"`
+	// Competencias que ela escolhe no topo (mês atual e os dois anteriores):
+	// a escolhida define a data das linhas novas e da colagem.
+	Competencias []OpcaoCompetencia `json:"competencias"`
+}
+
+// OpcaoCompetencia: um mês para lançar e a data que as linhas novas recebem
+// (hoje, no mês atual; o último dia, nos meses passados).
+type OpcaoCompetencia struct {
+	Valor      string `json:"valor"` // AAAA-MM
+	Rotulo     string `json:"rotulo"`
+	DataPadrao string `json:"dataPadrao"` // dd/mm/aaaa
+}
+
+// competencias: o mês atual e os dois anteriores.
+func (a *App) competencias() []OpcaoCompetencia {
+	agora := a.cfg.Agora().In(dps.FusoBrasilia)
+	inicio := time.Date(agora.Year(), agora.Month(), 1, 0, 0, 0, 0, dps.FusoBrasilia)
+	l := make([]OpcaoCompetencia, 0, 3)
+	for i := range 3 {
+		mes := inicio.AddDate(0, -i, 0)
+		data := agora
+		if i > 0 {
+			data = mes.AddDate(0, 1, -1) // último dia do mês
+		}
+		l = append(l, OpcaoCompetencia{Valor: mes.Format("2006-01"), Rotulo: primeiraMaiuscula(rotuloMes(mes.Format("2006-01"))),
+			DataPadrao: formato.Data(data)})
+	}
+	return l
 }
 
 // Lancamento devolve os rascunhos do cliente.
@@ -232,7 +260,7 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 		ClienteID: cli.ID, RazaoSocial: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ),
 		Pronto: len(pend) == 0, Pendencias: orVazio(pend), Servicos: opcoesServico(servicos),
 		Rascunhos: make([]NotaLinha, 0, len(rascunhos)), NovaLinha: a.linhaNova(),
-		Ambiente: a.infoAmbiente(cli.Ambiente), Faixa: a.contadorFaixa(clienteID),
+		Ambiente: a.infoAmbiente(cli.Ambiente), Faixa: a.contadorFaixa(clienteID), Competencias: a.competencias(),
 	}
 	var total int64
 	for _, n := range rascunhos {
@@ -545,6 +573,8 @@ type TelaRevisao struct {
 	Confirmacao string `json:"confirmacao"`
 	// AcumuladoAno: faturado no ano antes deste lote e quanto do limite isso é.
 	AcumuladoAno string `json:"acumuladoAno"`
+	// Competencia das notas do lote ("Competência: novembro de 2026").
+	Competencia string `json:"competencia"`
 }
 
 // Revisao confere todos os rascunhos do cliente.
@@ -577,6 +607,7 @@ func (a *App) Revisao(clienteID int64) (*TelaRevisao, error) {
 			t.Bloqueadas++
 		}
 	}
+	t.Competencia = competenciaDoLote(itens)
 	t.Quantidade = len(itens)
 	t.Total = formato.Reais(total)
 	t.TotalProntas = formato.Reais(totalProntas)
@@ -1014,4 +1045,29 @@ func (a *App) DefinirEnviosSimultaneos(n int) Resultado {
 	}
 	a.filaMu.Unlock()
 	return Resultado{OK: true}
+}
+
+// competenciaDoLote: os meses das notas em revisão, em ordem.
+func competenciaDoLote(itens []itemInterno) string {
+	var meses []string
+	vistos := map[string]bool{}
+	for _, it := range itens {
+		m := it.nota.DataServico.Format("2006-01")
+		if !vistos[m] {
+			vistos[m] = true
+			meses = append(meses, m)
+		}
+	}
+	slices.Sort(meses)
+	if len(meses) == 0 {
+		return ""
+	}
+	rotulos := make([]string, len(meses))
+	for i, m := range meses {
+		rotulos[i] = rotuloMes(m)
+	}
+	if len(rotulos) == 1 {
+		return "Competência: " + rotulos[0]
+	}
+	return "Competências: " + strings.Join(rotulos[:len(rotulos)-1], ", ") + " e " + rotulos[len(rotulos)-1] + " (lote com mais de um mês)"
 }

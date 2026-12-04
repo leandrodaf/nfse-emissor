@@ -26,6 +26,8 @@ type Campo = 'dataServico' | 'valor' | 'servicoId' | 'descricao' | 'tomadorDoc' 
 export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
   const [tela, setTela] = useState<aplicacao.TelaLancamento | null>(null)
   const [importando, setImportando] = useState(false)
+  // Competência escolhida no topo: a data das linhas novas e da colagem vem dela.
+  const [competencia, setCompetencia] = useState('')
 
   const carregar = useCallback(async () => {
     setTela(await api.Lancamento(clienteID))
@@ -40,12 +42,15 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
     // Uma linha só: deixa o campo colar normalmente.
     if (!texto.includes('\n') && !texto.includes('\t')) return
     e.preventDefault()
-    const r = await api.ColarDoExcel(clienteID, texto, tela?.novaLinha.dataServico ?? '')
+    const r = await api.ColarDoExcel(clienteID, texto, dataPadrao)
     if (r.erro) return toast.error(r.erro)
     if (r.erros.length > 0) return toast.error('Nada foi colado', { description: r.erros.slice(0, 5).join('\n') })
     toast.success(`${r.importadas} notas coladas`)
     carregar()
   }
+
+  const escolhida = tela?.competencias.find((c) => c.valor === competencia) ?? tela?.competencias[0]
+  const dataPadrao = escolhida?.dataPadrao ?? tela?.novaLinha.dataServico ?? ''
 
   if (!tela) {
     return (
@@ -60,7 +65,21 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
     <div className="mx-auto grid w-full max-w-7xl gap-4 p-6" onPaste={colar}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Lançar notas</h1>
+          <h1 className="flex items-center gap-2 text-xl font-semibold">
+            Lançar notas
+            <select
+              aria-label="Competência"
+              className="border-input h-7 rounded-md border bg-background px-2 text-[13px] font-normal shadow-xs"
+              value={escolhida?.valor ?? ''}
+              onChange={(e) => setCompetencia(e.target.value)}
+            >
+              {tela.competencias.map((c) => (
+                <option key={c.valor} value={c.valor}>
+                  {c.rotulo}
+                </option>
+              ))}
+            </select>
+          </h1>
           <p className="text-muted-foreground text-sm">
             {tela.total} em rascunho
             {tela.faixa && <span className="ml-2 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] text-sky-700 dark:text-sky-300">{tela.faixa}</span>}
@@ -115,9 +134,9 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
               <LinhaNota key={n.id} clienteID={clienteID} inicial={n} servicos={tela.servicos} aoMudar={carregar} />
             ))}
             <LinhaNota
-              key={`nova-${tela.rascunhos.length}`}
+              key={`nova-${tela.rascunhos.length}-${escolhida?.valor ?? ''}`}
               clienteID={clienteID}
-              inicial={tela.novaLinha}
+              inicial={{ ...tela.novaLinha, dataServico: dataPadrao } as aplicacao.NotaLinha}
               servicos={tela.servicos}
               aoMudar={carregar}
               nova
