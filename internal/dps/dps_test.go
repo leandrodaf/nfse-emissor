@@ -104,6 +104,14 @@ func meeppSimples2027() DPS {
 	return d
 }
 
+// chaveSubstituida é uma chave de acesso fictícia no formato do leiaute.
+const chaveSubstituida = "351380" + "11222333000181" + "000000000000004100000000000001"
+
+func substituicaoTeste() *Substituicao {
+	return &Substituicao{Chave: chaveSubstituida, Motivo: SubstRejeicaoTomador,
+		Justificativa: "  O cliente pediu   para corrigir o valor  "}
+}
+
 func TestMontarReferencia(t *testing.T) {
 	meiProducao := dpsMEI()
 	meiProducao.Ambiente = ambiente.Producao
@@ -119,6 +127,8 @@ func TestMontarReferencia(t *testing.T) {
 		"dps_mei_ibscbs_producao.xml":        meiIBSCBSProducao,
 		"dps_mei_ibscbs_producao_nt009.xml":  meiProducaoNT009(),
 		"dps_meepp_ibscbs_producao_2027.xml": meeppSimples2027(),
+		"dps_mei_substituicao.xml":           comSubstituicao(dpsMEI()),
+		"dps_mei_substituicao_producao.xml":  comSubstituicao(meiProducao),
 	}
 	for arquivo, d := range casos {
 		t.Run(arquivo, func(t *testing.T) {
@@ -424,5 +434,76 @@ func TestISSRetido(t *testing.T) {
 		if _, err := Montar(x); err == nil {
 			t.Errorf("%s: deveria recusar", nome)
 		}
+	}
+}
+
+func comSubstituicao(d DPS) DPS {
+	d.Substituicao = substituicaoTeste()
+	return d
+}
+
+// O grupo subst vem logo depois de cLocEmi e antes de prest, nos dois leiautes.
+func TestSubstituicaoNoXML(t *testing.T) {
+	esperado := "<cLocEmi>3513801</cLocEmi><subst><chSubstda>" + chaveSubstituida +
+		"</chSubstda><cMotivo>05</cMotivo><xMotivo>O cliente pediu para corrigir o valor</xMotivo></subst><prest>"
+	for _, amb := range []ambiente.Ambiente{ambiente.ProducaoRestrita, ambiente.Producao} {
+		d := comSubstituicao(dpsMEI())
+		d.Ambiente = amb
+		m, err := Montar(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(m.XML), esperado) {
+			t.Errorf("%v:\n%s", amb, m.XML)
+		}
+	}
+	// xMotivo é opcional no XSD: sem justificativa, o elemento não vai.
+	d := comSubstituicao(dpsMEI())
+	d.Substituicao.Justificativa = "   "
+	m, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(m.XML), "xMotivo") || !strings.Contains(string(m.XML), "<cMotivo>05</cMotivo></subst>") {
+		t.Fatalf("sem justificativa:\n%s", m.XML)
+	}
+	if sem, _ := Montar(dpsMEI()); strings.Contains(string(sem.XML), "subst") {
+		t.Fatal("subst sem ser pedido")
+	}
+}
+
+func TestSubstituicaoErros(t *testing.T) {
+	casos := map[string]func(*Substituicao){
+		"chave curta":         func(s *Substituicao) { s.Chave = "123" },
+		"chave com minúscula": func(s *Substituicao) { s.Chave = "351380" + "11222333abc181" + strings.Repeat("0", 30) },
+		"motivo inválido":     func(s *Substituicao) { s.Motivo = "06" },
+		"motivo vazio":        func(s *Substituicao) { s.Motivo = "" },
+		"justificativa curta": func(s *Substituicao) { s.Justificativa = "  curta   demais " },
+		"justificativa longa": func(s *Substituicao) { s.Justificativa = strings.Repeat("a", JustificativaSubstMaxima+1) },
+	}
+	for nome, ajuste := range casos {
+		d := comSubstituicao(dpsMEI())
+		ajuste(d.Substituicao)
+		_, err := Montar(d)
+		var ev *ErroValidacao
+		if !errors.As(err, &ev) || !strings.Contains(strings.Join(ev.Itens, ";"), "substituição") {
+			t.Errorf("%s: esperava erro de substituição, veio %v", nome, err)
+		}
+	}
+	d := comSubstituicao(dpsMEI())
+	d.Substituicao.Justificativa = strings.Repeat("ã", JustificativaSubstMaxima)
+	if _, err := Montar(d); err != nil {
+		t.Fatalf("255 caracteres acentuados cabem: %v", err)
+	}
+}
+
+func TestMotivosSubstituicao(t *testing.T) {
+	for _, m := range MotivosSubstituicao {
+		if !m.Valido() || m.Texto() == "Motivo desconhecido" {
+			t.Errorf("motivo %s", m)
+		}
+	}
+	if MotivoSubstituicao("1").Valido() || MotivoSubstituicao("07").Texto() != "Motivo desconhecido" {
+		t.Fatal("motivo fora do leiaute")
 	}
 }

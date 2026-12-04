@@ -119,6 +119,9 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	// Cancelar.
 	"CancelarNota":            acesso.Cancelar,
 	"CancelarNotaConfirmando": acesso.Cancelar,
+	// Substituir: cria o rascunho da substituta; quando ela é emitida, o
+	// governo cancela a original (por isso a mesma permissão do cancelamento).
+	"SubstituirNota": acesso.Cancelar,
 
 	// Cadastro de clientes.
 	"SalvarCliente":       acesso.Clientes,

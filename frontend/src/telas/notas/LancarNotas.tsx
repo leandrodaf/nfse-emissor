@@ -251,7 +251,7 @@ function LinhaNota({
   return (
     <>
       <TableRow
-        className={cn(nova && 'bg-muted/30', linha.mensagem && 'border-b-0')}
+        className={cn(nova && 'bg-muted/30', (linha.mensagem || linha.substitui) && 'border-b-0')}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) salvar()
         }}
@@ -302,6 +302,13 @@ function LinhaNota({
           )}
         </TableCell>
       </TableRow>
+      {linha.substitui && (
+        <TableRow className={cn('hover:bg-transparent', linha.mensagem && 'border-b-0')}>
+          <TableCell colSpan={profissionais.length > 0 ? 8 : 7} className="pt-0 text-xs text-sky-700 dark:text-sky-300">
+            {linha.substitui}
+          </TableCell>
+        </TableRow>
+      )}
       {linha.mensagem && (
         <TableRow className="hover:bg-transparent">
           <TableCell colSpan={profissionais.length > 0 ? 8 : 7} className="text-destructive pt-0 text-xs">

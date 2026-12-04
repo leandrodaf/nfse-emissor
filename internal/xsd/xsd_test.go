@@ -21,7 +21,7 @@ func lerReferencia(t *testing.T, nome string) []byte {
 }
 
 func TestReferenciasValidasNaProducaoRestrita(t *testing.T) {
-	for _, nome := range []string{"dps_mei.xml", "dps_meepp.xml", "dps_meepp_ibscbs.xml"} {
+	for _, nome := range []string{"dps_mei.xml", "dps_meepp.xml", "dps_meepp_ibscbs.xml", "dps_mei_substituicao.xml"} {
 		t.Run(nome, func(t *testing.T) {
 			if err := ValidarDPS(ambiente.ProducaoRestrita, lerReferencia(t, nome)); err != nil {
 				t.Fatal(err)
@@ -34,7 +34,8 @@ func TestReferenciaValidaNaProducao(t *testing.T) {
 	// Até 06/12/2026 (NT 004): exige a correção do padrão de série (^...$)
 	// aplicada ao pacote v1.01-20260209. A partir de 07/12/2026, NT 009.
 	for _, nome := range []string{"dps_mei_producao.xml", "dps_mei_ibscbs_producao.xml",
-		"dps_mei_ibscbs_producao_nt009.xml", "dps_meepp_ibscbs_producao_2027.xml"} {
+		"dps_mei_ibscbs_producao_nt009.xml", "dps_meepp_ibscbs_producao_2027.xml",
+		"dps_mei_substituicao_producao.xml"} {
 		if err := ValidarDPS(ambiente.Producao, lerReferencia(t, nome)); err != nil {
 			t.Fatalf("%s: %v", nome, err)
 		}

@@ -265,3 +265,50 @@ func TestLimiteAnual(t *testing.T) {
 		t.Fatalf("nota do ano passado: %d %d", pct, total)
 	}
 }
+
+// A substituta avisa que a anterior será cancelada, não é duplicata da nota
+// que substitui e não soma com ela no limite do ano.
+func TestSubstituta(t *testing.T) {
+	c := contexto()
+	original := nota(3, 30000)
+	original.ID = 100
+	c.Existentes[ChaveDuplicata(original)] = 1
+	c.Substituidas = map[int64]Substituida{100: {Nota: original, Numero: 41}}
+	sub := nota(3, 30000)
+	sub.SubstituiNotaID = 100
+	v := Verificar(sub, c)
+	if p := codigos(v, Pergunta); slices.Contains(p, "duplicata") {
+		t.Fatalf("substituta não é duplicata da original: %+v", v)
+	}
+	var aviso string
+	for _, x := range v {
+		if x.Codigo == "substituicao" {
+			aviso = x.Mensagem
+		}
+	}
+	if x := "Esta nota substitui a nº 41; quando for emitida, a anterior é cancelada pelo governo"; aviso != x {
+		t.Fatalf("aviso: %q", aviso)
+	}
+	if SituacaoDe(v, nil) != Pronta {
+		t.Fatalf("aviso não trava: %+v", v)
+	}
+	// Uma terceira nota igual continua sendo duplicata.
+	c.Existentes[ChaveDuplicata(original)] = 2
+	if p := codigos(Verificar(sub, c), Pergunta); !slices.Contains(p, "duplicata") {
+		t.Fatal("outra nota igual é duplicata")
+	}
+	// Original que deixou de estar ativa: bloqueia.
+	c.Substituidas = nil
+	if b := codigos(Verificar(sub, c), Bloqueia); !slices.Contains(b, "substituicao") {
+		t.Fatal("original inativa deveria bloquear")
+	}
+	// Limite do ano: a original sai quando a substituta entra.
+	c = contexto()
+	c.Cliente.Regime = dps.MEI
+	c.FaturadoNoAno = 30000
+	c.Substituidas = map[int64]Substituida{100: {Nota: original, Numero: 41}}
+	c.Lote = []notas.Nota{sub}
+	if _, total, _ := PassaDoAlerta(c); total != 30000 {
+		t.Fatalf("total do ano com a substituta: %d", total)
+	}
+}

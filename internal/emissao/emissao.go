@@ -38,6 +38,9 @@ type Entrada struct {
 	// Profissional: salão-parceiro, o profissional da nota (nil = nenhum). As
 	// cotas vão na discriminação do serviço (regra da capital, IN SF/SUREM 11/2025).
 	Profissional *clientes.Profissional
+	// Substituicao: a nota substitui uma NFS-e já emitida (grupo subst da DPS;
+	// precisa da chave de acesso da anterior). nil = nota comum.
+	Substituicao *dps.Substituicao
 }
 
 // DPS monta a estrutura da DPS (sem gerar XML).
@@ -68,6 +71,10 @@ func DPS(e Entrada) dps.DPS {
 			MunicipioPrestacao:       e.Cliente.Municipio,
 		},
 		Valor: e.Nota.Valor,
+	}
+	if sb := e.Substituicao; sb != nil {
+		copia := *sb
+		d.Substituicao = &copia
 	}
 	if s := e.Servico; s.TemIBSCBS() {
 		d.IBSCBS = &dps.IBSCBS{CIndOp: s.CIndOp, CST: s.CST, CClassTrib: s.CClassTrib}

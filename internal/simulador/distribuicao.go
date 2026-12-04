@@ -239,11 +239,15 @@ func (g *Governo) inventarRecebidas(cnpj string) {
 
 // eventoSimulado: o XML do evento como o ADN distribui (forma resumida).
 func eventoSimulado(chave, tipo string) []byte {
+	desc := "Cancelamento de NFS-e"
+	if tipo == eventoCancelamentoSubstituicao {
+		desc = "Cancelamento de NFS-e por Substituição"
+	}
 	return []byte(`<?xml version="1.0" encoding="UTF-8"?><evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
 		`<infEvento Id="EVT` + chave + tipo + `001"><verAplic>SIMULADOR</verAplic><ambGer>2</ambGer><nSeqEvento>1</nSeqEvento>` +
 		`<dhProc>` + time.Now().In(dps.FusoBrasilia).Format("2006-01-02T15:04:05-07:00") + `</dhProc><nDFe>1</nDFe>` +
 		`<pedRegEvento versao="1.01"><infPedReg Id="PRE` + chave + tipo + `001"><tpAmb>2</tpAmb><verAplic>SIMULADOR</verAplic>` +
-		`<chNFSe>` + chave + `</chNFSe><nPedRegEvento>1</nPedRegEvento><e` + tipo + `><xDesc>Cancelamento de NFS-e</xDesc>` +
+		`<chNFSe>` + chave + `</chNFSe><nPedRegEvento>1</nPedRegEvento><e` + tipo + `><xDesc>` + desc + `</xDesc>` +
 		`<cMotivo>1</cMotivo><xMotivo>Simulado</xMotivo></e` + tipo + `></infPedReg></pedRegEvento></infEvento></evento>`)
 }
 

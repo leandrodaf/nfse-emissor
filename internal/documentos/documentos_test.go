@@ -25,7 +25,8 @@ func nota() Nota {
 
 func TestDANFSe(t *testing.T) {
 	for nome, n := range map[string]Nota{"normal": nota(), "cancelada": func() Nota { x := nota(); x.Cancelada = true; return x }(),
-		"teste": func() Nota { x := nota(); x.SemValorFiscal = true; x.TomadorNome, x.TomadorDoc = "", ""; return x }()} {
+		"substituida": func() Nota { x := nota(); x.Cancelada, x.Substituida = true, true; return x }(),
+		"teste":       func() Nota { x := nota(); x.SemValorFiscal = true; x.TomadorNome, x.TomadorDoc = "", ""; return x }()} {
 		t.Run(nome, func(t *testing.T) {
 			pdf, err := DANFSe(n)
 			if err != nil {
@@ -58,6 +59,9 @@ func TestDANFSe(t *testing.T) {
 			}
 			if nome == "cancelada" && !strings.Contains(semEspaco, "CANCELADA") {
 				t.Error("marca CANCELADA")
+			}
+			if nome == "substituida" && (!strings.Contains(semEspaco, "SUBSTITUÍDA") || strings.Contains(semEspaco, "CANCELADA")) {
+				t.Error("marca SUBSTITUÍDA")
 			}
 			if nome == "teste" && (!strings.Contains(semEspaco, "SEMVALORFISCAL") || !strings.Contains(texto, "Não identificado")) {
 				t.Error("marca de teste ou tomador não identificado")

@@ -31,6 +31,9 @@ type Nota struct {
 	// SemValorFiscal: emitida na produção restrita (ou no simulador).
 	SemValorFiscal bool
 	Cancelada      bool
+	// Substituida: cancelada por substituição (evento 105102); a marca é
+	// "SUBSTITUÍDA". Só vale junto com Cancelada.
+	Substituida bool
 	// Previa: a nota como vai sair, antes de emitir (sem chave, sem número
 	// definitivo, marca "PRÉVIA"). Não é documento fiscal.
 	Previa bool
@@ -176,6 +179,8 @@ func DANFSe(n Nota) ([]byte, error) {
 	switch {
 	case n.Previa:
 		marca = "PRÉVIA"
+	case n.Cancelada && n.Substituida:
+		marca = "SUBSTITUÍDA"
 	case n.Cancelada:
 		marca = "CANCELADA"
 	case n.SemValorFiscal:

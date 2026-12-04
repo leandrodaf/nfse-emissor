@@ -80,6 +80,13 @@ type Governo struct {
 var (
 	reID          = regexp.MustCompile(`Id="(DPS[0-9A-Z]{42})"`)
 	reChaveValida = regexp.MustCompile(`^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$`)
+	reSubstituida = regexp.MustCompile(`<chSubstda>([0-9A-Z]{50})</chSubstda>`)
+)
+
+// Tipos de evento que o simulador conhece.
+const (
+	eventoCancelamento             = "101101"
+	eventoCancelamentoSubstituicao = "105102"
 )
 
 // Novo sobe o governo falso em 127.0.0.1 (exige certificado de cliente).
@@ -244,12 +251,13 @@ func (g *Governo) eventos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pedido, _ := io.ReadAll(gz)
-	tipo := "101101"
+	tipo := eventoCancelamento
 	acao := Emitir
 	if len(g.RoteiroEventos) > 0 {
 		acao, g.RoteiroEventos = g.RoteiroEventos[0], g.RoteiroEventos[1:]
 	}
 	_, ja := g.Eventos[chave+tipo]
+	_, substituida := g.Eventos[chave+eventoCancelamentoSubstituicao]
 	switch {
 	case acao == Falhar:
 		http.Error(w, "indisponível", http.StatusServiceUnavailable)
@@ -259,7 +267,7 @@ func (g *Governo) eventos(w http.ResponseWriter, r *http.Request) {
 	case acao == Rejeitar:
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E0840","Descricao":"Prazo de cancelamento excedido (teste)"}]}`))
-	case ja:
+	case ja || substituida:
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E0830","Descricao":"Evento já registrado para esta NFS-e"}]}`))
 	default:
@@ -296,6 +304,12 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 	}
 	id := string(m[1])
 	cnpj := id[11:25]
+	// Substituição: a DPS traz a chave da NFS-e substituída; ao gerar a nova,
+	// o governo cancela a anterior (evento 105102).
+	chSubst := ""
+	if s := reSubstituida.FindSubmatch(xml); s != nil {
+		chSubst = string(s[1])
+	}
 
 	g.mu.Lock()
 	g.Recebidos = append(g.Recebidos, xml)
@@ -317,10 +331,22 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 	g.emCurso--
 	g.porCNPJ[cnpj]--
 	_, jaExiste := g.Emitidas[id]
-	gerou := (acao == Emitir || acao == GerarEPerder) && !jaExiste
+	// A nota a substituir não pode estar cancelada nem já substituída.
+	substRecusada := false
+	if chSubst != "" && !jaExiste {
+		_, cancelada := g.Eventos[chSubst+eventoCancelamento]
+		_, substituida := g.Eventos[chSubst+eventoCancelamentoSubstituicao]
+		substRecusada = cancelada || substituida
+	}
+	gerou := (acao == Emitir || acao == GerarEPerder) && !jaExiste && !substRecusada
 	if gerou {
 		g.Emitidas[id] = ChaveDe(id)
 		g.Ordem = append(g.Ordem, id)
+		if chSubst != "" {
+			ev := eventoSimulado(chSubst, eventoCancelamentoSubstituicao)
+			g.Eventos[chSubst+eventoCancelamentoSubstituicao] = ev
+			g.registrarDFe(chSubst, "EVENTO", eventoCancelamentoSubstituicao, ev, g.atoresDaChave(chSubst)...)
+		}
 	}
 	chave := g.Emitidas[id]
 	g.mu.Unlock()
@@ -348,6 +374,9 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 	case jaExiste:
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E0014","Descricao":"DPS já existe em uma NFS-e"}]}`))
+	case substRecusada:
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E9001","Descricao":"A NFS-e a ser substituída está cancelada ou já foi substituída (simulador)"}]}`))
 	case acao == Rejeitar:
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"erros": []map[string]string{{"Codigo": codigo, "Descricao": "Rejeição de teste"}}})

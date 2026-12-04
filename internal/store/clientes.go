@@ -383,7 +383,8 @@ func (s *Store) FaturadoNoAno(ctx context.Context, clienteID int64, ano int, amb
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(sum(n.valor), 0) FROM notas n
 		JOIN dps d ON d.id = n.dps_id
 		WHERE n.cliente_id = ? AND n.estado = 'emitida' AND d.ambiente = ? AND substr(n.data_servico, 1, 4) = ?
-		AND NOT EXISTS (SELECT 1 FROM eventos e WHERE e.nota_id = n.id AND e.tipo = '101101' AND e.estado = 'registrado')`,
+		AND NOT EXISTS (SELECT 1 FROM eventos e WHERE e.nota_id = n.id AND e.tipo IN ('101101', '105102')
+		    AND e.estado = 'registrado')`,
 		clienteID, int(amb), fmt.Sprintf("%04d", ano)).Scan(&soma)
 	return dps.Centavos(soma), err
 }

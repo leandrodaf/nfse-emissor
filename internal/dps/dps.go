@@ -14,6 +14,7 @@ package dps
 import (
 	"encoding/xml"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -146,7 +147,87 @@ type DPS struct {
 	// com retenção a ME/EPP do Simples informa a alíquota (sem retenção, não
 	// informa: E0625; MEI nunca informa: E0600). nil = não retido.
 	ISSRetido *RetencaoISS
+	// Substituicao: esta DPS substitui uma NFS-e já emitida (grupo subst).
+	// Quando a nova nota é autorizada, o governo cancela a anterior
+	// (evento 105102). nil = nota comum.
+	Substituicao *Substituicao
 }
+
+// Substituicao é o grupo subst (TCSubstituicao): a NFS-e substituída, o
+// código do motivo e a descrição do motivo.
+type Substituicao struct {
+	// Chave é a chave de acesso (50 posições) da NFS-e substituída.
+	Chave string
+	// Motivo é o cMotivo (TSCodJustSubst).
+	Motivo MotivoSubstituicao
+	// Justificativa é o xMotivo (TSMotivo, 15 a 255 caracteres). No XSD é
+	// opcional: vazia, o elemento não vai.
+	Justificativa string
+}
+
+// MotivoSubstituicao é o código de justificativa da substituição (cMotivo).
+type MotivoSubstituicao string
+
+// Códigos de TSCodJustSubst.
+const (
+	SubstDesenquadramentoSimples MotivoSubstituicao = "01"
+	SubstEnquadramentoSimples    MotivoSubstituicao = "02"
+	SubstInclusaoImunidade       MotivoSubstituicao = "03"
+	SubstExclusaoImunidade       MotivoSubstituicao = "04"
+	SubstRejeicaoTomador         MotivoSubstituicao = "05"
+	SubstOutros                  MotivoSubstituicao = "99"
+)
+
+// MotivosSubstituicao na ordem do leiaute.
+var MotivosSubstituicao = []MotivoSubstituicao{
+	SubstDesenquadramentoSimples, SubstEnquadramentoSimples, SubstInclusaoImunidade,
+	SubstExclusaoImunidade, SubstRejeicaoTomador, SubstOutros,
+}
+
+// Valido diz se o código existe no leiaute.
+func (m MotivoSubstituicao) Valido() bool {
+	for _, v := range MotivosSubstituicao {
+		if m == v {
+			return true
+		}
+	}
+	return false
+}
+
+// Texto explica o motivo em português claro.
+func (m MotivoSubstituicao) Texto() string {
+	switch m {
+	case SubstDesenquadramentoSimples:
+		return "A empresa saiu do Simples Nacional"
+	case SubstEnquadramentoSimples:
+		return "A empresa entrou no Simples Nacional"
+	case SubstInclusaoImunidade:
+		return "Passou a ter imunidade ou isenção (com data retroativa)"
+	case SubstExclusaoImunidade:
+		return "Perdeu a imunidade ou isenção (com data retroativa)"
+	case SubstRejeicaoTomador:
+		return "O cliente recusou a nota"
+	case SubstOutros:
+		return "Outro motivo"
+	default:
+		return "Motivo desconhecido"
+	}
+}
+
+// Tamanho da descrição do motivo da substituição (xMotivo: TSMotivo).
+const (
+	JustificativaSubstMinima = 15
+	JustificativaSubstMaxima = 255
+)
+
+// reChaveNFSe é o padrão da chave de acesso da NFS-e (TSChaveNFSe).
+var reChaveNFSe = regexp.MustCompile(`^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$`)
+
+// ChaveNFSeValida diz se a chave de acesso tem o formato do leiaute.
+func ChaveNFSeValida(chave string) bool { return reChaveNFSe.MatchString(chave) }
+
+// NormalizarJustificativa junta espaços repetidos e tira os das pontas.
+func NormalizarJustificativa(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // RetencaoISS: o ISS retido pelo tomador e a alíquota do prestador.
 type RetencaoISS struct {
@@ -345,6 +426,22 @@ func (d DPS) normalizar() (DPS, error) {
 		}
 	}
 
+	if sb := d.Substituicao; sb != nil {
+		copia := *sb
+		copia.Chave = strings.TrimSpace(sb.Chave)
+		if !ChaveNFSeValida(copia.Chave) {
+			add("substituição: a chave de acesso da nota substituída deve ter 50 posições")
+		}
+		if !copia.Motivo.Valido() {
+			add("substituição: motivo inválido")
+		}
+		copia.Justificativa = NormalizarJustificativa(sb.Justificativa)
+		if n := utf8.RuneCountInString(copia.Justificativa); n != 0 && (n < JustificativaSubstMinima || n > JustificativaSubstMaxima) {
+			add("substituição: a justificativa precisa ter de %d a %d caracteres", JustificativaSubstMinima, JustificativaSubstMaxima)
+		}
+		d.Substituicao = &copia
+	}
+
 	if len(itens) > 0 {
 		return DPS{}, &ErroValidacao{Itens: itens}
 	}
@@ -416,6 +513,7 @@ type infDPSXML struct {
 	TpEmit   string     `xml:"tpEmit"`
 	FinNFSe  string     `xml:"finNFSe,omitempty"`
 	CLocEmi  string     `xml:"cLocEmi"`
+	Subst    *substXML  `xml:"subst,omitempty"`
 	Prest    prestXML   `xml:"prest"`
 	Toma     *tomaXML   `xml:"toma,omitempty"`
 	IndDest  string     `xml:"indDest,omitempty"`
@@ -447,6 +545,13 @@ type ibscbsTribXML struct {
 type ibscbsSitClasXML struct {
 	CST        string `xml:"CST"`
 	CClassTrib string `xml:"cClassTrib"`
+}
+
+// substXML: ordem = TCSubstituicao (igual nos dois leiautes).
+type substXML struct {
+	ChSubstda string `xml:"chSubstda"`
+	CMotivo   string `xml:"cMotivo"`
+	XMotivo   string `xml:"xMotivo,omitempty"`
 }
 
 type prestXML struct {
@@ -556,6 +661,9 @@ func (d DPS) paraXML(id string) dpsXML {
 				TribMun: tribMunXML{TribISSQN: "1", TpRetISSQN: "1"},
 			},
 		},
+	}
+	if sb := d.Substituicao; sb != nil {
+		inf.Subst = &substXML{ChSubstda: sb.Chave, CMotivo: string(sb.Motivo), XMotivo: sb.Justificativa}
 	}
 	if r := d.ISSRetido; r != nil {
 		inf.Valores.Trib.TribMun.TpRetISSQN = "2"
