@@ -26,6 +26,11 @@ https://claude.ai/artifact/MweCgH4P6tWbpPyoKHkxTP
 - SQLite (Go puro), fila persistente no próprio banco
 - API do Sistema Nacional NFS-e (produção restrita para testes)
 
+## Licença
+
+Software proprietário: todos os direitos reservados (veja `LICENSE`). Os
+componentes de terceiros e as licenças deles estão em `TERCEIROS.md`.
+
 ## Segurança
 
 Nunca versionar certificados (`.pfx`), bancos, backups, XMLs/PDFs de clientes ou arquivos `.env`. O `.gitignore` já bloqueia esses arquivos.
@@ -36,7 +41,8 @@ Nunca versionar certificados (`.pfx`), bancos, backups, XMLs/PDFs de clientes ou
 main.go, app.go        ponte Wails ↔ frontend (o frontend não tem regra de negócio)
 frontend/              React + TypeScript + Tailwind + shadcn/ui
 cmd/provadps/          prova técnica da etapa 1 (linha de comando)
-internal/aplicacao     o que a tela chama (via Wails): respostas prontas para exibir, erros por campo
+internal/aplicacao     o que a tela chama (via Wails): respostas prontas para exibir, erros por campo; permissoes.go classifica cada método
+internal/acesso        equipe: papéis, permissões e as portas Sessao (quem está usando) e Repositorio (a equipe)
 internal/notas         a nota lançada e as regras do rascunho
 internal/importacao    CSV e colagem do Excel (encoding, separador, valores e datas brasileiros)
 internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
@@ -360,4 +366,14 @@ Em desenvolvimento.
   na discriminação da DPS (regra da capital; a de Diadema está nos pontos em
   aberto). Revisão bloqueia profissional não cadastrado e avisa nota sem
   profissional.
+- Etapa 35: equipe (multiusuário) — cada pessoa entra com o próprio login e
+  senha (que abre o mesmo cofre: a chave de dados vai embrulhada com a senha
+  dela e um segredo guardado no cofre do sistema, que também vai no backup);
+  papéis Administrador, Operador, Financeiro e Só consulta; toda ação que muda
+  dados confere a permissão no backend (um teste lê o código e garante que
+  nenhum método exposto fica sem classificação); senha própria no primeiro
+  acesso; registro de uso com a pessoa; o assistente de IA nunca pode mais
+  que quem entrou. Portas para a versão web: no Go, `acesso.Sessao` e
+  `acesso.Repositorio`; no frontend, `lib/backend.ts` (transporte Wails ou
+  HTTP) e `lib/plataforma.ts` (eventos, links, janela).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
