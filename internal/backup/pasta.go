@@ -18,6 +18,9 @@ type Destino interface {
 	Apagar(ctx context.Context, nome string) error
 }
 
+// ErrNaoEncontrado: o arquivo pedido não está no destino.
+var ErrNaoEncontrado = errors.New("arquivo não encontrado no destino")
+
 // Pasta é um destino numa pasta do computador (pen drive, HD externo ou a
 // pasta do Google Drive/OneDrive instalada no computador: o arquivo já sai
 // cifrado e não é o banco aberto, então a sincronização não estraga nada).

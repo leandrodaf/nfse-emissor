@@ -462,6 +462,7 @@ func (a *App) desligarGuardiao() {
 }
 
 func (a *App) rodadaGuardiao(ctx context.Context) {
+	a.conferirComputadorAtivo(ctx, false)
 	// Depois de restaurar: confere a numeração antes de liberar a fila.
 	if p, _ := a.banco.Configuracao(ctx, cfgReconciliar); p == "sim" {
 		if err := a.reconciliar(ctx); err != nil {
@@ -582,6 +583,12 @@ func (a *App) RestaurarBackup(arquivoB64, senhaBackup, senhaMestra string) Resul
 	}
 	_ = a.banco.DefinirConfiguracao(a.ctx, cfgReconciliar, "sim")
 	_ = a.banco.DefinirConfiguracao(a.ctx, cfgSerieTrocada, "nao")
+	// Restaurou aqui: este passa a ser o computador que emite (o outro para).
+	if dest, err := a.destinoBackup(a.ctx); err == nil && dest != nil {
+		if meu, err := a.instalacaoID(); err == nil {
+			_ = a.marcarAtivo(a.ctx, dest, meu)
+		}
+	}
 	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Backup restaurado", 0, 0, "")
 	return a.AbrirCofre(senhaMestra)
 }

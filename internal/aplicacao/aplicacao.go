@@ -111,6 +111,7 @@ func (biometriaDoSistema) Autenticar(motivo string) error { return biometria.Aut
 type App struct {
 	cfg       Config
 	relogio   relogio
+	ativo     computadorAtivo
 	ctx       context.Context
 	iniciar   sync.Once
 	banco     *store.Store

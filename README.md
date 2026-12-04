@@ -345,4 +345,8 @@ Em desenvolvimento.
   anteriores): as linhas novas e a colagem recebem a data dela (hoje, no mês
   atual; o último dia, nos meses passados); a Revisão mostra a competência do
   lote e avisa quando ele mistura meses.
+- Etapa 30: computador ativo — a marca fica junto das cópias (Drive ou pasta);
+  restaurar num computador novo faz dele o ativo; o outro, ao conferir (a cada
+  5 minutos), para de emitir e avisa no topo com "Usar este computador". O
+  identificador de cada computador fica fora do banco (o banco viaja no backup).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

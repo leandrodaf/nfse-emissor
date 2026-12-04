@@ -34,6 +34,8 @@ type Estado struct {
 	Plataforma string `json:"plataforma"`
 	// Aviso geral (ex.: conferindo a numeração depois de restaurar um backup).
 	Aviso string `json:"aviso,omitempty"`
+	// OutroComputador: outro computador é o que emite; a tela oferece "Usar este computador".
+	OutroComputador bool `json:"outroComputador"`
 	// TouchID: destravar com digital está ligado neste Mac (a tela de bloqueio oferece).
 	TouchID bool `json:"touchId"`
 	// TouchIDDisponivel: o computador tem Touch ID (Configurações oferece ligar).
@@ -62,6 +64,12 @@ func (a *App) Estado() Estado {
 	e.TouchID = criado && e.TouchIDDisponivel && a.cfg.Cofre.SenhaBiometria() != ""
 	if e.CofreAberto {
 		e.Aviso = a.reconciliacaoPendente(a.ctx)
+		if b := a.bloqueioDeComputador(); b != "" {
+			e.OutroComputador = true
+			if e.Aviso == "" {
+				e.Aviso = b
+			}
+		}
 		if e.Aviso == "" {
 			e.Aviso = a.relogio.aviso()
 		}

@@ -55,6 +55,8 @@ export default function App() {
   useEffect(() => EventsOn('backup', atualizar), [atualizar])
   // Relógio do computador fora do horário do governo (ou de volta ao normal).
   useEffect(() => EventsOn('relogio', atualizar), [atualizar])
+  // Outro computador passou a emitir (ou este voltou a ser o ativo).
+  useEffect(() => EventsOn('computador', atualizar), [atualizar])
 
   // Faixa de ambiente: dentro de um cliente, o ambiente dele; fora, o resumo
   // de todos (o backend decide; nunca "TESTES" com nota de verdade saindo).
@@ -220,7 +222,25 @@ export default function App() {
           )}
         </header>
         {estado?.cofreAberto && <AvisoConexao />}
-        {estado?.aviso && <div className="bg-amber-500/10 px-6 py-2 text-[13px] text-amber-800 dark:text-amber-300">{estado.aviso}</div>}
+        {estado?.aviso && (
+          <div className="flex flex-wrap items-center gap-3 bg-amber-500/10 px-6 py-2 text-[13px] text-amber-800 dark:text-amber-300">
+            <span className="flex-1">{estado.aviso}</span>
+            {estado.outroComputador && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  const r = await api.UsarEsteComputador()
+                  if (r.ok) toast.success('Este computador voltou a emitir')
+                  else toast.error(r.erro ?? 'Não foi possível')
+                  atualizar()
+                }}
+              >
+                Usar este computador
+              </Button>
+            )}
+          </div>
+        )}
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <div key={`${tela.nome}-${'id' in tela ? tela.id : ''}-${'notaId' in tela ? tela.notaId : ''}-${estado?.cofreAberto}`} className="animate-entrar flex flex-1 flex-col">
             {conteudo}
