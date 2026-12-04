@@ -154,6 +154,8 @@ type DetalheNota struct {
 	Cancelamento *InfoCancelamento   `json:"cancelamento"`
 	LinhaDoTempo []PassoLinhaDoTempo `json:"linhaDoTempo"`
 	PodeCancelar bool                `json:"podeCancelar"`
+	// PodeEnviarTomador: emitida e não cancelada (o PDF pode ir ao tomador).
+	PodeEnviarTomador bool `json:"podeEnviarTomador"`
 	// AvisosCancelar: perguntas antes de cancelar (já enviada ao dono, mês cobrado).
 	AvisosCancelar []string `json:"avisosCancelar"`
 	TemXML         bool     `json:"temXml"`
@@ -230,6 +232,7 @@ func (a *App) DetalheDaNota(notaID int64) (*DetalheNota, error) {
 			}
 		}
 	}
+	d.PodeEnviarTomador = n.Estado == "emitida" && (ev == nil || ev.Estado != store.EventoRegistrado)
 	if d.PodeCancelar {
 		if avisos, err := a.avisosAntesDeCancelar(a.ctx, n.ID); err == nil {
 			d.AvisosCancelar = avisos

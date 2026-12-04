@@ -1,8 +1,9 @@
-import { Ban, Eye, FileCode2, FileDown } from 'lucide-react'
+import { Ban, Eye, FileCode2, FileDown, Send } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SeloCor } from '@/components/Cor'
+import { DialogEnviarTomador } from '@/components/DialogEnviarTomador'
 import { VisualizadorPDF } from '@/components/VisualizadorPDF'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,7 @@ export function DetalheNota({ notaID }: { notaID: number }) {
   const [d, setD] = useState<aplicacao.DetalheNota | null>(null)
   const [cancelando, setCancelando] = useState(false)
   const [vendo, setVendo] = useState(false)
+  const [enviandoTomador, setEnviandoTomador] = useState(false)
   const carregarPDF = useCallback(() => api.VerPDF(notaID), [notaID])
 
   const carregar = useCallback(() => {
@@ -65,6 +67,11 @@ export function DetalheNota({ notaID }: { notaID: number }) {
           <Button variant="outline" onClick={() => salvar('xml')} disabled={!d.temXml}>
             <FileCode2 /> XML
           </Button>
+          {d.podeEnviarTomador && (
+            <Button variant="outline" onClick={() => setEnviandoTomador(true)}>
+              <Send /> Enviar ao tomador
+            </Button>
+          )}
           {d.podeCancelar && (
             <Button variant="destructive" onClick={() => setCancelando(true)}>
               <Ban /> Cancelar nota
@@ -111,6 +118,9 @@ export function DetalheNota({ notaID }: { notaID: number }) {
 
       {vendo && <VisualizadorPDF titulo={`Nota nº ${d.numero}`} carregar={carregarPDF} aoSalvar={() => salvar('pdf')} fechar={() => setVendo(false)} />}
 
+      {enviandoTomador && (
+        <DialogEnviarTomador notaId={d.notaId} numero={d.numero} emailInicial={d.tomadorEmail} fechar={() => setEnviandoTomador(false)} />
+      )}
       {cancelando && (
         <DialogCancelar
           d={d}

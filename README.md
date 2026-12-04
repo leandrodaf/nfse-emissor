@@ -312,4 +312,8 @@ Em desenvolvimento.
   Honorários enquanto o mês passado estiver aberto); "Baixar PDFs e XMLs" do
   lote num zip, na tela de Resultado; envios ao mesmo tempo ajustáveis (1 a 4)
   em Configurações → Fila de emissão, aplicados na hora.
+- Etapa 21: PDF (e XML) da nota por e-mail ao tomador, pela conta do
+  escritório — botão "Enviar ao tomador" no Resultado do lote e no detalhe da
+  nota (reenviar), com o e-mail do tomador já preenchido; nota de testes vai
+  marcada "[TESTE — sem valor fiscal]"; o envio fica na linha do tempo.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

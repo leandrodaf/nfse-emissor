@@ -1,8 +1,9 @@
-import { Download, FilePlus2, RotateCcw, Undo2 } from 'lucide-react'
+import { Download, FilePlus2, RotateCcw, Send, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SeloCor } from '@/components/Cor'
+import { DialogEnviarTomador } from '@/components/DialogEnviarTomador'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -18,6 +19,7 @@ type Props = {
 // Tela 4: resultado do lote, atualizado em tempo real pelos eventos da fila.
 export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
   const [tela, setTela] = useState<aplicacao.TelaResultado | null>(null)
+  const [enviar, setEnviar] = useState<aplicacao.ItemResultado | null>(null)
 
   const carregar = useCallback(() => {
     api
@@ -111,6 +113,18 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
                 </TableCell>
                 <TableCell className="max-w-96 text-xs whitespace-normal">{it.nota.mensagem}</TableCell>
                 <TableCell className="text-right">
+                  {it.podeEnviarTomador && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={(e) => {
+                        e.stopPropagation() // a linha abre a nota; o botão só envia
+                        setEnviar(it)
+                      }}
+                    >
+                      <Send /> Enviar ao tomador
+                    </Button>
+                  )}
                   {it.podeVoltar && (
                     <Button size="sm" variant="outline" onClick={() => voltarParaFila(it.nota.id)}>
                       <RotateCcw /> Tentar de novo
@@ -127,6 +141,9 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
           </TableBody>
         </Table>
       </div>
+      {enviar && (
+        <DialogEnviarTomador notaId={enviar.nota.id} numero={enviar.numero} emailInicial={enviar.nota.tomadorEmail} fechar={() => setEnviar(null)} />
+      )}
     </div>
   )
 }
