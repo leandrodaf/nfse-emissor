@@ -18,7 +18,8 @@ import (
 
 // Conectar o Notefy aos assistentes de IA com um clique: o app escreve a
 // configuração MCP de cada um (guardando uma cópia do arquivo antes) e mostra
-// quando o assistente falou de verdade com o Notefy ("testado").
+// quando o assistente falou de verdade com o Notefy ("testado"). Na edição da
+// loja ele não escreve nada: mostra o trecho para copiar (assistente_loja.go).
 
 // nivelAtinge diz se o nível tem ao menos o poder do mínimo.
 func nivelAtinge(nivel, minimo string) bool {
@@ -40,6 +41,8 @@ type AppAssistente struct {
 	Testado string `json:"testado"`
 	// DepoisDeConectar: o que fazer para valer (ex.: reabrir o app).
 	DepoisDeConectar string `json:"depoisDeConectar"`
+	// Manual: na edição da loja, o trecho para a pessoa colar (nil fora dela).
+	Manual *ConexaoManual `json:"manual,omitempty"`
 }
 
 // formatos de configuração.
@@ -58,6 +61,8 @@ type appMCP struct {
 	cli string
 	// clientes: nomes que o app informa ao conectar (clientInfo.name), para o "testado".
 	clientes []string
+	// abrir: onde a pessoa acha o arquivo (conexão manual, edição da loja).
+	abrir string
 }
 
 // Pastas do usuário (variáveis para os testes).
@@ -81,8 +86,12 @@ func temComando(nome string) bool {
 }
 
 // appsMCP lista os assistentes conhecidos e onde cada um guarda os servidores MCP.
-func appsMCP() []appMCP {
-	home, _ := pastaInicio()
+func appsMCP() []appMCP { return appsMCPCom(pastaInicio) }
+
+// appsMCPCom é o appsMCP a partir de outra pasta do usuário (edição da loja:
+// a de verdade, fora do contêiner do App Sandbox).
+func appsMCPCom(inicio func() (string, error)) []appMCP {
+	home, _ := inicio()
 	cfg, _ := pastaConfig()
 	claudeDesktop := filepath.Join(cfg, "Claude", "claude_desktop_config.json")
 	switch sistema {
@@ -112,27 +121,34 @@ func appsMCP() []appMCP {
 			descricao: "O app do Claude para computador. O jeito mais fácil.",
 			depois:    "Feche o Claude Desktop por completo e abra de novo.",
 			instalado: func() bool { return existe(filepath.Dir(claudeDesktop)) },
-			clientes:  []string{"claude-ai", "claude desktop"}},
+			clientes:  []string{"claude-ai", "claude desktop"},
+			abrir:     "No Claude Desktop, abra Configurações (Settings) → Desenvolvedor (Developer) → Editar configuração (Edit Config): é o arquivo abaixo."},
 		{chave: "chatgpt-codex", nome: "ChatGPT Desktop e Codex", formato: fmtTOML, arquivo: filepath.Join(codexHome, "config.toml"),
 			descricao: "O app do ChatGPT para computador e o Codex usam a mesma configuração.",
 			depois:    "Feche o ChatGPT (ou o Codex) por completo e abra de novo.",
 			instalado: func() bool { return existe(codexHome) || chatgptInstalado() || temComando("codex") },
-			clientes:  []string{"codex", "chatgpt", "openai"}},
+			clientes:  []string{"codex", "chatgpt", "openai"},
+			abrir:     "Abra (ou crie) o arquivo abaixo num editor de texto."},
 		{chave: "claude-code", nome: "Claude Code", formato: fmtJSON, arquivo: filepath.Join(home, ".claude.json"), cli: "claude",
 			descricao: "O Claude no terminal e nos editores (VS Code, JetBrains).",
 			depois:    "Abra uma conversa nova no Claude Code.",
 			instalado: func() bool { return temComando("claude") || existe(filepath.Join(home, ".claude.json")) },
-			clientes:  []string{"claude-code"}},
+			clientes:  []string{"claude-code"},
+			abrir:     "Abra o Terminal e rode o comando abaixo: ele registra o Notefy no Claude Code."},
 		{chave: "cursor", nome: "Cursor", formato: fmtJSON, arquivo: filepath.Join(home, ".cursor", "mcp.json"),
 			descricao: "Editor com IA.",
 			depois:    "Reabra o Cursor e ligue o Notefy em Settings → MCP, se pedir.",
 			instalado: func() bool { return existe(filepath.Join(home, ".cursor")) },
-			clientes:  []string{"cursor"}},
+			clientes:  []string{"cursor"},
+			abrir:     "No Cursor, abra Settings → MCP → Add new global MCP server: é o arquivo abaixo."},
 	}
 }
 
 // appsAssistente monta os cartões (instalados primeiro).
 func (a *App) appsAssistente() []AppAssistente {
+	if a.cfg.Loja {
+		return a.appsAssistenteNaLoja()
+	}
 	nome, exe := nomeServidorMCP(a.cfg.Perfil), executavel()
 	var lista []AppAssistente
 	for _, ap := range appsMCP() {
@@ -141,11 +157,7 @@ func (a *App) appsAssistente() []AppAssistente {
 			x.Conectado = true
 			x.Desatualizado = cmd != exe
 		}
-		if v, _ := a.banco.Configuracao(a.ctx, "assistente.visto."+ap.chave); v != "" {
-			if t, err := time.Parse(time.RFC3339, v); err == nil {
-				x.Testado = quandoFoi(t)
-			}
-		}
+		x.Testado = a.testadoEm(ap.chave)
 		lista = append(lista, x)
 	}
 	slices.SortStableFunc(lista, func(p, q AppAssistente) int {
@@ -158,6 +170,16 @@ func (a *App) appsAssistente() []AppAssistente {
 		return 1
 	})
 	return lista
+}
+
+// testadoEm: quando o assistente falou com o Notefy pela última vez ("" = nunca).
+func (a *App) testadoEm(chave string) string {
+	if v, _ := a.banco.Configuracao(a.ctx, "assistente.visto."+chave); v != "" {
+		if t, err := time.Parse(time.RFC3339, v); err == nil {
+			return quandoFoi(t)
+		}
+	}
+	return ""
 }
 
 func quandoFoi(t time.Time) string {
@@ -195,6 +217,9 @@ func (a *App) ConectarAssistente(chave string) Resultado {
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
+	if a.cfg.Loja {
+		return falha(errConfigDeOutrosAppsNaLoja)
+	}
 	i := slices.IndexFunc(appsMCP(), func(x appMCP) bool { return x.chave == chave })
 	if i < 0 {
 		return falha(errors.New("assistente desconhecido"))
@@ -224,6 +249,9 @@ func (a *App) DesconectarAssistente(chave string) Resultado {
 	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
+	}
+	if a.cfg.Loja {
+		return falha(errConfigDeOutrosAppsNaLoja)
 	}
 	i := slices.IndexFunc(appsMCP(), func(x appMCP) bool { return x.chave == chave })
 	if i < 0 {

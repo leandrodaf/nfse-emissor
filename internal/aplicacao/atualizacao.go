@@ -7,6 +7,7 @@ import (
 
 	"github.com/leandrodaf/nfse-emissor/internal/atualizacao"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/edicao"
 )
 
 const (
@@ -21,11 +22,20 @@ type InfoAtualizacao struct {
 	URL   string `json:"url,omitempty"`
 }
 
+// nomeEdicao: rótulo da edição para a tela ("" = a de fora da loja).
+func (a *App) nomeEdicao() string {
+	if a.cfg.Loja {
+		return edicao.NomeLoja
+	}
+	return ""
+}
+
 // verificarAtualizacao consulta a última release no máximo uma vez por dia
 // (o resultado fica gravado) e diz se há versão mais nova que a instalada.
 func (a *App) verificarAtualizacao(ctx context.Context) InfoAtualizacao {
 	info := InfoAtualizacao{Atual: a.cfg.Versao}
-	if a.cfg.UltimaVersao == nil {
+	// Na edição da loja quem atualiza é a loja: nada de GitHub nem "Baixar".
+	if a.cfg.Loja || a.cfg.UltimaVersao == nil {
 		return info
 	}
 	hoje := a.cfg.Agora().In(dps.FusoBrasilia).Format("2006-01-02")

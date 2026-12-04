@@ -6,7 +6,9 @@
 //   - essa chave nunca fica em claro em disco: ela é guardada "embrulhada"
 //     (cifrada com uma chave derivada da senha mestra por Argon2id) no cofre de
 //     credenciais do sistema operacional (Windows: Gerenciador de Credenciais;
-//     macOS: Chaves; Linux: Secret Service/GNOME Keyring/KWallet);
+//     macOS: Chaves; Linux: Secret Service/GNOME Keyring/KWallet), pela
+//     porta CofreDoSistema (go-keyring; no macOS da edição da loja, a API
+//     nativa das Chaves, que funciona no App Sandbox);
 //   - para abrir o app é preciso a senha mestra E o usuário do sistema que
 //     criou o cofre. Copiar só o banco para outro computador não abre nada.
 //
@@ -26,7 +28,6 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/zalando/go-keyring"
 	"golang.org/x/crypto/argon2"
 )
 
@@ -73,6 +74,7 @@ type embrulho struct {
 type Cofre struct {
 	servico string
 	kdf     parametrosKDF
+	so      CofreDoSistema // onde fica a chave embrulhada (porta; ver sistema.go)
 
 	mu    sync.RWMutex
 	chave []byte // nil = fechado
@@ -85,21 +87,28 @@ func Novo(perfil string) *Cofre {
 	if perfil != "" {
 		servico += "-" + perfil
 	}
-	return &Cofre{servico: servico, kdf: kdfPadrao}
+	return &Cofre{servico: servico, kdf: kdfPadrao, so: cofreDoSistemaPadrao()}
 }
 
 // NovoParaTeste usa outro nome de serviço e um Argon2 leve (só para testes).
+// O cofre do sistema é sempre o go-keyring (keyring.MockInit() o deixa em
+// memória), inclusive no build da edição da loja.
 func NovoParaTeste(servico string) *Cofre {
-	return &Cofre{servico: servico, kdf: parametrosKDF{Memoria: 8 * 1024, Iteracoes: 1, Paralelo: 1}}
+	return NovoParaTesteCom(servico, KeyringDoSistema{})
+}
+
+// NovoParaTesteCom é o NovoParaTeste com outro cofre do sistema (ex.: um falso).
+func NovoParaTesteCom(servico string, so CofreDoSistema) *Cofre {
+	return &Cofre{servico: servico, kdf: parametrosKDF{Memoria: 8 * 1024, Iteracoes: 1, Paralelo: 1}, so: so}
 }
 
 // Criado diz se já existe um cofre neste computador (para este usuário).
 func (c *Cofre) Criado() (bool, error) {
-	_, err := keyring.Get(c.servico, contaChave)
+	_, err := c.so.Ler(c.servico, contaChave)
 	switch {
 	case err == nil:
 		return true, nil
-	case errors.Is(err, keyring.ErrNotFound):
+	case errors.Is(err, ErrNaoEncontrado):
 		return false, nil
 	default:
 		return false, fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
@@ -230,9 +239,9 @@ func (c *Cofre) Decifrar(cifrado []byte, contexto string) ([]byte, error) {
 // Usado só em testes e na reinstalação explícita.
 func (c *Cofre) Apagar() error {
 	c.Fechar()
-	_ = keyring.Delete(c.servico, contaSegredoEquipe)
-	err := keyring.Delete(c.servico, contaChave)
-	if errors.Is(err, keyring.ErrNotFound) {
+	_ = c.so.Apagar(c.servico, contaSegredoEquipe)
+	err := c.so.Apagar(c.servico, contaChave)
+	if errors.Is(err, ErrNaoEncontrado) {
 		return nil
 	}
 	return err
@@ -252,15 +261,15 @@ func (c *Cofre) guardar(chave []byte, senha string) error {
 	if err != nil {
 		return err
 	}
-	if err := keyring.Set(c.servico, contaChave, base64.StdEncoding.EncodeToString(b)); err != nil {
+	if err := c.so.Gravar(c.servico, contaChave, base64.StdEncoding.EncodeToString(b)); err != nil {
 		return fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
 	}
 	return nil
 }
 
 func (c *Cofre) lerEmbrulho() (*embrulho, error) {
-	s, err := keyring.Get(c.servico, contaChave)
-	if errors.Is(err, keyring.ErrNotFound) {
+	s, err := c.so.Ler(c.servico, contaChave)
+	if errors.Is(err, ErrNaoEncontrado) {
 		return nil, ErrNaoCriado
 	}
 	if err != nil {
@@ -343,7 +352,7 @@ func (c *Cofre) ImportarEmbrulho(b []byte) error {
 	if err := json.Unmarshal(b, &e); err != nil || e.Versao != 1 {
 		return ErrDadoAdulterado
 	}
-	if err := keyring.Set(c.servico, contaChave, base64.StdEncoding.EncodeToString(b)); err != nil {
+	if err := c.so.Gravar(c.servico, contaChave, base64.StdEncoding.EncodeToString(b)); err != nil {
 		return fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
 	}
 	return nil
@@ -369,7 +378,7 @@ func (c *Cofre) GuardarSenhaBiometria(senha string) error {
 	if err := c.ConferirSenha(senha); err != nil {
 		return err
 	}
-	if err := keyring.Set(c.servico, contaSenhaBiometria, senha); err != nil {
+	if err := c.so.Gravar(c.servico, contaSenhaBiometria, senha); err != nil {
 		return fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
 	}
 	return nil
@@ -377,7 +386,7 @@ func (c *Cofre) GuardarSenhaBiometria(senha string) error {
 
 // SenhaBiometria lê a senha guardada para o Touch ID ("" se não há).
 func (c *Cofre) SenhaBiometria() string {
-	s, err := keyring.Get(c.servico, contaSenhaBiometria)
+	s, err := c.so.Ler(c.servico, contaSenhaBiometria)
 	if err != nil {
 		return ""
 	}
@@ -386,5 +395,5 @@ func (c *Cofre) SenhaBiometria() string {
 
 // ApagarSenhaBiometria desliga o destravar com digital.
 func (c *Cofre) ApagarSenhaBiometria() {
-	_ = keyring.Delete(c.servico, contaSenhaBiometria)
+	_ = c.so.Apagar(c.servico, contaSenhaBiometria)
 }

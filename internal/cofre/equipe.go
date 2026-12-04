@@ -9,8 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"unicode/utf8"
-
-	"github.com/zalando/go-keyring"
 )
 
 // Senhas da equipe (multiusuário).
@@ -43,7 +41,7 @@ func (c *Cofre) aadEquipe() []byte { return []byte(c.servico + "|equipe") }
 
 // segredoEquipe lê (ou cria, se criar=true) o segredo da equipe no cofre do sistema.
 func (c *Cofre) segredoEquipe(criar bool) ([]byte, error) {
-	s, err := keyring.Get(c.servico, contaSegredoEquipe)
+	s, err := c.so.Ler(c.servico, contaSegredoEquipe)
 	if err == nil {
 		b, err := base64.StdEncoding.DecodeString(s)
 		if err != nil || len(b) != 32 {
@@ -51,7 +49,7 @@ func (c *Cofre) segredoEquipe(criar bool) ([]byte, error) {
 		}
 		return b, nil
 	}
-	if !errors.Is(err, keyring.ErrNotFound) {
+	if !errors.Is(err, ErrNaoEncontrado) {
 		return nil, fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
 	}
 	if !criar {
@@ -61,7 +59,7 @@ func (c *Cofre) segredoEquipe(criar bool) ([]byte, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	if err := keyring.Set(c.servico, contaSegredoEquipe, base64.StdEncoding.EncodeToString(b)); err != nil {
+	if err := c.so.Gravar(c.servico, contaSegredoEquipe, base64.StdEncoding.EncodeToString(b)); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
 	}
 	return b, nil
@@ -151,7 +149,7 @@ func (c *Cofre) ImportarSegredoEquipe(b []byte) error {
 	if len(b) != 32 {
 		return ErrDadoAdulterado
 	}
-	if err := keyring.Set(c.servico, contaSegredoEquipe, base64.StdEncoding.EncodeToString(b)); err != nil {
+	if err := c.so.Gravar(c.servico, contaSegredoEquipe, base64.StdEncoding.EncodeToString(b)); err != nil {
 		return fmt.Errorf("%w: %v", ErrSemCofreDoSO, err)
 	}
 	return nil

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Edição da loja (Mac App Store): permissões mínimas do App Sandbox.
+  scripts/empacotar-mac-app-store.sh troca __TEAM_ID__ e __BUNDLE_ID__ e assina
+  com este arquivo. Ver docs/lojas.md antes de acrescentar qualquer coisa: a
+  Apple pede justificativa para cada permissão na revisão.
+
+  - app-sandbox: obrigatório na Mac App Store (regra 2.4.5(i)).
+  - network.client: API da Sefin/ADN com o certificado do cliente (mTLS),
+    e-mail (SMTP), Google (login, Gmail e Drive), teste de internet e a ponte
+    do assistente ("nfse-emissor mcp") falando com o app em 127.0.0.1.
+  - network.server: servidor local do assistente de IA (só 127.0.0.1, porta
+    sorteada, desligado por padrão, fecha junto com o app) e o retorno do
+    login do Google no navegador (127.0.0.1).
+  - files.user-selected.read-write: abrir o .pfx do cliente, a planilha CSV e
+    o arquivo de backup escolhidos pela pessoa; "Salvar como" (PDF, XML, CSV,
+    ZIP) e a pasta de backup escolhida no seletor.
+  - application-identifier / team-identifier: vêm do perfil de provisionamento
+    e dão ao app o grupo próprio nas Chaves (proteção de dados), onde ficam a
+    chave do cofre, o segredo da equipe e a senha do Touch ID.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<key>com.apple.application-identifier</key>
+	<string>__TEAM_ID__.__BUNDLE_ID__</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>__TEAM_ID__</string>
+</dict>
+</plist>
