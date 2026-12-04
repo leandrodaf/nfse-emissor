@@ -23,8 +23,8 @@ const colunasUsuario = `id, nome, login, papel, dono, ativo, trocar_senha, criad
 
 func lerUsuario(sc interface{ Scan(...any) error }) (*acesso.Usuario, error) {
 	var (
-		u                         acesso.Usuario
-		papel, criado, uso        string
+		u                        acesso.Usuario
+		papel, criado, uso       string
 		dono, ativo, trocarSenha int
 	)
 	if err := sc.Scan(&u.ID, &u.Nome, &u.Login, &papel, &dono, &ativo, &trocarSenha, &criado, &uso); err != nil {
@@ -136,4 +136,3 @@ func (s *Store) MarcarUso(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE usuarios SET ultimo_uso = ? WHERE id = ?`, agoraTexto(s), id)
 	return err
 }
-

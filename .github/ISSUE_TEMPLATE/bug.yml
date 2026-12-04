@@ -1,0 +1,85 @@
+name: Problema (bug)
+description: Algo não funciona como deveria.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por avisar! Quanto mais detalhe, mais rápido sai a correção.
+
+        **Falha de segurança não vai aqui**: use o [aviso privado](https://github.com/leandrodaf/nfse-emissor/security/advisories/new).
+
+        **Nunca cole** certificado, senha, XML/PDF de nota real nem CPF, CNPJ ou nome de cliente. Troque por dados de exemplo.
+
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do Notefy
+      description: Aparece em Configurações, ao lado do nome do app.
+      placeholder: "1.7.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: versao-sistema
+    attributes:
+      label: Versão do sistema
+      placeholder: "Windows 11, macOS 15, Ubuntu 24.04…"
+
+  - type: dropdown
+    id: ambiente
+    attributes:
+      label: Ambiente da emissão
+      description: Em qual ambiente do Sistema Nacional o problema aconteceu?
+      options:
+        - Produção restrita (testes)
+        - Produção
+        - Não envolve emissão
+    validations:
+      required: true
+
+  - type: textarea
+    id: o-que-aconteceu
+    attributes:
+      label: O que aconteceu
+      description: O que você esperava e o que aconteceu de fato. Print ajuda (cubra dados de clientes).
+    validations:
+      required: true
+
+  - type: textarea
+    id: passos
+    attributes:
+      label: Passos para reproduzir
+      placeholder: |
+        1. Abri o cliente …
+        2. Lancei uma nota com …
+        3. Cliquei em …
+    validations:
+      required: true
+
+  - type: input
+    id: rejeicao
+    attributes:
+      label: Código de rejeição do governo (se houver)
+      description: O código e a mensagem que o Sistema Nacional devolveu.
+      placeholder: "E0710 — …"
+
+  - type: checkboxes
+    id: dados
+    attributes:
+      label: Confirmação
+      options:
+        - label: Não colei certificado, senha nem dados de clientes nesta issue.
+          required: true

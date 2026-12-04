@@ -1,0 +1,68 @@
+name: CodeQL
+
+# Análise estática de segurança (GitHub code scanning) do Go e do frontend.
+# Resultados em Security → Code scanning. Roda em PR, no push na main e toda
+# segunda de manhã (pega consulta nova mesmo sem mudança no código).
+#   - Go: build manual só de internal/ e cmd/ (o pacote main precisa de GTK/WebKit
+#     e não tem regra de negócio; a libxml2 basta para o cgo do internal/xsd).
+#   - JavaScript/TypeScript: sem build.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "17 9 * * 1" # segunda, 6h17 em Brasília
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analisar:
+    name: CodeQL (${{ matrix.linguagem }})
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # enviar os resultados ao code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - linguagem: go
+            build: manual
+          - linguagem: javascript-typescript
+            build: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pacotes do sistema (Go)
+        if: matrix.linguagem == 'go'
+        run: .github/scripts/instalar-pacotes.sh libxml2-dev
+
+      - if: matrix.linguagem == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.linguagem }}
+          build-mode: ${{ matrix.build }}
+
+      - name: Build (Go)
+        if: matrix.linguagem == 'go'
+        run: go build ./internal/... ./cmd/...
+
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.linguagem }}
