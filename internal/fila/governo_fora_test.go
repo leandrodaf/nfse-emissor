@@ -83,3 +83,4 @@ func TestEnviosSimultaneosAjustados(t *testing.T) {
 		t.Fatalf("um envio por vez: %d", maxEmCurso)
 	}
 }
+

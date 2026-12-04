@@ -274,7 +274,13 @@ func (f *Fila) distribuir(ctx context.Context) time.Duration {
 			if livres == 0 {
 				break
 			}
+			// Confere de novo na hora de despachar: a fila pode ter sido
+			// pausada (ou o governo ter caído) enquanto as notas eram buscadas.
 			f.mu.Lock()
+			if f.pausada || f.cfg.Agora().Before(f.governoForaAte) {
+				f.mu.Unlock()
+				break
+			}
 			f.emAndamento[n.ClienteID] = true
 			f.mu.Unlock()
 			livres--
