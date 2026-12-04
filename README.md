@@ -334,4 +334,8 @@ Em desenvolvimento.
   NFS-e e compara DPS, valor, data e tomador; se o número foi usado por outra
   nota (ex.: outro computador com a mesma série), vai para "atenção" sem
   registrar nada; quando bate, registra já com o XML da NFS-e (PDF oficial).
+- Etapa 27: série própria por computador — depois de restaurar um backup (e de
+  conferir a numeração antiga), cada cliente passa para uma série que o CNPJ
+  nunca usou; o computador de onde veio o backup segue na dele e os números
+  nunca colidem (uma vez por restauração, registrado na auditoria).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

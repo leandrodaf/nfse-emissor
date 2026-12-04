@@ -129,6 +129,21 @@ func TestBackupERestauracao(t *testing.T) {
 	if err != nil || prox != 4 {
 		t.Fatalf("próximo número depois da reconciliação: %d %v (as notas 2 e 3 foram emitidas depois da cópia)", prox, err)
 	}
+	// Série própria deste computador: o antigo segue na série 1, este passa
+	// para a 2 (números nunca colidem). Repetir a reconciliação não muda de novo.
+	novoCli, _ := novo.banco.BuscarCliente(context.Background(), id)
+	if novoCli.Serie != cliID.Serie+1 {
+		t.Fatalf("série depois da restauração: %d (antes %d)", novoCli.Serie, cliID.Serie)
+	}
+	if p, _ := novo.banco.ProximoNumero(context.Background(), novoCli.CNPJ, novoCli.Municipio, novoCli.Serie); p != 1 {
+		t.Fatalf("série nova começa do 1: %d", p)
+	}
+	if err := novo.reconciliar(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if de2, _ := novo.banco.BuscarCliente(context.Background(), id); de2.Serie != novoCli.Serie {
+		t.Fatalf("a série só muda uma vez por restauração: %d", de2.Serie)
+	}
 	// As notas 2 e 3 voltaram ao histórico, trazidas do governo, com valor,
 	// tomador e o XML da NFS-e (dá para ver o PDF).
 	h, err := novo.Historico(FiltroHistorico{ClienteID: id})

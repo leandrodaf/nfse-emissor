@@ -29,6 +29,9 @@ const (
 	cfgBackupErro   = "backup.erro"
 	cfgBackupTeste  = "backup.teste"
 	cfgReconciliar  = "reconciliacao.pendente"
+	// cfgSerieTrocada: "sim" depois que esta restauração deu série própria aos
+	// clientes (a reconciliação pode ser repetida; a série só muda uma vez).
+	cfgSerieTrocada = "reconciliacao.serie_trocada"
 
 	backupDiario       = 24 * time.Hour
 	backupAlerta       = 48 * time.Hour
@@ -578,6 +581,7 @@ func (a *App) RestaurarBackup(arquivoB64, senhaBackup, senhaMestra string) Resul
 		return falha(err)
 	}
 	_ = a.banco.DefinirConfiguracao(a.ctx, cfgReconciliar, "sim")
+	_ = a.banco.DefinirConfiguracao(a.ctx, cfgSerieTrocada, "nao")
 	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Backup restaurado", 0, 0, "")
 	return a.AbrirCofre(senhaMestra)
 }
@@ -675,6 +679,28 @@ func (a *App) reconciliar(ctx context.Context) error {
 			}
 			_ = a.banco.Auditar(ctx, "sistema", "Numeração conferida depois da restauração", cli.ID, 0, detalhe)
 		}
+	}
+	// Série própria deste computador (spec: "cada instalação usa uma série de
+	// DPS própria, então os números nunca colidem"): o computador de onde veio
+	// o backup continua na série dele; este passa para uma série livre.
+	if trocada, _ := a.banco.Configuracao(ctx, cfgSerieTrocada); trocada == "sim" {
+		return a.banco.DefinirConfiguracao(ctx, cfgReconciliar, "nao")
+	}
+	for i := range clis {
+		cli := &clis[i]
+		nova, err := a.banco.SerieLivre(ctx, cli.CNPJ, cli.Municipio, cli.Serie)
+		if err != nil {
+			return err
+		}
+		if err := a.banco.DefinirSerie(ctx, cli.ID, nova); err != nil {
+			return err
+		}
+		_ = a.banco.Auditar(ctx, "sistema", "Série própria deste computador", cli.ID, 0,
+			fmt.Sprintf("série %d → %d depois da restauração (o outro computador segue na série %d; os números não colidem)",
+				cli.Serie, nova, cli.Serie))
+	}
+	if err := a.banco.DefinirConfiguracao(ctx, cfgSerieTrocada, "sim"); err != nil {
+		return err
 	}
 	return a.banco.DefinirConfiguracao(ctx, cfgReconciliar, "nao")
 }
