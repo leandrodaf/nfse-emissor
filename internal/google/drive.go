@@ -147,7 +147,7 @@ func (d *Drive) idDe(ctx context.Context, nome string) (string, error) {
 			return f.ID, nil
 		}
 	}
-	return "", fmt.Errorf("cópia %s não encontrada no Drive", nome)
+	return "", fmt.Errorf("%w: %s não está no Drive", backup.ErrNaoEncontrado, nome)
 }
 
 // Baixar uma cópia.

@@ -71,6 +71,9 @@ type Config struct {
 	Ocioso time.Duration
 	// Conexao (opcional): sem internet a fila espera, sem gastar tentativas.
 	Conexao Conexao
+	// Bloqueio (opcional): texto não vazio = a fila não despacha nada (ex.:
+	// outro computador é o ativo). Conferido a cada rodada.
+	Bloqueio func() string
 }
 
 // Conexao informa se há internet (ver pacote conexao).
@@ -255,6 +258,10 @@ func (f *Fila) distribuir(ctx context.Context) time.Duration {
 	if f.cfg.Conexao != nil && !f.cfg.Conexao.Online() {
 		f.mu.Unlock()
 		return f.cfg.Ocioso // a conexão voltando acorda a fila
+	}
+	if f.cfg.Bloqueio != nil && f.cfg.Bloqueio() != "" {
+		f.mu.Unlock()
+		return f.cfg.Ocioso // outro computador emitindo: espera ser liberada
 	}
 	if falta := f.governoForaAte.Sub(f.cfg.Agora()); falta > 0 {
 		f.mu.Unlock()

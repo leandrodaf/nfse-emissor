@@ -43,6 +43,7 @@ func (a *App) iniciarFila() {
 	}
 	a.fila = fila.Nova(fila.Config{
 		MaxClientes:      a.enviosSimultaneos(a.ctx),
+		Bloqueio:         a.bloqueioDeComputador,
 		Banco:            a.banco,
 		Certificado:      a.abrirCertificado,
 		Sefin:            a.clienteSefin,
@@ -732,6 +733,9 @@ func (a *App) Emitir(clienteID int64, quantidadeDigitada int) ResultadoEmissao {
 		return ResultadoEmissao{Erro: err.Error()}
 	}
 	if aviso := a.reconciliacaoPendente(a.ctx); aviso != "" {
+		return ResultadoEmissao{Erro: aviso}
+	}
+	if aviso := a.bloqueioDeComputador(); aviso != "" {
 		return ResultadoEmissao{Erro: aviso}
 	}
 	itens, cli, err := a.revisar(a.ctx, clienteID)
