@@ -131,12 +131,16 @@ type App struct {
 	resumosMu       sync.Mutex
 
 	// Backup automático (guardião) e restauração.
-	caminhoBanco  string
-	backupMu      sync.Mutex
-	backupPedido  atomic.Int64 // hora (UnixNano) do pedido de backup depois de lote/fechamento
-	guardiaoMu    sync.Mutex
-	pararGuardiao context.CancelFunc
-	guardiaoFeito chan struct{}
+	caminhoBanco string
+	backupMu     sync.Mutex
+	backupPedido atomic.Int64 // hora (UnixNano) do pedido de backup depois de lote/fechamento
+	// decisaoBackupMu: configurar (que já faz a primeira cópia) e a rodada do
+	// guardião não se cruzam. Sem isso o guardião decidia "não há cópia ainda"
+	// enquanto a primeira saía, e fazia outra logo em seguida.
+	decisaoBackupMu sync.Mutex
+	guardiaoMu      sync.Mutex
+	pararGuardiao   context.CancelFunc
+	guardiaoFeito   chan struct{}
 
 	google *google.Google // nil = build sem login do Google
 

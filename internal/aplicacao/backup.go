@@ -211,6 +211,8 @@ func (a *App) ConfigurarBackup(senha, confirmacao, destino, pasta string) Result
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
+	a.decisaoBackupMu.Lock()
+	defer a.decisaoBackupMu.Unlock()
 	ctx := a.ctx
 	erros := map[string]string{}
 	atual, err := a.chaveBackup(ctx)
@@ -462,6 +464,8 @@ func (a *App) rodadaGuardiao(ctx context.Context) {
 		a.iniciarFila()
 		a.avisarTela()
 	}
+	a.decisaoBackupMu.Lock()
+	defer a.decisaoBackupMu.Unlock()
 	ch, err := a.chaveBackup(ctx)
 	if err != nil || ch == nil {
 		return
