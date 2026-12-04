@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.3.1 — 2026-12-04
+
+### Outros
+- Versão 1.3.1 (c4b7117)
+- gofmt (16141a0)
+- Fila: confere a pausa (e o governo fora do ar) na hora de despachar; a nota podia sair com a fila recém-pausada (001d48b)
+- CI: apt com limite de tempo e até 3 tentativas (espelho do Ubuntu travou o build do release); job Linux com 25 min (11591b5)
+
+
 ## v1.3.0 — 2026-12-04
 
 ### Outros
