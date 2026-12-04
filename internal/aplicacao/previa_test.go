@@ -47,3 +47,12 @@ func TestPreviaDaNota(t *testing.T) {
 		}
 	}
 }
+
+func TestISSDaDPS(t *testing.T) {
+	if r, a := issDaDPS([]byte("<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>2</tpRetISSQN><pAliq>2.50</pAliq></tribMun>")); !r || a != 250 {
+		t.Fatalf("retido: %v %d", r, a)
+	}
+	if r, _ := issDaDPS([]byte("<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun>")); r {
+		t.Fatal("não retido")
+	}
+}

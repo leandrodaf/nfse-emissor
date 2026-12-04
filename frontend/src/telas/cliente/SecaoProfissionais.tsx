@@ -56,7 +56,7 @@ export function SecaoProfissionais({ clienteID }: { clienteID: number }) {
         <Campo id="prof-cnpj" rotulo="CNPJ" valor={novo.cnpj} mascara={mascaraCNPJ} aoMudar={(v) => setNovo({ ...novo, cnpj: v })} erro={erros.cnpj} />
         <Campo
           id="prof-cota"
-          rotulo="Cota do profissional (%)"
+          rotulo="Cota (%)"
           valor={novo.cota}
           mascara={mascaraPercentual}
           inputMode="decimal"
