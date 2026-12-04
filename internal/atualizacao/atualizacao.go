@@ -1,5 +1,9 @@
 // Package atualizacao descobre se saiu versão nova do app (última release
 // publicada no GitHub). Só lê uma página pública: nada do usuário é enviado.
+//
+// Na edição da loja (-tags loja) não consulta nada: quem atualiza é a Mac App
+// Store ou a Microsoft Store (e a Apple não aceita app que se atualiza sozinho
+// nem link para baixar versão nova, regra 2.4.5(vii)).
 package atualizacao
 
 import (
@@ -12,10 +16,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/leandrodaf/nfse-emissor/internal/edicao"
 )
 
 // URLPadrao: a última release do repositório do app.
 const URLPadrao = "https://api.github.com/repos/leandrodaf/nfse-emissor/releases/latest"
+
+// ErrEdicaoDaLoja: a edição da loja não procura versão nova (a loja atualiza).
+var ErrEdicaoDaLoja = errors.New("na edição da loja, quem atualiza o app é a loja")
 
 // Release publicada.
 type Release struct {
@@ -25,6 +34,9 @@ type Release struct {
 
 // Ultima busca a última release publicada.
 func Ultima(ctx context.Context, cliente *http.Client, url string) (Release, error) {
+	if edicao.Loja {
+		return Release{}, ErrEdicaoDaLoja
+	}
 	if cliente == nil {
 		cliente = &http.Client{Timeout: 15 * time.Second}
 	}

@@ -1,5 +1,7 @@
 package aplicacao
 
+import "github.com/leandrodaf/nfse-emissor/internal/acesso"
+
 const cfgPrimeirosPassos = "primeiros_passos.dispensado"
 
 // PassoInicial é um item do guia de primeiros passos.
@@ -53,6 +55,9 @@ func (a *App) PrimeirosPassos() (*TelaPrimeirosPassos, error) {
 
 // ConcluirPrimeirosPassos fecha o guia (o que faltou fica nas Configurações).
 func (a *App) ConcluirPrimeirosPassos() Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}

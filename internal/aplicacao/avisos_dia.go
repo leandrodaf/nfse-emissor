@@ -16,8 +16,8 @@ type AvisoDoDia struct {
 	ClienteID int64  `json:"clienteId"`
 	Texto     string `json:"texto"`
 	Grave     bool   `json:"grave"` // vencido: a nota não sai
-	// Tela que o botão abre: "cliente" (cadastro do ClienteID), "honorarios"
-	// ou "atualizacao" (URL, a página da versão nova).
+	// Tela que o botão abre: "cliente" (cadastro do ClienteID), "honorarios",
+	// "configuracoes" ou "atualizacao" (URL, a página da versão nova).
 	Tela string `json:"tela"`
 	URL  string `json:"url,omitempty"`
 }
@@ -42,8 +42,8 @@ func (a *App) AvisosDoDia() ([]AvisoDoDia, error) {
 	avisos := []AvisoDoDia{}
 	for _, c := range lista {
 		info, err := a.certificadoInfo(ctx, c.ID)
-		if err != nil || info == nil {
-			continue
+		if err != nil || info == nil || info.Procuracao {
+			continue // o do escritório tem aviso próprio (abaixo)
 		}
 		switch clientes.Situacao(info, c.CNPJ, agora) {
 		case clientes.CertificadoVenceEmBreve:
@@ -55,6 +55,9 @@ func (a *App) AvisosDoDia() ([]AvisoDoDia, error) {
 				c.RazaoSocial, formato.Data(info.ValidoAte))})
 		}
 	}
+	// Notas recorrentes vencidas e não geradas (ou geradas sozinhas, sem emitir).
+	avisos = append(avisos, a.avisosRecorrentes(ctx, lista)...)
+	avisos = append(avisos, a.avisoCertificadoEscritorio(ctx, agora)...)
 	// Lembrete de fechamento (spec: "dia 1"): mês passado ainda aberto para
 	// clientes com plano. Avisa todo dia até ela fechar.
 	anterior := honorario.MesesAte(a.mesAtual(), 2)[1]

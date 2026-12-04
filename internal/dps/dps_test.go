@@ -82,6 +82,28 @@ func ibscbsCabeleireiro() *IBSCBS {
 	return &IBSCBS{CIndOp: "030101", CST: "000", CClassTrib: "000001"}
 }
 
+// Produção depois da entrada da NT 009 (07/12/2026): MEI com IBS/CBS.
+func meiProducaoNT009() DPS {
+	d := dpsMEI()
+	d.Ambiente = ambiente.Producao
+	d.Emissao = time.Date(2026, 12, 7, 10, 30, 0, 0, FusoBrasilia)
+	d.Competencia = time.Date(2026, 12, 7, 0, 0, 0, 0, FusoBrasilia)
+	d.IBSCBS = ibscbsCabeleireiro()
+	return d
+}
+
+// ME/EPP do Simples em produção, competência de 2027 (IBS/CBS obrigatório
+// para o Simples pelo Ato Conjunto RFB/CGIBS nº 7/2026), com tomador.
+func meeppSimples2027() DPS {
+	d := dpsMEEPP()
+	d.Ambiente = ambiente.Producao
+	d.Emissao = time.Date(2027, 1, 5, 9, 0, 0, 0, FusoBrasilia)
+	d.Competencia = time.Date(2027, 1, 4, 0, 0, 0, 0, FusoBrasilia)
+	d.Tomador = &Tomador{Documento: "529.982.247-25", Nome: "Maria da Silva"}
+	d.IBSCBS = ibscbsCabeleireiro()
+	return d
+}
+
 func TestMontarReferencia(t *testing.T) {
 	meiProducao := dpsMEI()
 	meiProducao.Ambiente = ambiente.Producao
@@ -90,11 +112,13 @@ func TestMontarReferencia(t *testing.T) {
 	meiIBSCBSProducao := meiProducao
 	meiIBSCBSProducao.IBSCBS = ibscbsCabeleireiro()
 	casos := map[string]DPS{
-		"dps_mei.xml":                 dpsMEI(),
-		"dps_meepp.xml":               dpsMEEPP(),
-		"dps_mei_producao.xml":        meiProducao,
-		"dps_meepp_ibscbs.xml":        meeppIBSCBS,
-		"dps_mei_ibscbs_producao.xml": meiIBSCBSProducao,
+		"dps_mei.xml":                        dpsMEI(),
+		"dps_meepp.xml":                      dpsMEEPP(),
+		"dps_mei_producao.xml":               meiProducao,
+		"dps_meepp_ibscbs.xml":               meeppIBSCBS,
+		"dps_mei_ibscbs_producao.xml":        meiIBSCBSProducao,
+		"dps_mei_ibscbs_producao_nt009.xml":  meiProducaoNT009(),
+		"dps_meepp_ibscbs_producao_2027.xml": meeppSimples2027(),
 	}
 	for arquivo, d := range casos {
 		t.Run(arquivo, func(t *testing.T) {
@@ -242,7 +266,7 @@ func TestFinNFSeSoNaProducaoRestrita(t *testing.T) {
 	}
 }
 
-// A posição do cNBS muda entre os leiautes (pacote PRODREST-20261020 x produção).
+// A posição do cNBS muda entre os leiautes (NT 009 x NT 004).
 func TestPosicaoDoNBSPorLeiaute(t *testing.T) {
 	restrita, err := Montar(dpsMEI())
 	if err != nil {
@@ -262,7 +286,7 @@ func TestPosicaoDoNBSPorLeiaute(t *testing.T) {
 	}
 }
 
-// O grupo IBSCBS muda de forma entre os leiautes (PRODREST-20261020 x produção).
+// O grupo IBSCBS muda de forma entre os leiautes (NT 009 x NT 004).
 func TestIBSCBSPorLeiaute(t *testing.T) {
 	d := dpsMEI()
 	d.IBSCBS = ibscbsCabeleireiro()
@@ -270,7 +294,7 @@ func TestIBSCBSPorLeiaute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(restrita.XML), "<IBSCBS><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS>") {
+	if !strings.Contains(string(restrita.XML), "<IBSCBS><cIndOp>030101</cIndOp><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS>") {
 		t.Fatalf("produção restrita:\n%s", restrita.XML)
 	}
 	d.Ambiente = ambiente.Producao
@@ -284,6 +308,63 @@ func TestIBSCBSPorLeiaute(t *testing.T) {
 	// Sem o grupo, nada muda em relação às notas anteriores.
 	if sem, _ := Montar(dpsMEI()); strings.Contains(string(sem.XML), "IBSCBS") {
 		t.Fatal("IBSCBS sem ser pedido")
+	}
+}
+
+// NT 009: indDest sai do grupo IBSCBS e fica obrigatório em infDPS, logo
+// depois do tomador (ou do prestador, sem tomador), com ou sem IBS/CBS.
+func TestIndDestEmInfDPSNaNT009(t *testing.T) {
+	casos := map[string]struct {
+		d      DPS
+		trecho string
+	}{
+		"com tomador": {dpsMEI(), "</toma><indDest>0</indDest><serv>"},
+		"sem tomador": {dpsMEEPP(), "</prest><indDest>0</indDest><serv>"},
+	}
+	for nome, c := range casos {
+		m, err := Montar(c.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x := string(m.XML); !strings.Contains(x, c.trecho) || strings.Count(x, "indDest") != 2 {
+			t.Errorf("%s:\n%s", nome, x)
+		}
+	}
+	d := dpsMEI()
+	d.Ambiente = ambiente.Producao // NT 004 (emissão em 15/11/2026): indDest só dentro do IBSCBS
+	m, _ := Montar(d)
+	if strings.Contains(string(m.XML), "indDest") {
+		t.Fatalf("NT 004 sem IBSCBS não tem indDest:\n%s", m.XML)
+	}
+}
+
+// A produção troca para a NT 009 pela hora da emissão (07/12/2026, em Brasília).
+func TestProducaoTrocaDeLeiauteNaDataOficial(t *testing.T) {
+	d := meiProducaoNT009()
+	d.Emissao = time.Date(2026, 12, 6, 23, 59, 0, 0, FusoBrasilia)
+	d.Competencia = d.Emissao
+	antes, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := string(antes.XML); strings.Contains(x, "<finNFSe>0</finNFSe><cLocEmi>") || !strings.Contains(x, "<gIBSCBS>") {
+		t.Fatalf("06/12: ainda a NT 004:\n%s", x)
+	}
+	d.Emissao = time.Date(2026, 12, 7, 0, 0, 0, 0, FusoBrasilia)
+	depois, err := Montar(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := string(depois.XML)
+	for _, trecho := range []string{"<tpAmb>1</tpAmb>", "<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>",
+		"</toma><indDest>0</indDest><serv>", "<cTribNac>060101</cTribNac><cNBS>126011100</cNBS><xDescServ>",
+		"<IBSCBS><cIndOp>030101</cIndOp><valores><trib><CST>000</CST>"} {
+		if !strings.Contains(x, trecho) {
+			t.Errorf("07/12: NT 009 sem %s\n%s", trecho, x)
+		}
+	}
+	if strings.Contains(x, "gIBSCBS") {
+		t.Errorf("07/12: gIBSCBS é da NT 004:\n%s", x)
 	}
 }
 

@@ -42,13 +42,19 @@ type Estado struct {
 	TouchIDDisponivel bool `json:"touchIdDisponivel"`
 	// PrimeirosPassos: mostrar o guia de configuração inicial (e-mail, backup).
 	PrimeirosPassos bool `json:"primeirosPassos"`
+	// Equipe: há outras pessoas além da senha mestra (a tela de bloqueio pede o login).
+	Equipe bool `json:"equipe"`
+	// Pessoa que entrou (nil com o app bloqueado).
+	Pessoa *PessoaSessao `json:"pessoa,omitempty"`
 	// Erro impede o uso do app (banco não abriu, cofre do sistema indisponível).
 	Erro string `json:"erro,omitempty"`
+	// Edicao: "Edição da loja" (Mac App Store / Microsoft Store) ou "" (a de fora da loja).
+	Edicao string `json:"edicao,omitempty"`
 }
 
 // Estado atual do app.
 func (a *App) Estado() Estado {
-	e := Estado{Versao: a.cfg.Versao, Ambiente: a.infoAmbiente(ambiente.Padrao), Plataforma: runtime.GOOS}
+	e := Estado{Versao: a.cfg.Versao, Ambiente: a.infoAmbiente(ambiente.Padrao), Plataforma: runtime.GOOS, Edicao: a.nomeEdicao()}
 	if a.erroBanco != nil {
 		e.Erro = "O banco de dados não abriu: " + a.erroBanco.Error()
 		return e
@@ -60,6 +66,10 @@ func (a *App) Estado() Estado {
 	}
 	e.CofreCriado = criado
 	e.CofreAberto = a.cfg.Cofre.Aberto()
+	e.Equipe = a.equipeComOutros(a.ctx)
+	if e.CofreAberto {
+		e.Pessoa = a.pessoaSessao()
+	}
 	e.TouchIDDisponivel = a.cfg.Biometria.Disponivel()
 	e.TouchID = criado && e.TouchIDDisponivel && a.cfg.Cofre.SenhaBiometria() != ""
 	if e.CofreAberto {
@@ -106,40 +116,50 @@ func (a *App) CriarCofre(senha, confirmacao string) Resultado {
 		}
 		return falha(err)
 	}
-	a.carregarGoogle(a.ctx)
-	a.iniciarFila()
-	a.iniciarCarteiro()
-	a.iniciarGuardiao()
+	if err := a.entrarComoDono(a.ctx); err != nil {
+		a.cfg.Cofre.Fechar()
+		return falha(err)
+	}
+	a.aoDestravar()
 	return Resultado{OK: true}
 }
 
-// AbrirCofre destrava o app com a senha mestra.
+// AbrirCofre destrava o app com a senha mestra (entra a pessoa da senha mestra).
 func (a *App) AbrirCofre(senha string) Resultado {
+	if err := a.antesDoCofre(); err != nil {
+		return falha(err)
+	}
 	if err := a.cfg.Cofre.Abrir(senha); err != nil {
 		if errors.Is(err, cofre.ErrSenhaErrada) {
 			return errosCampo(map[string]string{"senha": err.Error()})
 		}
 		return falha(err)
 	}
-	// A fila precisa decifrar os certificados: só liga com o cofre aberto.
-	a.carregarGoogle(a.ctx)
-	a.iniciarFila()
-	a.iniciarCarteiro()
-	a.iniciarGuardiao()
+	if err := a.entrarComoDono(a.ctx); err != nil {
+		a.cfg.Cofre.Fechar()
+		return falha(err)
+	}
+	a.aoDestravar()
 	return Resultado{OK: true}
 }
 
 // Bloquear tranca o app de novo: a fila para (termina o envio em curso) e a
 // chave sai da memória.
 func (a *App) Bloquear() {
+	a.pararCaptador()
 	a.desligarGuardiao()
 	a.pararCarteiro()
 	a.pararFila()
 	a.cfg.Cofre.Fechar()
+	a.sessao.Sair(a.ctx)
+	a.trocarSenha.Store(false)
 }
 
 // TrocarSenhaMestra troca a senha mestra sem recifrar os certificados.
 func (a *App) TrocarSenhaMestra(atual, nova, confirmacao string) Resultado {
+	if err := a.exigirDono(); err != nil {
+		return falha(err)
+	}
 	if nova != confirmacao {
 		return errosCampo(map[string]string{"confirmacao": "as senhas não são iguais"})
 	}
@@ -161,6 +181,9 @@ func (a *App) TrocarSenhaMestra(atual, nova, confirmacao string) Resultado {
 
 // AtivarTouchID liga o destravar com digital (pede a senha mestra uma vez e a digital).
 func (a *App) AtivarTouchID(senha string) Resultado {
+	if err := a.exigirDono(); err != nil {
+		return falha(err)
+	}
 	if !a.cfg.Biometria.Disponivel() {
 		return falha(biometria.ErrIndisponivel)
 	}
@@ -181,6 +204,9 @@ func (a *App) AtivarTouchID(senha string) Resultado {
 
 // DesativarTouchID desliga o destravar com digital.
 func (a *App) DesativarTouchID() Resultado {
+	if err := a.exigirDono(); err != nil {
+		return falha(err)
+	}
 	a.cfg.Cofre.ApagarSenhaBiometria()
 	return Resultado{OK: true}
 }

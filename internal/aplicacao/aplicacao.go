@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/atualizacao"
 	"github.com/leandrodaf/nfse-emissor/internal/backup"
@@ -81,6 +82,11 @@ type Config struct {
 	// UltimaVersao busca a última release publicada (no app:
 	// atualizacao.Ultima no GitHub). nil = sem aviso de versão nova (testes).
 	UltimaVersao func(ctx context.Context) (atualizacao.Release, error)
+	// Loja: edição da Mac App Store / Microsoft Store (no app: edicao.Loja,
+	// build com -tags loja). A loja atualiza (sem aviso de versão nova nem
+	// link para baixar) e o "Conectar" do assistente não escreve na
+	// configuração de outros apps: mostra o trecho para copiar.
+	Loja bool
 	// SondarConexao confere se há internet (no app: conexao.SondarTCP). nil =
 	// sem monitor (sempre "com internet"; os testes usam assim ou um falso).
 	SondarConexao func(ctx context.Context) error
@@ -93,6 +99,14 @@ type Config struct {
 	EsperasFila       []time.Duration
 	IntervaloIncerta  time.Duration
 	OciosoFila        time.Duration
+	// Notas recebidas (distribuição do ADN): espera antes da primeira busca
+	// depois de destravar (padrão 1 min) e intervalo entre buscas de um
+	// mesmo cliente (padrão distribuicao.IntervaloPadrao).
+	InicioRecebidas    time.Duration
+	IntervaloRecebidas time.Duration
+	// Sessao diz quem está usando (porta acesso.Sessao). nil = SessaoLocal
+	// (desktop: uma pessoa por vez). A versão web passa a dela.
+	Sessao acesso.Sessao
 }
 
 // Biometria pede a digital ao sistema.
@@ -109,14 +123,17 @@ func (biometriaDoSistema) Autenticar(motivo string) error { return biometria.Aut
 // App é o serviço exposto ao frontend. Seguro para várias goroutines (o
 // Wails chama cada método numa goroutine própria).
 type App struct {
-	cfg       Config
-	relogio   relogio
-	ativo     computadorAtivo
-	ctx       context.Context
-	iniciar   sync.Once
-	banco     *store.Store
-	pasta     string // pasta dos dados (banco)
-	erroBanco error
+	cfg    Config
+	sessao acesso.Sessao
+	// trocarSenha: a pessoa da sessão entrou com senha definida por um administrador.
+	trocarSenha atomic.Bool
+	relogio     relogio
+	ativo       computadorAtivo
+	ctx         context.Context
+	iniciar     sync.Once
+	banco       *store.Store
+	pasta       string // pasta dos dados (banco)
+	erroBanco   error
 
 	filaMu sync.Mutex
 	fila   *fila.Fila
@@ -149,6 +166,9 @@ type App struct {
 
 	// Assistente de IA (MCP): servidor local, pedidos de emissão e painel.
 	assist estadoAssistente
+
+	// Notas recebidas: captador da distribuição do ADN.
+	recebidas estadoRecebidas
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -170,7 +190,10 @@ func Nova(cfg Config) *App {
 	if cfg.OpcoesSefin == nil {
 		cfg.OpcoesSefin = func(a ambiente.Ambiente) sefin.Opcoes { return sefin.Opcoes{Ambiente: a} }
 	}
-	a := &App{cfg: cfg, ctx: context.Background()}
+	if cfg.Sessao == nil {
+		cfg.Sessao = &acesso.SessaoLocal{}
+	}
+	a := &App{cfg: cfg, sessao: cfg.Sessao, ctx: context.Background()}
 	if cfg.SondarConexao != nil {
 		a.conexao = conexao.Novo(conexao.Opcoes{Sondar: cfg.SondarConexao, AoMudar: a.aoMudarConexao})
 	}
@@ -222,6 +245,7 @@ func Encerrar(a *App) {
 	if a.conexao != nil {
 		a.conexao.Parar()
 	}
+	a.pararCaptador()
 	a.desligarGuardiao()
 	a.pararCarteiro()
 	a.pararFila()

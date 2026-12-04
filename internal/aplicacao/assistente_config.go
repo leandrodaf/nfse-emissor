@@ -409,7 +409,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 			if in.ClienteID == 0 {
 				acao = "Cliente cadastrado pelo assistente de IA"
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), acao, r.ID, 0, f.RazaoSocial)
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), acao, r.ID, 0, f.RazaoSocial)
 			s.registrar(req, acao, f.RazaoSocial, true)
 			d, err := s.clienteCompleto(r.ID)
 			if err != nil {
@@ -453,7 +453,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 				s.registrar(req, "Serviço recusado", msg, false)
 				return nil, nil, errors.New("não salvei: " + msg)
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Serviço salvo pelo assistente de IA", in.ClienteID, 0,
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Serviço salvo pelo assistente de IA", in.ClienteID, 0,
 				fmt.Sprintf("%s (cTribNac %s, NBS %s)", f.Apelido, f.CodigoTributacaoNacional, f.CodigoNBS))
 			s.registrar(req, "Salvou serviço", f.Apelido, true)
 			c, err := s.clienteCompleto(in.ClienteID)
@@ -475,7 +475,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 			if r := a.RemoverServico(in.ClienteID, in.ServicoID); !r.OK {
 				return nil, nil, errors.New(r.Erro)
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Serviço removido pelo assistente de IA", in.ClienteID, 0, limitar(in.Motivo, 200))
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Serviço removido pelo assistente de IA", in.ClienteID, 0, limitar(in.Motivo, 200))
 			s.registrar(req, "Removeu serviço", in.Motivo, true)
 			return nil, map[string]any{"ok": true}, nil
 		})
@@ -500,7 +500,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 				return nil, nil, errors.New("não salvei: " + msg)
 			}
 			sim := a.SimularPlano(in.Plano.form(), 30)
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Plano de honorário salvo pelo assistente de IA", in.ClienteID, 0, sim.Frase)
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Plano de honorário salvo pelo assistente de IA", in.ClienteID, 0, sim.Frase)
 			s.registrar(req, "Salvou plano de honorário", sim.Frase, true)
 			return nil, map[string]any{"ok": true, "plano": sim.Frase}, nil
 		})
@@ -558,7 +558,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 				modelos, _ := a.ModelosEmail()
 				return nil, nil, fmt.Errorf("não salvei: %s (campos aceitos: %v)", msg, camposDoModelo(modelos, in.Tipo))
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Modelo de e-mail salvo pelo assistente de IA", 0, 0, in.Tipo)
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Modelo de e-mail salvo pelo assistente de IA", 0, 0, in.Tipo)
 			s.registrar(req, "Salvou modelo de e-mail", in.Tipo, true)
 			return nil, map[string]any{"ok": true}, nil
 		})
@@ -604,7 +604,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 			p := a.criarPedido(PedidoEmissao{Tipo: PedidoDeAmbiente, ParaProducao: in.Producao, ClienteID: in.ClienteID,
 				Cliente: cli.RazaoSocial, Assistente: nomeAssistente(req), Ambiente: destino, Notas: []NotaLinha{},
 				Confirmacao: texto, Motivo: motivo}, "")
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Assistente de IA pediu troca de ambiente (aguardando confirmação no app)", in.ClienteID, 0, texto)
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Assistente de IA pediu troca de ambiente (aguardando confirmação no app)", in.ClienteID, 0, texto)
 			s.registrar(req, "Pediu troca de ambiente", texto, true)
 			return s.esperarPedido(ctx, p)
 		})

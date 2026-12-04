@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -69,6 +70,9 @@ type TelaConfiguracoes struct {
 	EnviosSimultaneos int `json:"enviosSimultaneos"`
 	// Atualizacao: versão nova disponível (Nova vazio = em dia).
 	Atualizacao InfoAtualizacao `json:"atualizacao"`
+	// Edicao: "Edição da loja" ou "" (a de fora da loja). Na da loja, quem
+	// atualiza é a loja: a tela não fala em baixar versão nova.
+	Edicao string `json:"edicao,omitempty"`
 	// Rejeicoes que o governo já devolveu; as sem explicação são candidatas a regra.
 	Rejeicoes []LinhaRejeicao `json:"rejeicoes"`
 }
@@ -92,6 +96,7 @@ func (a *App) Configuracoes() (*TelaConfiguracoes, error) {
 		Segurancas: []Opcao{{Valor: email.SSL, Rotulo: "SSL (porta 465)"}, {Valor: email.STARTTLS, Rotulo: "STARTTLS (porta 587)"}}}
 	t.EnviosSimultaneos = a.enviosSimultaneos(ctx)
 	t.Atualizacao = a.verificarAtualizacao(ctx)
+	t.Edicao = a.nomeEdicao()
 	t.Rejeicoes = []LinhaRejeicao{}
 	if l, err := a.banco.Rejeicoes(ctx); err == nil {
 		for _, r := range l {
@@ -172,6 +177,9 @@ func (a *App) podeMudarAmbiente(ctx context.Context, cli *clientes.Cliente, para
 
 // MudarAmbiente passa o cliente para produção ou de volta para testes.
 func (a *App) MudarAmbiente(clienteID int64, producao bool) Resultado {
+	if err := a.exigir(acesso.Certificados); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -197,13 +205,16 @@ func (a *App) MudarAmbiente(clienteID int64, producao bool) Resultado {
 	if err := a.banco.DefinirAmbiente(ctx, clienteID, novo); err != nil {
 		return falha(err)
 	}
-	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Ambiente trocado para "+texto, clienteID, 0, "")
+	_ = a.auditar(ctx, a.nomeDeQuem(), "Ambiente trocado para "+texto, clienteID, 0, "")
 	a.avisarAmbiente(clienteID)
 	return Resultado{OK: true}
 }
 
 // SalvarEmail grava a conta SMTP. Senha em branco mantém a já guardada.
 func (a *App) SalvarEmail(f EmailForm) Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -251,7 +262,7 @@ func (a *App) gravarConta(ctx context.Context, c email.Conta, senha string) erro
 			return err
 		}
 	}
-	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Conta de e-mail salva", 0, 0, c.Remetente+" via "+c.Servidor)
+	_ = a.auditar(ctx, a.nomeDeQuem(), "Conta de e-mail salva", 0, 0, c.Remetente+" via "+c.Servidor)
 	return nil
 }
 
@@ -282,6 +293,9 @@ func (a *App) AssistenteDeEmail(endereco string) AssistenteEmail {
 // ConfigurarEmailRapido configura a conta só com o endereço e a senha de app,
 // e já manda o e-mail de teste.
 func (a *App) ConfigurarEmailRapido(endereco, senha, nome string) ResultadoConexao {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return ResultadoConexao{Titulo: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoConexao{Titulo: "Não deu para configurar", Detalhes: []string{err.Error()}}
 	}
@@ -316,6 +330,9 @@ func (a *App) ConfigurarEmailRapido(endereco, senha, nome string) ResultadoConex
 
 // TestarEmail manda um e-mail de teste para o próprio remetente.
 func (a *App) TestarEmail() ResultadoConexao {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return ResultadoConexao{Titulo: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoConexao{Titulo: "Não deu para testar", Detalhes: []string{err.Error()}}
 	}

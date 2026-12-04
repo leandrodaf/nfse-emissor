@@ -44,6 +44,8 @@ type Opcoes struct {
 	ValidoDe  time.Time     // padrão: ontem
 	Duracao   time.Duration // padrão: 1 ano
 	SemCNPJ   bool          // não grava o OtherName de CNPJ
+	CPF       string        // e-CPF: grava o OtherName de CPF (e não o de CNPJ)
+	Nome      string        // nome do titular (padrão "EMPRESA DE TESTE LTDA")
 	SemClient bool          // não permite autenticação de cliente
 	SemAC     bool          // não inclui a AC intermediária dentro do .pfx
 	Bits      int           // padrão 2048
@@ -52,11 +54,18 @@ type Opcoes struct {
 var (
 	oidSAN  = asn1.ObjectIdentifier{2, 5, 29, 17}
 	oidCNPJ = asn1.ObjectIdentifier{2, 16, 76, 1, 3, 3}
+	oidCPF  = asn1.ObjectIdentifier{2, 16, 76, 1, 3, 1}
 )
 
 // Nova cria a cadeia e o .pfx. Falha o teste em caso de erro.
 func Nova(t testing.TB, op Opcoes) *Cadeia {
 	t.Helper()
+	if op.CPF != "" {
+		op.SemCNPJ = true
+	}
+	if op.Nome == "" {
+		op.Nome = "EMPRESA DE TESTE LTDA"
+	}
 	if op.CNPJ == "" && !op.SemCNPJ {
 		op.CNPJ = "11222333000181"
 	}
@@ -95,7 +104,7 @@ func Nova(t testing.TB, op Opcoes) *Cadeia {
 	chave := gerarChave(t, op.Bits)
 	modelo := &x509.Certificate{
 		SerialNumber:          big.NewInt(3),
-		Subject:               pkix.Name{Country: []string{"BR"}, Organization: []string{"ICP-Brasil"}, CommonName: "EMPRESA DE TESTE LTDA:" + op.CNPJ},
+		Subject:               pkix.Name{Country: []string{"BR"}, Organization: []string{"ICP-Brasil"}, CommonName: op.Nome + ":" + op.CNPJ + op.CPF},
 		NotBefore:             op.ValidoDe,
 		NotAfter:              op.ValidoDe.Add(op.Duracao),
 		BasicConstraintsValid: true,
@@ -105,7 +114,11 @@ func Nova(t testing.TB, op Opcoes) *Cadeia {
 	if op.SemClient {
 		modelo.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageEmailProtection}
 	}
-	if !op.SemCNPJ {
+	switch {
+	case op.CPF != "":
+		// Data de nascimento (DDMMAAAA) + CPF + NIS + RG + órgão (só os dois primeiros importam aqui).
+		modelo.ExtraExtensions = []pkix.Extension{extensaoOtherName(t, oidCPF, "01011980"+op.CPF+"00000000000")}
+	case !op.SemCNPJ:
 		modelo.ExtraExtensions = []pkix.Extension{extensaoCNPJ(t, op.CNPJ)}
 	}
 	folha := assinar(t, modelo, ac, chave, chaveAC)
@@ -164,11 +177,17 @@ func assinar(t testing.TB, modelo, pai *x509.Certificate, chave, chavePai *rsa.P
 // extensaoCNPJ monta o SAN com otherName 2.16.76.1.3.3 = CNPJ, como nas ACs ICP-Brasil.
 func extensaoCNPJ(t testing.TB, cnpj string) pkix.Extension {
 	t.Helper()
-	oid, err := asn1.Marshal(oidCNPJ)
+	return extensaoOtherName(t, oidCNPJ, cnpj)
+}
+
+// extensaoOtherName monta o SAN com um otherName da ICP-Brasil.
+func extensaoOtherName(t testing.TB, oidNome asn1.ObjectIdentifier, texto string) pkix.Extension {
+	t.Helper()
+	oid, err := asn1.Marshal(oidNome)
 	if err != nil {
 		t.Fatal(err)
 	}
-	valor, err := asn1.MarshalWithParams(cnpj, "printable")
+	valor, err := asn1.MarshalWithParams(texto, "printable")
 	if err != nil {
 		t.Fatal(err)
 	}

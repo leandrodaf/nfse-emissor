@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { api, type aplicacao } from '@/lib/backend'
 import { pedirFoco } from '@/lib/foco'
+import { abrirLink, ouvir, trazerJanela } from '@/lib/plataforma'
+import { PessoaContexto } from '@/lib/pessoa'
 import { clienteDa, mesmaTela, type Tela } from '@/lib/navegacao'
 import { cn } from '@/lib/utils'
 import { CadastroCliente } from '@/telas/cliente/CadastroCliente'
@@ -26,9 +28,9 @@ import { LancarNotas } from '@/telas/notas/LancarNotas'
 import { ResultadoLote } from '@/telas/notas/ResultadoLote'
 import { Revisao } from '@/telas/notas/Revisao'
 import { PrimeirosPassos } from '@/telas/PrimeirosPassos'
+import { NotasRecebidas } from '@/telas/recebidas/NotasRecebidas'
 import { TelaCofre } from '@/telas/TelaCofre'
-
-import { BrowserOpenURL, EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'
+import { TrocarSenha } from '@/telas/TrocarSenha'
 
 // Evento do backend quando o assistente pede para abrir uma tela (aplicacao.EventoAbrir).
 const EVENTO_ABRIR = 'assistente:abrir'
@@ -52,11 +54,11 @@ export default function App() {
   }, [])
   useEffect(atualizar, [atualizar])
   // O guardião do backup avisa quando termina a conferência depois de uma restauração.
-  useEffect(() => EventsOn('backup', atualizar), [atualizar])
+  useEffect(() => ouvir('backup', atualizar), [atualizar])
   // Relógio do computador fora do horário do governo (ou de volta ao normal).
-  useEffect(() => EventsOn('relogio', atualizar), [atualizar])
+  useEffect(() => ouvir('relogio', atualizar), [atualizar])
   // Outro computador passou a emitir (ou este voltou a ser o ativo).
-  useEffect(() => EventsOn('computador', atualizar), [atualizar])
+  useEffect(() => ouvir('computador', atualizar), [atualizar])
 
   // Faixa de ambiente: dentro de um cliente, o ambiente dele; fora, o resumo
   // de todos (o backend decide; nunca "TESTES" com nota de verdade saindo).
@@ -66,7 +68,7 @@ export default function App() {
     api.FaixaAmbiente(clienteDaFaixa).then(setFaixa)
   }, [clienteDaFaixa])
   useEffect(atualizarFaixa, [atualizarFaixa, estado?.cofreAberto])
-  useEffect(() => EventsOn('ambiente', atualizarFaixa), [atualizarFaixa])
+  useEffect(() => ouvir('ambiente', atualizarFaixa), [atualizarFaixa])
 
   // Ir para uma tela empilha no histórico; as telas do menu (Clientes, Envios) recomeçam o caminho.
   const navegar = useCallback((nova: Tela) => {
@@ -94,10 +96,14 @@ export default function App() {
               duration: 20_000,
               action:
                 a.tela === 'atualizacao'
-                  ? { label: 'Baixar', onClick: () => a.url && BrowserOpenURL(a.url) }
+                  ? { label: 'Baixar', onClick: () => a.url && abrirLink(a.url) }
                   : a.tela === 'honorarios'
                     ? { label: 'Abrir Honorários', onClick: () => navegar({ nome: 'honorarios' }) }
-                    : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
+                    : a.tela === 'lancar'
+                      ? { label: 'Lançar notas', onClick: () => navegar({ nome: 'lancar', id: a.clienteId }) }
+                      : a.tela === 'configuracoes'
+                        ? { label: 'Abrir Configurações', onClick: () => navegar({ nome: 'configuracoes' }) }
+                        : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
             }),
           ),
         )
@@ -124,7 +130,7 @@ export default function App() {
       if (destino === 'bloquear') void bloquear()
       else navegar({ nome: destino } as Tela)
     }
-    const desligar = EventsOn('menu:ir', ir)
+    const desligar = ouvir('menu:ir', ir)
     const mapa: Record<string, string> = { '1': 'clientes', '2': 'envios', '3': 'historico', '4': 'honorarios', ',': 'configuracoes', l: 'bloquear' }
     const tecla = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
@@ -147,9 +153,8 @@ export default function App() {
   // o Notefy vem para a frente já no lugar certo, com o aviso do que fazer.
   useEffect(() => {
     if (!cofreAberto) return
-    return EventsOn(EVENTO_ABRIR, (a: AberturaTela) => {
-      WindowUnminimise()
-      WindowShow()
+    return ouvir<AberturaTela>(EVENTO_ABRIR, (a) => {
+      trazerJanela()
       pedirFoco({ aba: a.aba || undefined, secao: a.secao || undefined })
       const id = a.clienteId
       if (a.tela === 'cadastro' || a.tela === 'lancar' || a.tela === 'revisao' || a.tela === 'resultado') {
@@ -174,7 +179,9 @@ export default function App() {
       </div>
     )
   } else if (!estado.cofreAberto) {
-    conteudo = <TelaCofre criado={estado.cofreCriado} touchId={estado.touchId} aoAbrir={atualizar} />
+    conteudo = <TelaCofre criado={estado.cofreCriado} touchId={estado.touchId} equipe={estado.equipe} aoAbrir={atualizar} />
+  } else if (estado.pessoa?.trocarSenha) {
+    conteudo = <TrocarSenha nome={estado.pessoa.nome} aoTrocar={atualizar} aoSair={bloquear} />
   } else if (estado.primeirosPassos) {
     conteudo = <PrimeirosPassos aoConcluir={atualizar} />
   } else {
@@ -186,10 +193,11 @@ export default function App() {
   }
 
   const naAreaDoCliente = Boolean(estado?.cofreAberto) && 'id' in tela
-  const comMenu = Boolean(estado?.cofreAberto && !estado.primeirosPassos)
+  const comMenu = Boolean(estado?.cofreAberto && !estado.primeirosPassos && !estado.pessoa?.trocarSenha)
   const mac = estado?.plataforma === 'darwin'
 
   return (
+    <PessoaContexto.Provider value={estado?.pessoa ?? null}>
     <div className="flex h-svh overflow-hidden">
       {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} mac={mac} />}
       <div className={cn('flex min-w-0 flex-1 flex-col', comMenu ? 'bg-background' : 'bg-[var(--janela)]')}>
@@ -251,6 +259,7 @@ export default function App() {
       {comMenu && <PedidoAssistente />}
       <Toaster position="top-right" offset={56} />
     </div>
+    </PessoaContexto.Provider>
   )
 }
 
@@ -280,6 +289,8 @@ function ConteudoDaTela({ tela, navegar, substituir }: { tela: Tela; navegar: (t
       return <Historico key={tela.id} navegar={navegar} clienteFixo={tela.id} />
     case 'nota':
       return <DetalheNota key={tela.notaId} notaID={tela.notaId} />
+    case 'recebidas':
+      return <NotasRecebidas key={tela.id} clienteID={tela.id} />
     case 'cadastro':
       return <CadastroCliente key={tela.id ?? 'novo'} id={tela.id} aoCriar={(id) => substituir({ nome: 'cadastro', id })} />
     case 'lancar': {

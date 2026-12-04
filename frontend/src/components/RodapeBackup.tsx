@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type aplicacao } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { ouvir } from '@/lib/plataforma'
 
 // Rodapé: "Último backup: hoje 18:02" (vermelho se passar de 2 dias).
 export function RodapeBackup({ aoAbrir }: { aoAbrir: () => void }) {
@@ -18,7 +18,7 @@ export function RodapeBackup({ aoAbrir }: { aoAbrir: () => void }) {
   useEffect(() => {
     carregar()
     const t = setInterval(carregar, 60_000)
-    const desligar = EventsOn('backup', carregar)
+    const desligar = ouvir('backup', carregar)
     return () => {
       clearInterval(t)
       desligar()

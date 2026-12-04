@@ -2,6 +2,7 @@ package aplicacao
 
 import (
 	"errors"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
@@ -35,6 +36,9 @@ func (a *App) ProfissionaisDoCliente(clienteID int64) ([]ProfissionalForm, error
 
 // SalvarProfissional inclui ou altera um profissional do salão.
 func (a *App) SalvarProfissional(clienteID int64, f ProfissionalForm) ResultadoSalvar {
+	if err := a.exigir(acesso.Clientes); err != nil {
+		return ResultadoSalvar{Resultado: falha(err)}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoSalvar{Resultado: falha(err)}
 	}
@@ -66,6 +70,9 @@ func (a *App) SalvarProfissional(clienteID int64, f ProfissionalForm) ResultadoS
 
 // RemoverProfissional tira o profissional do cadastro do salão.
 func (a *App) RemoverProfissional(clienteID, id int64) Resultado {
+	if err := a.exigir(acesso.Clientes); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}

@@ -36,6 +36,10 @@ var (
 // oidCNPJ é o OtherName da ICP-Brasil com o CNPJ da pessoa jurídica titular.
 var oidCNPJ = asn1.ObjectIdentifier{2, 16, 76, 1, 3, 3}
 
+// oidCPF é o OtherName da ICP-Brasil com os dados da pessoa física titular do
+// e-CPF: data de nascimento (8 posições, DDMMAAAA) seguida do CPF (11).
+var oidCPF = asn1.ObjectIdentifier{2, 16, 76, 1, 3, 1}
+
 // oidSAN é a extensão Subject Alternative Name.
 var oidSAN = asn1.ObjectIdentifier{2, 5, 29, 17}
 
@@ -47,6 +51,8 @@ type Certificado struct {
 	Cadeia []*x509.Certificate
 	// CNPJ do titular lido do OtherName 2.16.76.1.3.3 (vazio se não houver).
 	CNPJ string
+	// CPF do titular de um e-CPF, lido do OtherName 2.16.76.1.3.1 (vazio se não houver).
+	CPF string
 }
 
 // Abrir lê o conteúdo de um .pfx/.p12 com a senha informada.
@@ -78,11 +84,23 @@ func Abrir(pfx []byte, senha string) (*Certificado, error) {
 	if !ok || !rsaKey.PublicKey.Equal(pub) {
 		return nil, ErrChaveNaoConfere
 	}
-	cnpj, err := extrairCNPJ(folha)
+	cnpj, err := extrairOtherName(folha, oidCNPJ)
 	if err != nil {
 		return nil, err
 	}
-	return &Certificado{Folha: folha, Chave: rsaKey, Cadeia: cadeia, CNPJ: cnpj}, nil
+	cpf, err := extrairOtherName(folha, oidCPF)
+	if err != nil {
+		return nil, err
+	}
+	return &Certificado{Folha: folha, Chave: rsaKey, Cadeia: cadeia, CNPJ: cnpjDe(cnpj), CPF: cpfDe(cpf)}, nil
+}
+
+// Documento do titular: o CNPJ do e-CNPJ ou, sem ele, o CPF do e-CPF.
+func (c *Certificado) Documento() string {
+	if c.CNPJ != "" {
+		return c.CNPJ
+	}
+	return c.CPF
 }
 
 // Titular é o nome (CN) do titular do certificado.
@@ -114,6 +132,9 @@ type Opcoes struct {
 	Agora time.Time
 	// ICP substitui o conjunto oficial de ACs ICP-Brasil (usado em testes).
 	ICP *icpbrasil.Conjunto
+	// AceitarECPF aceita também e-CPF (sem CNPJ). Serve para o certificado do
+	// escritório, que representa os clientes por procuração eletrônica.
+	AceitarECPF bool
 }
 
 // ErroValidacao reúne todos os itens que falharam, para a tela mostrar de uma vez.
@@ -143,6 +164,10 @@ func (c *Certificado) Validar(op Opcoes) error {
 	}
 
 	switch {
+	case c.CNPJ == "" && op.AceitarECPF && c.CPF != "":
+		// e-CPF aceito (certificado do escritório): não há CNPJ a comparar.
+	case c.CNPJ == "" && op.AceitarECPF:
+		itens = append(itens, "o certificado não traz CNPJ nem CPF (não é e-CNPJ nem e-CPF da ICP-Brasil)")
 	case c.CNPJ == "":
 		itens = append(itens, "o certificado não traz CNPJ (não é e-CNPJ da ICP-Brasil)")
 	case op.CNPJEsperado != "":
@@ -213,9 +238,10 @@ func temUsoEstendido(f *x509.Certificate, uso x509.ExtKeyUsage) bool {
 	return false
 }
 
-// extrairCNPJ procura o OtherName 2.16.76.1.3.3 no SAN. A ICP-Brasil grava o
-// CNPJ como string (PrintableString, UTF8String ou OCTET STRING).
-func extrairCNPJ(f *x509.Certificate) (string, error) {
+// extrairOtherName procura o OtherName com o OID no SAN e devolve o valor
+// sem pontuação. A ICP-Brasil grava o valor como string (PrintableString,
+// UTF8String ou OCTET STRING).
+func extrairOtherName(f *x509.Certificate, oid asn1.ObjectIdentifier) (string, error) {
 	var san []byte
 	for _, ext := range f.Extensions {
 		if ext.Id.Equal(oidSAN) {
@@ -236,7 +262,7 @@ func extrairCNPJ(f *x509.Certificate) (string, error) {
 		}
 		var tipo asn1.ObjectIdentifier
 		resto, err := asn1.Unmarshal(n.Bytes, &tipo)
-		if err != nil || !tipo.Equal(oidCNPJ) {
+		if err != nil || !tipo.Equal(oid) {
 			continue
 		}
 		var explicito, interno asn1.RawValue
@@ -246,11 +272,30 @@ func extrairCNPJ(f *x509.Certificate) (string, error) {
 		if _, err := asn1.Unmarshal(explicito.Bytes, &interno); err != nil {
 			continue
 		}
-		if cnpj := documento.Limpar(string(interno.Bytes)); len(cnpj) >= 14 {
-			return cnpj[:14], nil
-		}
+		return documento.Limpar(string(interno.Bytes)), nil
 	}
 	return "", nil
+}
+
+// cnpjDe: o CNPJ são as 14 primeiras posições do OtherName 2.16.76.1.3.3.
+func cnpjDe(v string) string {
+	if len(v) >= 14 {
+		return v[:14]
+	}
+	return ""
+}
+
+// cpfDe: no OtherName 2.16.76.1.3.1 o CPF vem depois da data de nascimento
+// (posições 9 a 19). CPF zerado (titular sem CPF) conta como ausente.
+func cpfDe(v string) string {
+	if len(v) < 19 {
+		return ""
+	}
+	cpf := v[8:19]
+	if strings.Trim(cpf, "0") == "" {
+		return ""
+	}
+	return cpf
 }
 
 func dataBR(t time.Time) string { return t.Format("02/01/2006") }

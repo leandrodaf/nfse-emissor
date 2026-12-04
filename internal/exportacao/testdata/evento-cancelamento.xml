@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Evento de cancelamento fictício (leiaute evento v1.01), para os testes. -->
+<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
+  <infEvento Id="EVT35503082211222333000181000000000004226110000000017101101001">
+    <verAplic>SefinNac_Pre_1.4.0</verAplic>
+    <ambGer>2</ambGer>
+    <nSeqEvento>1</nSeqEvento>
+    <dhProc>2026-12-03T09:15:00-03:00</dhProc>
+    <nDFSe>43</nDFSe>
+    <pedRegEvento versao="1.01">
+      <infPedReg Id="PRE35503082211222333000181000000000004226110000000017101101">
+        <tpAmb>2</tpAmb>
+        <verAplic>nfse-emissor 1.0</verAplic>
+        <dhEvento>2026-12-03T09:14:30-03:00</dhEvento>
+      </infPedReg>
+    </pedRegEvento>
+  </infEvento>
+</evento>

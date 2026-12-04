@@ -147,3 +147,29 @@ func TestCadeiaComIntermediariaForaDoPFX(t *testing.T) {
 		t.Fatalf("Validar: %v", err)
 	}
 }
+
+func TestECPFSoComAceitarECPF(t *testing.T) {
+	c := certteste.Nova(t, certteste.Opcoes{CPF: "52998224725", Nome: "MARIA CONTADORA"})
+	a, err := cert.Abrir(c.PFX, certteste.Senha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.CPF != "52998224725" || a.CNPJ != "" || a.Documento() != "52998224725" {
+		t.Fatalf("CPF = %q, CNPJ = %q", a.CPF, a.CNPJ)
+	}
+	// Para emitir pelo próprio cliente continua exigindo e-CNPJ.
+	if err := a.Validar(cert.Opcoes{ICP: c.ICP}); err == nil || !strings.Contains(err.Error(), "não traz CNPJ") {
+		t.Fatalf("e-CPF sem AceitarECPF: %v", err)
+	}
+	if err := a.Validar(cert.Opcoes{ICP: c.ICP, AceitarECPF: true}); err != nil {
+		t.Fatalf("e-CPF do escritório: %v", err)
+	}
+	sem := certteste.Nova(t, certteste.Opcoes{SemCNPJ: true})
+	b, err := cert.Abrir(sem.PFX, certteste.Senha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Validar(cert.Opcoes{ICP: sem.ICP, AceitarECPF: true}); err == nil || !strings.Contains(err.Error(), "nem CPF") {
+		t.Fatalf("sem CNPJ e sem CPF: %v", err)
+	}
+}

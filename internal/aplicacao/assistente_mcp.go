@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,8 +93,8 @@ func novoServidorMCP(a *App) *servidorMCP {
 
 // Ferramentas por nível (o assistente só enxerga as do seu nível).
 var (
-	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas"}
-	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila"}
+	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes"}
+	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "gerar_recorrentes"}
 	ferramentasEmitir   = []string{"emitir_notas", "acompanhar_pedido"}
 )
 
@@ -107,9 +108,11 @@ func (s *servidorMCP) aplicarNivel(nivel string) {
 	}
 	s.srv.RemoveTools(slices.Concat(ferramentasConsulta, ferramentasGuia, ferramentasLancar, ferramentasEmitir, ferramentasConfigurar)...)
 	s.registrarConsulta()
+	s.registrarRecorrentesConsulta()
 	s.registrarGuia()
 	if nivelAtinge(nivel, NivelLancar) {
 		s.registrarLancamento()
+		s.registrarRecorrentesLancar()
 	}
 	if nivelAtinge(nivel, NivelEmitir) {
 		s.registrarEmissao()
@@ -184,8 +187,8 @@ func (s *servidorMCP) registrar(req *mcp.CallToolRequest, acao, detalhe string, 
 }
 
 // usuarioAuditoria: quem aparece no registro de uso.
-func usuarioAuditoria(req *mcp.CallToolRequest) string {
-	return usuarioDoSistema() + " via " + nomeAssistente(req)
+func (a *App) usuarioAuditoria(req *mcp.CallToolRequest) string {
+	return a.nomeDeQuem() + " via " + nomeAssistente(req)
 }
 
 // pronto + nível + ritmo.
@@ -199,10 +202,27 @@ func (s *servidorMCP) conferir(nivelMinimo string, escreve bool) error {
 	if !nivelAtinge(s.nivelAtual(), nivelMinimo) {
 		return fmt.Errorf("o assistente não tem permissão para isso (nível atual: %s); a contadora muda em Configurações → Assistente de IA", s.nivelAtual())
 	}
+	// O assistente age em nome de quem entrou no Notefy: nunca pode mais que essa pessoa.
+	if err := s.app.exigir(permissaoDoNivel(nivelMinimo)); err != nil {
+		return err
+	}
 	if escreve && !s.ritmo.Allow() {
 		return errors.New("muitas ações seguidas: espere alguns segundos")
 	}
 	return nil
+}
+
+// permissaoDoNivel: o que a pessoa da sessão precisa poder para cada nível do assistente.
+func permissaoDoNivel(nivel string) acesso.Permissao {
+	switch nivel {
+	case NivelLancar:
+		return acesso.Lancar
+	case NivelEmitir:
+		return acesso.Emitir
+	case NivelConfigurar:
+		return acesso.Configurar
+	}
+	return acesso.Ver
 }
 
 func bool_(b bool) *bool { return &b }
@@ -458,6 +478,8 @@ type itemRevisaoIA struct {
 	Bloqueios []string     `json:"bloqueios"`
 	Perguntas []perguntaIA `json:"perguntas"`
 	Avisos    []string     `json:"avisos"`
+	// Recorrente: gerada de um modelo recorrente ("recorrente: Aluguel").
+	Recorrente string `json:"recorrente,omitempty"`
 }
 
 type revisaoIA struct {
@@ -487,7 +509,8 @@ func (s *servidorMCP) revisaoIA(clienteID int64, req *mcp.CallToolRequest) (*rev
 	for _, it := range itens {
 		x := itemRevisaoIA{NotaID: it.nota.ID, Data: it.tela.Nota.DataServico, Valor: it.tela.Nota.ValorExibicao,
 			Servico: it.tela.Nota.Servico, Tomador: it.tela.Nota.TomadorNome, Documento: it.tela.Nota.TomadorDoc,
-			Situacao: it.tela.Situacao, Bloqueios: it.tela.Bloqueios, Avisos: it.tela.Avisos, Perguntas: []perguntaIA{}}
+			Situacao: it.tela.Situacao, Bloqueios: it.tela.Bloqueios, Avisos: it.tela.Avisos, Perguntas: []perguntaIA{},
+			Recorrente: it.tela.Nota.Recorrente}
 		for _, p := range it.tela.Perguntas {
 			x.Perguntas = append(x.Perguntas, perguntaIA{Chave: p.Chave, Texto: p.Texto, Respondida: p.Respondida})
 			if !p.Respondida {
@@ -647,13 +670,13 @@ func (s *servidorMCP) registrarLancamento() {
 				return nil, nil, errors.New("nenhuma nota foi gravada. Corrija (perguntando à contadora o que faltar) e mande o lote inteiro de novo:\n" + strings.Join(erros, "\n"))
 			}
 			ids := make([]int64, 0, len(prontas))
-			usuario := usuarioAuditoria(req)
+			usuario := a.usuarioAuditoria(req)
 			for i, n := range prontas {
 				if err := a.banco.SalvarNota(a.ctx, n); err != nil {
 					return nil, nil, fmt.Errorf("gravar a nota %d: %w (as anteriores ficaram em rascunho: %v)", i+1, err, ids)
 				}
 				ids = append(ids, n.ID)
-				_ = a.banco.Auditar(a.ctx, usuario, "Rascunho lançado pelo assistente de IA", in.ClienteID, n.ID, limitar(trechos[i], 300))
+				_ = a.auditar(a.ctx, usuario, "Rascunho lançado pelo assistente de IA", in.ClienteID, n.ID, limitar(trechos[i], 300))
 			}
 			s.mu.Lock()
 			s.lotes[chave] = loteLancado{clienteID: in.ClienteID, ids: ids, quando: time.Now()}
@@ -706,7 +729,7 @@ func (s *servidorMCP) registrarLancamento() {
 			if err := a.banco.SalvarNota(a.ctx, n); err != nil {
 				return nil, nil, err
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Rascunho corrigido pelo assistente de IA", in.ClienteID, in.NotaID, limitar(in.Motivo, 300))
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Rascunho corrigido pelo assistente de IA", in.ClienteID, in.NotaID, limitar(in.Motivo, 300))
 			r, err := s.revisaoIA(in.ClienteID, req)
 			if err != nil {
 				return nil, nil, err
@@ -727,7 +750,7 @@ func (s *servidorMCP) registrarLancamento() {
 			if r := a.RemoverNota(in.ClienteID, in.NotaID); !r.OK {
 				return nil, nil, errors.New(r.Erro)
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Rascunho removido pelo assistente de IA", in.ClienteID, in.NotaID, limitar(in.Motivo, 300))
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Rascunho removido pelo assistente de IA", in.ClienteID, in.NotaID, limitar(in.Motivo, 300))
 			s.registrar(req, "Removeu rascunho", fmt.Sprintf("nota %d: %s", in.NotaID, in.Motivo), true)
 			return nil, map[string]any{"ok": true}, nil
 		})
@@ -770,7 +793,7 @@ func (s *servidorMCP) registrarLancamento() {
 			} else if utf8.RuneCountInString(palavras) < 2 {
 				return nil, nil, errors.New("pergunte à contadora e cite em palavras_da_contadora o que ela respondeu")
 			}
-			if err := a.banco.Confirmar(a.ctx, in.NotaID, in.Chave, texto, usuarioAuditoria(req)+` — contadora: "`+limitar(palavras, 200)+`"`); err != nil {
+			if err := a.banco.Confirmar(a.ctx, in.NotaID, in.Chave, texto, a.usuarioAuditoria(req)+` — contadora: "`+limitar(palavras, 200)+`"`); err != nil {
 				return nil, nil, err
 			}
 			s.registrar(req, "Confirmou pergunta", texto+` — "`+palavras+`"`, true)
@@ -790,7 +813,7 @@ func (s *servidorMCP) registrarLancamento() {
 			if r := a.PausarFila(); !r.OK {
 				return nil, nil, errors.New(r.Erro)
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Fila pausada pelo assistente de IA", 0, 0, "")
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Fila pausada pelo assistente de IA", 0, 0, "")
 			s.registrar(req, "Pausou a fila", "", true)
 			return nil, map[string]any{"ok": true}, nil
 		})
@@ -804,7 +827,7 @@ func (s *servidorMCP) registrarLancamento() {
 			if r := a.RetomarFila(); !r.OK {
 				return nil, nil, errors.New(r.Erro)
 			}
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Fila retomada pelo assistente de IA", 0, 0, "")
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Fila retomada pelo assistente de IA", 0, 0, "")
 			s.registrar(req, "Retomou a fila", "", true)
 			return nil, map[string]any{"ok": true}, nil
 		})
@@ -934,7 +957,7 @@ func (s *servidorMCP) registrarEmissao() {
 			}
 
 			if modo == EmissaoNoChat {
-				usuario := usuarioAuditoria(req)
+				usuario := a.usuarioAuditoria(req)
 				if clienteSabePerguntar(req) {
 					res, err := req.Session.Elicit(ctx, &mcp.ElicitParams{
 						Message: "Notefy: " + resumo + "\n\nPara confirmar, digite a quantidade de notas.",
@@ -971,7 +994,7 @@ func (s *servidorMCP) registrarEmissao() {
 			p := a.criarPedido(PedidoEmissao{Tipo: PedidoDeEmissao, ClienteID: in.ClienteID, Cliente: cli.RazaoSocial, Assistente: nomeAssistente(req),
 				Ambiente: info, Notas: linhas, Quantidade: len(ids), Total: formato.Reais(total), Motivo: motivo,
 				Confirmacao: resumo, ExigeDigitar: cli.Ambiente == ambiente.Producao}, codigo)
-			_ = a.banco.Auditar(a.ctx, usuarioAuditoria(req), "Assistente de IA pediu emissão (aguardando confirmação no app)", in.ClienteID, 0,
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Assistente de IA pediu emissão (aguardando confirmação no app)", in.ClienteID, 0,
 				resumo+` — contadora: "`+limitar(in.Palavras, 200)+`"`)
 			s.registrar(req, "Pediu emissão (janela no app)", resumo, true)
 			return s.esperarPedido(ctx, p)

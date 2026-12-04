@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,6 +201,9 @@ func (a *App) Backup() (*TelaBackup, error) {
 
 // EscolherPastaBackup abre o seletor de pasta do sistema ("" se cancelou).
 func (a *App) EscolherPastaBackup() string {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return ""
+	}
 	if a.cfg.EscolherPasta == nil {
 		return ""
 	}
@@ -214,6 +218,9 @@ func (a *App) EscolherPastaBackup() string {
 // Senha em branco mantém a atual (troca só da pasta).
 // destino: "pasta" ou "drive" (Google Drive da conta conectada).
 func (a *App) ConfigurarBackup(senha, confirmacao, destino, pasta string) Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -271,7 +278,7 @@ func (a *App) ConfigurarBackup(senha, confirmacao, destino, pasta string) Result
 		return falha(err)
 	}
 	if d, err := a.destinoBackup(ctx); err == nil && d != nil {
-		_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Backup configurado", 0, 0, d.Nome())
+		_ = a.auditar(ctx, a.nomeDeQuem(), "Backup configurado", 0, 0, d.Nome())
 	}
 	if err := a.fazerBackup(ctx); err != nil {
 		return falha(fmt.Errorf("configurado, mas a primeira cópia falhou: %w", err))
@@ -281,6 +288,9 @@ func (a *App) ConfigurarBackup(senha, confirmacao, destino, pasta string) Result
 
 // FazerBackupAgora faz uma cópia na hora.
 func (a *App) FazerBackupAgora() Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -333,10 +343,14 @@ func (a *App) fazerBackup(ctx context.Context) error {
 	if err != nil {
 		return falhar(err)
 	}
+	equipe, err := a.cfg.Cofre.ExportarSegredoEquipe()
+	if err != nil {
+		return falhar(err)
+	}
 	clientes, notas, _ := a.banco.Contagens(ctx)
 	agora := a.cfg.Agora()
 	arq, err := backup.Selar(ch, backup.Cabecalho{Criado: agora, App: "nfse-emissor " + a.cfg.Versao, Perfil: a.cfg.Perfil,
-		Clientes: clientes, Notas: notas}, backup.Conteudo{Banco: banco, Cofre: emb})
+		Clientes: clientes, Notas: notas}, backup.Conteudo{Banco: banco, Cofre: emb, Equipe: equipe})
 	if err != nil {
 		return falhar(err)
 	}
@@ -581,6 +595,11 @@ func (a *App) RestaurarBackup(arquivoB64, senhaBackup, senhaMestra string) Resul
 	if err := a.cfg.Cofre.ImportarEmbrulho(conteudo.Cofre); err != nil {
 		return falha(err)
 	}
+	if len(conteudo.Equipe) > 0 {
+		if err := a.cfg.Cofre.ImportarSegredoEquipe(conteudo.Equipe); err != nil {
+			return falha(err)
+		}
+	}
 	_ = a.banco.DefinirConfiguracao(a.ctx, cfgReconciliar, "sim")
 	_ = a.banco.DefinirConfiguracao(a.ctx, cfgSerieTrocada, "nao")
 	// Restaurou aqui: este passa a ser o computador que emite (o outro para).
@@ -589,7 +608,7 @@ func (a *App) RestaurarBackup(arquivoB64, senhaBackup, senhaMestra string) Resul
 			_ = a.marcarAtivo(a.ctx, dest, meu)
 		}
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Backup restaurado", 0, 0, "")
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Backup restaurado", 0, 0, "")
 	return a.AbrirCofre(senhaMestra)
 }
 
@@ -639,7 +658,7 @@ func (a *App) reconciliar(ctx context.Context) error {
 	}
 	for i := range clis {
 		cli := &clis[i]
-		c, err := a.abrirCertificado(ctx, cli.ID)
+		c, err := a.certificadoParaGoverno(ctx, cli.ID)
 		if err != nil {
 			continue // sem certificado não emite; nada a conferir agora
 		}
@@ -684,7 +703,7 @@ func (a *App) reconciliar(ctx context.Context) error {
 			if len(falhas) > 0 {
 				detalhe += ". Não deu para trazer: " + strings.Join(falhas, "; ")
 			}
-			_ = a.banco.Auditar(ctx, "sistema", "Numeração conferida depois da restauração", cli.ID, 0, detalhe)
+			_ = a.auditar(ctx, "sistema", "Numeração conferida depois da restauração", cli.ID, 0, detalhe)
 		}
 	}
 	// Série própria deste computador (spec: "cada instalação usa uma série de
@@ -702,7 +721,7 @@ func (a *App) reconciliar(ctx context.Context) error {
 		if err := a.banco.DefinirSerie(ctx, cli.ID, nova); err != nil {
 			return err
 		}
-		_ = a.banco.Auditar(ctx, "sistema", "Série própria deste computador", cli.ID, 0,
+		_ = a.auditar(ctx, "sistema", "Série própria deste computador", cli.ID, 0,
 			fmt.Sprintf("série %d → %d depois da restauração (o outro computador segue na série %d; os números não colidem)",
 				cli.Serie, nova, cli.Serie))
 	}

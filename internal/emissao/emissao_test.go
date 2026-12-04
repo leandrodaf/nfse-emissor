@@ -48,8 +48,9 @@ func TestPrepararNotaDeMEEPP(t *testing.T) {
 	}
 }
 
-// Com IBS/CBS no serviço, a DPS assinada leva o grupo no leiaute do ambiente e
-// passa na conferência (assinatura + XSD) dos dois ambientes.
+// Com IBS/CBS no serviço, a DPS assinada leva o grupo no leiaute que o
+// ambiente aceita na data (a produção passa à NT 009 em 07/12/2026) e passa
+// na conferência (assinatura + XSD do mesmo leiaute).
 func TestPrepararComIBSCBS(t *testing.T) {
 	cad := certteste.Nova(t, certteste.Opcoes{})
 	c, err := cert.Abrir(cad.PFX, certteste.Senha)
@@ -58,21 +59,30 @@ func TestPrepararComIBSCBS(t *testing.T) {
 	}
 	sv := clientes.Servico{CodigoTributacaoNacional: "060101", CodigoNBS: "126021000", Descricao: "Corte",
 		CIndOp: "030101", CST: "000", CClassTrib: "000001"}
-	agora := time.Now()
-	n := notas.Nota{DataServico: notas.Dia(agora), Valor: 8500}
-	quer := map[ambiente.Ambiente]string{
-		ambiente.ProducaoRestrita: "<IBSCBS><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>",
-		ambiente.Producao:         "<IBSCBS><finNFSe>0</finNFSe><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS>",
+	nt009 := "<indDest>0</indDest><serv>"
+	nt009IBSCBS := "<IBSCBS><cIndOp>030101</cIndOp><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>"
+	casos := []struct {
+		amb    ambiente.Ambiente
+		agora  time.Time
+		trecho []string
+	}{
+		{ambiente.ProducaoRestrita, time.Date(2026, 11, 20, 10, 0, 0, 0, dps.FusoBrasilia), []string{nt009, nt009IBSCBS}},
+		{ambiente.Producao, time.Date(2026, 11, 20, 10, 0, 0, 0, dps.FusoBrasilia),
+			[]string{"<IBSCBS><finNFSe>0</finNFSe><cIndOp>030101</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS>"}},
+		{ambiente.Producao, time.Date(2026, 12, 7, 10, 0, 0, 0, dps.FusoBrasilia), []string{nt009, nt009IBSCBS}},
 	}
-	for amb, trecho := range quer {
+	for _, k := range casos {
 		cli := clientes.Cliente{CNPJ: "11222333000181", RazaoSocial: "Studio", Municipio: "3513801", Regime: dps.MEI,
-			Serie: 1, Ambiente: amb}
-		_, xml, err := Preparar(DPS(Entrada{Cliente: cli, Servico: sv, Nota: n, Numero: 1, Agora: agora, VersaoAplicativo: "teste"}), c)
+			Serie: 1, Ambiente: k.amb}
+		n := notas.Nota{DataServico: notas.Dia(k.agora), Valor: 8500}
+		_, xml, err := Preparar(DPS(Entrada{Cliente: cli, Servico: sv, Nota: n, Numero: 1, Agora: k.agora, VersaoAplicativo: "teste"}), c)
 		if err != nil {
-			t.Fatalf("%v: %v", amb, err)
+			t.Fatalf("%v em %s: %v", k.amb, k.agora.Format("02/01"), err)
 		}
-		if !strings.Contains(string(xml), trecho) {
-			t.Errorf("%v: XML sem o grupo IBSCBS esperado:\n%s", amb, xml)
+		for _, tr := range k.trecho {
+			if !strings.Contains(string(xml), tr) {
+				t.Errorf("%v em %s: XML sem %s:\n%s", k.amb, k.agora.Format("02/01"), tr, xml)
+			}
 		}
 	}
 }

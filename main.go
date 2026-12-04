@@ -24,6 +24,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/certdev"
 	"github.com/leandrodaf/nfse-emissor/internal/conexao"
+	"github.com/leandrodaf/nfse-emissor/internal/edicao"
 	"github.com/leandrodaf/nfse-emissor/internal/email"
 	"github.com/leandrodaf/nfse-emissor/internal/google"
 	"github.com/leandrodaf/nfse-emissor/internal/simulador"
@@ -68,10 +69,9 @@ func main() {
 			ClientID:     primeiroNaoVazio(os.Getenv("NFSE_EMISSOR_GOOGLE_CLIENT_ID"), googleClientID),
 			ClientSecret: primeiroNaoVazio(os.Getenv("NFSE_EMISSOR_GOOGLE_CLIENT_SECRET"), googleClientSecret),
 		},
-		// Aviso de versão nova: lê a última release pública do app no GitHub.
-		UltimaVersao: func(ctx context.Context) (atualizacao.Release, error) {
-			return atualizacao.Ultima(ctx, nil, atualizacao.URLPadrao)
-		},
+		// Edição da loja (-tags loja): a loja atualiza e o assistente não
+		// escreve na configuração de outros apps (docs/lojas.md).
+		Loja: edicao.Loja,
 		// Login do Google no navegador padrão do sistema.
 		AbrirNavegador: func(url string) error {
 			if ctxJanela == nil {
@@ -95,13 +95,22 @@ func main() {
 			return caminho, os.WriteFile(caminho, conteudo, 0o644)
 		},
 	}
-	if perfil == "dev" {
+	// Aviso de versão nova: lê a última release pública do app no GitHub.
+	// Na edição da loja não existe (quem atualiza é a loja).
+	if !edicao.Loja {
+		cfg.UltimaVersao = func(ctx context.Context) (atualizacao.Release, error) {
+			return atualizacao.Ultima(ctx, nil, atualizacao.URLPadrao)
+		}
+	}
+	// "dev" e "dev-<nome>" são de desenvolvimento: cada nome tem banco e cofre
+	// próprios (ex.: dev-conferencia para conferir telas sem tocar no dev).
+	if perfil == "dev" || strings.HasPrefix(perfil, "dev-") {
 		if err := configurarDesenvolvimento(&cfg); err != nil {
 			println("Erro no perfil dev:", err.Error())
 			os.Exit(2)
 		}
 	} else if os.Getenv("NFSE_EMISSOR_SIMULAR") != "" {
-		println("NFSE_EMISSOR_SIMULAR só vale com NFSE_EMISSOR_PERFIL=dev")
+		println("NFSE_EMISSOR_SIMULAR só vale com NFSE_EMISSOR_PERFIL=dev (ou dev-<nome>)")
 		os.Exit(2)
 	}
 	app := aplicacao.Nova(cfg)
@@ -134,7 +143,7 @@ func main() {
 			WindowIsTranslucent:  true,
 			About: &mac.AboutInfo{
 				Title:   aplicacao.NomeApp,
-				Message: "Versão " + Versao + "\nEmissão de NFS-e pelo Sistema Nacional.\n\nCriado por " + aplicacao.Autor + "\n" + aplicacao.AutorURL,
+				Message: "Versão " + Versao + rotuloEdicao() + "\nEmissão de NFS-e pelo Sistema Nacional.\n\nCriado por " + aplicacao.Autor + "\n" + aplicacao.AutorURL,
 			},
 		},
 		// Windows 11: material Mica (o equivalente ao vidro do Mac) e tema do sistema.
@@ -205,6 +214,14 @@ func configurarDesenvolvimento(cfg *aplicacao.Config) error {
 		}
 	}
 	return nil
+}
+
+// rotuloEdicao: " (Edição da loja)" na janela Sobre do Mac; "" fora da loja.
+func rotuloEdicao() string {
+	if n := edicao.Nome(); n != "" {
+		return " (" + n + ")"
+	}
+	return ""
 }
 
 func primeiroNaoVazio(v ...string) string {

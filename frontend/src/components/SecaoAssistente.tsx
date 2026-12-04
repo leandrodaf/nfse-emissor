@@ -187,7 +187,11 @@ export function SecaoAssistente() {
               <div className="flex items-center gap-2 text-sm font-medium">
                 <PlugZap className="size-4" /> Conectar um assistente
               </div>
-              <p className="text-muted-foreground text-xs">Um clique: o Notefy escreve a configuração do assistente (guardando uma cópia da original). Depois é só reabrir o app dele.</p>
+              <p className="text-muted-foreground text-xs">
+                {tela.loja
+                  ? 'Escolha o assistente e siga os passos: você cola o trecho na configuração dele (nesta edição, o Notefy não mexe em outros apps). Depois é só reabrir o app dele.'
+                  : 'Um clique: o Notefy escreve a configuração do assistente (guardando uma cópia da original). Depois é só reabrir o app dele.'}
+              </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {tela.apps.map((ap) => (
                   <CartaoApp key={ap.chave} app={ap} aoConectar={() => conectar(ap)} aoDesconectar={() => desconectarApp(ap)} />
@@ -261,6 +265,7 @@ export function SecaoAssistente() {
 
 function CartaoApp({ app, aoConectar, aoDesconectar }: { app: aplicacao.AppAssistente; aoConectar: () => void; aoDesconectar: () => void }) {
   const [ocupado, setOcupado] = useState(false)
+  if (app.manual) return <CartaoAppManual app={app} manual={app.manual} />
   const rodar = async (fn: () => void | Promise<void>) => {
     setOcupado(true)
     try {
@@ -297,6 +302,48 @@ function CartaoApp({ app, aoConectar, aoDesconectar }: { app: aplicacao.AppAssis
           </Button>
         )}
       </div>
+    </div>
+  )
+}
+
+// Edição da loja: o Notefy não escreve na configuração do assistente; mostra o
+// trecho exato, o arquivo e os passos para a pessoa colar.
+function CartaoAppManual({ app, manual }: { app: aplicacao.AppAssistente; manual: aplicacao.ConexaoManual }) {
+  const [aberto, setAberto] = useState(false)
+  return (
+    <div className={cn('grid content-start gap-2 rounded-lg border p-3', aberto && 'sm:col-span-2')}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-medium">{app.nome}</span>
+        {app.testado && (
+          <Badge className="gap-1 bg-emerald-600">
+            <Check className="size-3" /> Funcionando
+          </Badge>
+        )}
+      </div>
+      <p className="text-muted-foreground text-xs">{app.testado ? `Falou com o Notefy ${app.testado}.` : app.descricao}</p>
+      {!aberto ? (
+        <div className="flex gap-2">
+          <Button size="sm" variant={app.testado ? 'outline' : 'default'} onClick={() => setAberto(true)}>
+            <PlugZap /> Como conectar
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-2">
+          <ol className="list-decimal space-y-1 pl-5 text-xs">
+            {manual.passos.map((p, i) => (
+              <li key={i}>{p}</li>
+            ))}
+          </ol>
+          {manual.arquivo && <Copiavel rotulo="Arquivo" texto={manual.arquivo} />}
+          <Copiavel rotulo={manual.formato === 'comando' ? 'Comando' : 'Trecho para colar'} texto={manual.trecho} bloco />
+          <p className="text-muted-foreground text-xs">{manual.remover}</p>
+          <div>
+            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setAberto(false)}>
+              Fechar
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

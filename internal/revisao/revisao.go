@@ -140,6 +140,23 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 			}
 		}
 	}
+	// IBS/CBS obrigatório para o Simples Nacional (MEI e ME/EPP) pela
+	// competência: Ato Conjunto RFB/CGIBS nº 7/2026. Sem o grupo, a Sefin
+	// recusa a DPS (regra E0855 do leiaute).
+	if temServico && !servico.TemIBSCBS() && !n.DataServico.IsZero() {
+		desde := rtc.ObrigatorioSimplesDesde(servico.CodigoTributacaoNacional)
+		switch {
+		case !n.DataServico.Before(desde):
+			bloqueia("ibscbs_obrigatorio", fmt.Sprintf("Desde a competência de %s, a nota do Simples Nacional precisa "+
+				"do IBS/CBS (Ato Conjunto RFB/CGIBS nº 7/2026), e o serviço %s não tem indicador de operação, CST e "+
+				"classificação tributária. Preencha no cadastro do serviço (Sugerir pela tabela oficial)",
+				formato.Data(desde), servico.Apelido))
+		case !n.DataServico.Before(rtc.SimplesObrigatorioGeral):
+			avisosIBSCBS = append(avisosIBSCBS, fmt.Sprintf("O serviço %s ainda não tem IBS/CBS. Para este código de "+
+				"serviço, o Simples Nacional precisa dele a partir da competência de %s (Ato Conjunto RFB/CGIBS nº 7/2026)",
+				servico.Apelido, formato.Data(desde)))
+		}
+	}
 
 	// Salão-parceiro: o profissional da nota tem de estar cadastrado.
 	if n.ProfissionalCNPJ != "" {
@@ -256,8 +273,19 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 	for _, msg := range avisosIBSCBS {
 		avisa("ibscbs", msg)
 	}
+	if (primeiraDoLote || len(c.Lote) == 0) && c.Cliente.Regime == dps.MEEPP && !c.Agora.Before(SimplesNT009NaProducao) {
+		avisa("nt009_simples", "Desde 24/12/2026 (release 4 da NT 009), a Sefin pede da ME/EPP do Simples "+
+			"o regime de apuração do IBS/CBS e o código da atividade no Simples. O governo ainda não publicou o "+
+			"esquema XSD dessa release e o Notefy ainda não envia esses campos: se a nota voltar recusada por "+
+			"falta deles, aguarde a atualização do app")
+	}
 	return v
 }
+
+// SimplesNT009NaProducao: entrada da release 4 da NT 009 (evoluções para o
+// Simples Nacional, item 2.4: regApIBSCBSSN e cAtvSN obrigatórios para ME/EPP)
+// na produção e na produção restrita, pelo cronograma da SE/CGNFS-e.
+var SimplesNT009NaProducao = time.Date(2026, 12, 24, 0, 0, 0, 0, dps.FusoBrasilia)
 
 // SituacaoDe calcula a cor da nota, considerando as perguntas já respondidas.
 func SituacaoDe(v []Verificacao, respondidas map[string]bool) Situacao {

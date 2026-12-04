@@ -87,6 +87,9 @@ type Cabecalho struct {
 type Conteudo struct {
 	Banco []byte // arquivo SQLite (cópia consistente)
 	Cofre []byte // chave do cofre embrulhada pela senha mestra
+	// Equipe: segredo da equipe (senhas de cada pessoa). Vazio em backups
+	// antigos ou sem equipe: depois de restaurar, o administrador redefine as senhas.
+	Equipe []byte
 }
 
 // Selar monta o arquivo de backup cifrado.
@@ -96,7 +99,10 @@ func Selar(ch *Chave, cab Cabecalho, c Conteudo) ([]byte, error) {
 	for _, f := range []struct {
 		nome  string
 		dados []byte
-	}{{"nfse.db", c.Banco}, {"cofre.json", c.Cofre}} {
+	}{{"nfse.db", c.Banco}, {"cofre.json", c.Cofre}, {"equipe.bin", c.Equipe}} {
+		if f.nome == "equipe.bin" && len(f.dados) == 0 {
+			continue
+		}
 		fw, err := w.Create(f.nome)
 		if err != nil {
 			return nil, err
@@ -179,6 +185,8 @@ func AbrirComChave(chave []byte, b []byte) (*Conteudo, *Cabecalho, error) {
 			c.Banco = dados
 		case "cofre.json":
 			c.Cofre = dados
+		case "equipe.bin":
+			c.Equipe = dados
 		}
 	}
 	if len(c.Banco) == 0 || len(c.Cofre) == 0 {

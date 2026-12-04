@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"os/user"
 	"slices"
 	"strconv"
@@ -45,7 +46,8 @@ func (a *App) iniciarFila() {
 		MaxClientes:      a.enviosSimultaneos(a.ctx),
 		Bloqueio:         a.bloqueioDeComputador,
 		Banco:            a.banco,
-		Certificado:      a.abrirCertificado,
+		Certificado:      a.certificadoParaGoverno,
+		QualCertificado:  a.qualCertificado,
 		Sefin:            a.clienteSefin,
 		VersaoAplicativo: "nfse-emissor " + a.cfg.Versao,
 		Agora:            a.cfg.Agora,
@@ -154,11 +156,17 @@ func (a *App) SituacaoDaFila() (SituacaoFila, error) {
 
 // PausarFila pausa os envios (o que está saindo termina).
 func (a *App) PausarFila() Resultado {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return falha(err)
+	}
 	return a.comFila(func(f *fila.Fila) error { return f.Pausar(a.ctx) })
 }
 
 // RetomarFila retoma os envios.
 func (a *App) RetomarFila() Resultado {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return falha(err)
+	}
 	return a.comFila(func(f *fila.Fila) error { return f.Retomar(a.ctx) })
 }
 
@@ -199,6 +207,8 @@ type NotaLinha struct {
 	Origem        string `json:"origem"`
 	Mensagem      string `json:"mensagem"`
 	Numerada      bool   `json:"numerada"`
+	// Recorrente: gerada de um modelo recorrente ("recorrente: Aluguel"); vazio = lançada à mão.
+	Recorrente string `json:"recorrente"`
 }
 
 // TelaLancamento traz o que a tela de lançamento precisa.
@@ -228,6 +238,8 @@ type OpcaoCompetencia struct {
 	Valor      string `json:"valor"` // AAAA-MM
 	Rotulo     string `json:"rotulo"`
 	DataPadrao string `json:"dataPadrao"` // dd/mm/aaaa
+	// Recorrentes: texto do botão "Gerar recorrentes de <mês>" (vazio = nenhum modelo no mês).
+	Recorrentes string `json:"recorrentes"`
 }
 
 // competencias: o mês atual e os dois anteriores.
@@ -268,6 +280,7 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 		Rascunhos: make([]NotaLinha, 0, len(rascunhos)), NovaLinha: a.linhaNova(),
 		Ambiente: a.infoAmbiente(cli.Ambiente), Faixa: a.contadorFaixa(clienteID), Competencias: a.competencias(),
 	}
+	a.rotuloRecorrentes(ctx, clienteID, t.Competencias)
 	t.Profissionais = []Opcao{}
 	if cli.SalaoParceiro {
 		if profs, err := a.banco.Profissionais(ctx, clienteID); err == nil {
@@ -291,6 +304,9 @@ func (a *App) linhaNova() NotaLinha {
 
 // SalvarNota grava um rascunho (nova linha ou edição).
 func (a *App) SalvarNota(clienteID int64, l NotaLinha) ResultadoSalvar {
+	if err := a.exigir(acesso.Lancar); err != nil {
+		return ResultadoSalvar{Resultado: falha(err)}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoSalvar{Resultado: falha(err)}
 	}
@@ -314,6 +330,9 @@ func (a *App) SalvarNota(clienteID int64, l NotaLinha) ResultadoSalvar {
 
 // RemoverNota apaga um rascunho ainda sem número.
 func (a *App) RemoverNota(clienteID, notaID int64) Resultado {
+	if err := a.exigir(acesso.Lancar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -336,6 +355,9 @@ type ResultadoImportacao struct {
 // ColarDoExcel cria rascunhos a partir de um trecho copiado do Excel.
 // dataPadrao (dd/mm/aaaa) vale para linhas sem data.
 func (a *App) ColarDoExcel(clienteID int64, texto, dataPadrao string) ResultadoImportacao {
+	if err := a.exigir(acesso.Lancar); err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoImportacao{Erro: err.Error()}
 	}
@@ -378,6 +400,9 @@ type PreviaImportacao struct {
 
 // PreverImportacao lê o CSV sem gravar e mostra as 3 primeiras linhas interpretadas.
 func (a *App) PreverImportacao(clienteID int64, arquivoBase64 string) PreviaImportacao {
+	if err := a.exigir(acesso.Lancar); err != nil {
+		return PreviaImportacao{Erro: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return PreviaImportacao{Erro: err.Error()}
 	}
@@ -407,6 +432,9 @@ func (a *App) PreverImportacao(clienteID int64, arquivoBase64 string) PreviaImpo
 
 // ConfirmarImportacao grava as notas do CSV. O mesmo arquivo não entra duas vezes.
 func (a *App) ConfirmarImportacao(clienteID int64, nomeArquivo, arquivoBase64 string) ResultadoImportacao {
+	if err := a.exigir(acesso.Lancar); err != nil {
+		return ResultadoImportacao{Erro: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoImportacao{Erro: err.Error()}
 	}
@@ -687,6 +715,7 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 		NomePorDocumento: hist.NomePorDocumento, Existentes: hist.Existentes, Lote: lote,
 		NotasEmProducao: emProducao, FaturadoNoAno: faturado,
 	}
+	recorrentes := a.recorrentesDasNotas(ctx, clienteID)
 	var itens []itemInterno
 	for _, r := range rascunhos {
 		v := revisao.Verificar(r.Nota, rc)
@@ -694,6 +723,7 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 		it := itemInterno{nota: r.Nota, situacao: situacao, perguntas: map[string]string{}}
 		it.tela = ItemRevisao{Nota: paraLinha(r, servicos), Situacao: string(situacao), Cor: corDe(situacao),
 			Bloqueios: []string{}, Perguntas: []PerguntaRevisao{}, Avisos: []string{}}
+		it.tela.Nota.Recorrente = recorrentes[r.ID]
 		if p := revisao.ProfissionalDaNota(r.Nota, profs); p != nil && cli.SalaoParceiro {
 			prof, sal := clientes.DividirCotas(r.Valor, p.Cota)
 			it.tela.Nota.Cotas = fmt.Sprintf("salão %s · %s %s", formato.Reais(int64(sal)), p.Nome, formato.Reais(int64(prof)))
@@ -717,6 +747,9 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 
 // ResponderPergunta grava "sim, está certo" para uma pergunta da nota.
 func (a *App) ResponderPergunta(clienteID, notaID int64, chave string) Resultado {
+	if err := a.exigir(acesso.Lancar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -732,7 +765,7 @@ func (a *App) ResponderPergunta(clienteID, notaID int64, chave string) Resultado
 		if !ok {
 			return falha(errors.New("essa pergunta não vale mais para esta nota (os dados mudaram)"))
 		}
-		if err := a.banco.Confirmar(a.ctx, notaID, chave, texto, usuarioDoSistema()); err != nil {
+		if err := a.banco.Confirmar(a.ctx, notaID, chave, texto, a.nomeDeQuem()); err != nil {
 			return falha(err)
 		}
 		return Resultado{OK: true}
@@ -751,6 +784,9 @@ type ResultadoEmissao struct {
 // aqui (a tela pode estar desatualizada). Em produção, quantidadeDigitada
 // tem de ser igual ao número de notas prontas.
 func (a *App) Emitir(clienteID int64, quantidadeDigitada int) ResultadoEmissao {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return ResultadoEmissao{Erro: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoEmissao{Erro: err.Error()}
 	}
@@ -780,9 +816,9 @@ func (a *App) Emitir(clienteID int64, quantidadeDigitada int) ResultadoEmissao {
 	if err != nil {
 		return ResultadoEmissao{Erro: err.Error()}
 	}
-	usuario := usuarioDoSistema()
+	usuario := a.nomeDeQuem()
 	for _, id := range ids {
-		_ = a.banco.Auditar(a.ctx, usuario, "Emissão confirmada na revisão", clienteID, id, a.infoAmbiente(cli.Ambiente).Rotulo)
+		_ = a.auditar(a.ctx, usuario, "Emissão confirmada na revisão", clienteID, id, a.infoAmbiente(cli.Ambiente).Rotulo)
 	}
 	a.acordarFila()
 	return ResultadoEmissao{OK: true, Enfileiradas: k}
@@ -861,6 +897,9 @@ func (a *App) ResultadoLote(clienteID int64) (*TelaResultado, error) {
 
 // VoltarParaFila devolve à fila notas que precisavam de atenção (mesmo número).
 func (a *App) VoltarParaFila(clienteID int64, ids []int64) Resultado {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -873,6 +912,9 @@ func (a *App) VoltarParaFila(clienteID int64, ids []int64) Resultado {
 
 // TirarDaFila devolve ao rascunho notas que ainda não foram numeradas.
 func (a *App) TirarDaFila(clienteID int64, ids []int64) Resultado {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -1059,6 +1101,9 @@ func (a *App) enviosSimultaneos(ctx context.Context) int {
 
 // DefinirEnviosSimultaneos grava e aplica na hora (Configurações → Fila).
 func (a *App) DefinirEnviosSimultaneos(n int) Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}

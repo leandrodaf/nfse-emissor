@@ -140,8 +140,37 @@ func TestGerarEmParalelo(t *testing.T) {
 	}
 }
 
-// O CST/cClassTrib do leiaute PRODREST (direto em trib) chega ao desenho.
-func TestLeiautePRODRESTDoIBSCBS(t *testing.T) {
+// NFS-e cuja DPS está no leiaute da NT 009 (finNFSe e indDest em infDPS,
+// CST/cClassTrib direto em trib) sai no DANFSe com o grupo IBS/CBS.
+func TestGerarComDPSDaNT009(t *testing.T) {
+	x := string(fixture(t))
+	for _, tr := range [][2]string{
+		// O grupo IBSCBS perde finNFSe e indDest...
+		{"<finNFSe>0</finNFSe>\n          <cIndOp>", "<cIndOp>"},
+		{"<cIndOp>100301</cIndOp>\n          <indDest>0</indDest>", "<cIndOp>100301</cIndOp>"},
+		{"<trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib>",
+			"<trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib>"},
+		// ...que vão para infDPS.
+		{"<tpEmit>1</tpEmit>", "<tpEmit>1</tpEmit><finNFSe>0</finNFSe>"},
+		{"</toma>", "</toma><indDest>0</indDest>"},
+	} {
+		de, para := tr[0], tr[1]
+		if !strings.Contains(x, de) {
+			t.Fatalf("fixture mudou: sem %q", de)
+		}
+		x = strings.Replace(x, de, para, 1)
+	}
+	pdf, err := Gerar(context.Background(), []byte(x), Opcoes{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if texto, ok := textoPDF(t, pdf); ok && (!strings.Contains(texto, "TRIBUTAÇÃO IBS / CBS") || !strings.Contains(texto, "000001")) {
+		t.Fatalf("DANFSe sem o IBS/CBS da NT 009:\n%s", texto)
+	}
+}
+
+// O CST/cClassTrib do leiaute da NT 009 (direto em trib) chega ao desenho.
+func TestLeiauteNT009DoIBSCBS(t *testing.T) {
 	prod := string(fixture(t))
 	restrita := strings.Replace(prod, "<trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib>",
 		"<trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib>", 1)

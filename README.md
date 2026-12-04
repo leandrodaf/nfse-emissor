@@ -26,6 +26,11 @@ https://claude.ai/artifact/MweCgH4P6tWbpPyoKHkxTP
 - SQLite (Go puro), fila persistente no próprio banco
 - API do Sistema Nacional NFS-e (produção restrita para testes)
 
+## Licença
+
+Software proprietário: todos os direitos reservados (veja `LICENSE`). Os
+componentes de terceiros e as licenças deles estão em `TERCEIROS.md`.
+
 ## Segurança
 
 Nunca versionar certificados (`.pfx`), bancos, backups, XMLs/PDFs de clientes ou arquivos `.env`. O `.gitignore` já bloqueia esses arquivos.
@@ -36,8 +41,10 @@ Nunca versionar certificados (`.pfx`), bancos, backups, XMLs/PDFs de clientes ou
 main.go, app.go        ponte Wails ↔ frontend (o frontend não tem regra de negócio)
 frontend/              React + TypeScript + Tailwind + shadcn/ui
 cmd/provadps/          prova técnica da etapa 1 (linha de comando)
-internal/aplicacao     o que a tela chama (via Wails): respostas prontas para exibir, erros por campo
+internal/aplicacao     o que a tela chama (via Wails): respostas prontas para exibir, erros por campo; permissoes.go classifica cada método
+internal/acesso        equipe: papéis, permissões e as portas Sessao (quem está usando) e Repositorio (a equipe)
 internal/notas         a nota lançada e as regras do rascunho
+internal/recorrencia   notas recorrentes: modelos por cliente, dia/vigência, marcadores e trava por (modelo, mês)
 internal/importacao    CSV e colagem do Excel (encoding, separador, valores e datas brasileiros)
 internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
 internal/emissao       nota → DPS assinada e conferida (único caminho para gerar DPS)
@@ -46,6 +53,7 @@ internal/danfse        DANFSe no leiaute oficial (NT 008) a partir do XML autori
 internal/danfse/rfb    cópia do gerador oficial da Receita Federal (MIT); não editar: scripts/atualizar-danfse-rfb.sh
 internal/rtc           tabelas oficiais de IBS/CBS (CST, cClassTrib, cIndOp, Anexo VIII, NBS) com vigência
 internal/documentos    PDF simples (reserva sem XML autorizado), demonstrativo do honorário, planilha CSV e ZIP de XMLs
+internal/exportacao    exportação contábil: nota neutra lida do XML autorizado, porta Leiaute e leiautes (planilha completa, ZIP de XMLs)
 internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
@@ -59,15 +67,17 @@ internal/fila          envio em segundo plano (goroutines), idempotente e com no
 internal/simulador     governo falso (testes e perfil dev com NFSE_EMISSOR_SIMULAR=1)
 internal/certdev       AC e certificados de teste do perfil dev
 internal/clientes      regras do cadastro: validação, selo do certificado, pendências
-internal/cofre         senha mestra + chave no cofre de credenciais do sistema; AES-GCM
+internal/cofre         senha mestra + chave no cofre de credenciais do sistema (porta CofreDoSistema); AES-GCM
+internal/edicao        edição da loja (-tags loja: Mac App Store e Microsoft Store) × de fora da loja
 internal/formato       valores, CNPJ e datas no jeito brasileiro
-internal/ambiente      produção restrita × produção (tpAmb, URLs da Sefin e do ADN, rótulo)
+internal/ambiente      produção restrita × produção (tpAmb, URLs da Sefin e do ADN, rótulo, leiaute pela data)
 internal/documento     CPF e CNPJ (inclusive alfanumérico)
 internal/cert          abre o .pfx e valida contra as regras da NFS-e; ACs ICP-Brasil embutidas
-internal/dps           monta o XML da DPS v1.01 (MEI e ME/EPP)
+internal/dps           monta o XML da DPS v1.01 (MEI e ME/EPP) no leiaute da NT 004 ou da NT 009
 internal/xmlsig        assinatura XMLDSig enveloped e verificação local
-internal/xsd           validação nos esquemas oficiais embutidos (libxml2 via cgo)
-internal/sefin         cliente mTLS da API Sefin Nacional
+internal/xsd           validação nos esquemas oficiais embutidos, um pacote por leiaute (libxml2 via cgo)
+internal/sefin         cliente mTLS da API Sefin Nacional e da distribuição de DF-e do ADN
+internal/distribuicao  notas recebidas: porta da distribuição do ADN (por NSU), leitura do XML e captador em segundo plano
 internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
 ```
 
@@ -78,6 +88,10 @@ Os pacotes saem do CI a cada release (tag `v*`):
 - **macOS**: `Notefy-macos.dmg` — abra e arraste o Notefy para a pasta Aplicativos (binário universal: Apple Silicon e Intel). Sem assinatura da Apple, na primeira vez abra com clique direito → Abrir.
 - **Windows**: `Notefy-instalador-windows.exe` — instala em Arquivos de Programas\Notefy, com atalho no menu Iniciar e na área de trabalho, e desinstalador no Painel de Controle.
 - **Linux (Ubuntu/Debian)**: `notefy_<versão>_amd64.deb` — `sudo apt install ./notefy_*.deb`; o Notefy aparece no menu de aplicativos.
+
+Edição para a Mac App Store e a Microsoft Store (`-tags loja`: a loja atualiza o app e o
+assistente de IA não escreve na configuração de outros apps): empacotamento e o que falta
+para publicar em [docs/lojas.md](docs/lojas.md).
 
 ## Assistente de IA (MCP)
 
@@ -142,6 +156,24 @@ scripts/atualizar-tabelas-rtc.sh
 ```bash
 scripts/atualizar-danfse-rfb.sh
 ```
+
+**Leiaute (NT 009).** A produção restrita já roda as releases 1 e 2 da NT 009
+(esquemas de 24/11/2026); pelo cronograma da SE/CGNFS-e, a produção passa a elas em
+07/12/2026. A DPS sai no leiaute que o ambiente aceita na hora da emissão
+(`ambiente.Leiaute`): finNFSe e indDest em infDPS, cNBS antes da descrição, CST e
+cClassTrib direto em `IBSCBS/valores/trib`. Até 06/12/2026 a produção segue a NT 004.
+O gerador oficial do DANFSe ainda é o 1.0.0 (sem a NT 009); a fachada em
+`internal/danfse` adapta o CST/cClassTrib para ele. Detalhes e fontes em
+`internal/xsd/schemas/LEIAME.md`.
+
+**Simples Nacional.** Pelo Ato Conjunto RFB/CGIBS nº 7/2026, o IBS/CBS é obrigatório
+na NFS-e do Simples (MEI e ME/EPP) a partir da competência de 01/01/2027
+(01/03/2027 para os subitens 1.03, 1.05, 1.09 e 16.01). A revisão bloqueia a nota
+sem o grupo a partir dessas datas (para esses subitens, só avisa em janeiro e fevereiro). A release 4 da NT 009 (24/12/2026)
+pede da ME/EPP o regime de apuração do IBS/CBS (`regApIBSCBSSN`) e o código da
+atividade no Simples (`cAtvSN`); o esquema dela ainda não foi publicado, então o
+app não envia esses campos e a revisão avisa. O `pTotTribSN` segue como antes:
+obrigatório para ME/EPP, proibido para MEI (E0710).
 
 ## Login do Google (opcional)
 
@@ -360,4 +392,45 @@ Em desenvolvimento.
   na discriminação da DPS (regra da capital; a de Diadema está nos pontos em
   aberto). Revisão bloqueia profissional não cadastrado e avisa nota sem
   profissional.
+- Etapa 35: equipe (multiusuário) — cada pessoa entra com o próprio login e
+  senha (que abre o mesmo cofre: a chave de dados vai embrulhada com a senha
+  dela e um segredo guardado no cofre do sistema, que também vai no backup);
+  papéis Administrador, Operador, Financeiro e Só consulta; toda ação que muda
+  dados confere a permissão no backend (um teste lê o código e garante que
+  nenhum método exposto fica sem classificação); senha própria no primeiro
+  acesso; registro de uso com a pessoa; o assistente de IA nunca pode mais
+  que quem entrou. Portas para a versão web: no Go, `acesso.Sessao` e
+  `acesso.Repositorio`; no frontend, `lib/backend.ts` (transporte Wails ou
+  HTTP) e `lib/plataforma.ts` (eventos, links, janela).
+- Exportação contábil: "Exportar para a contabilidade" no Histórico — mês,
+  cliente ou todos, e o formato: planilha completa (CSV com ISS, retenção,
+  IBS/CBS e cotas do salão-parceiro, lidos do XML autorizado) ou ZIP dos XMLs
+  com o do cancelamento junto (Domínio e Alterdata importam o XML nacional
+  direto). Canceladas saem com a data do cancelamento e se foi depois do
+  fechamento; o mês leva também os cancelamentos de notas de meses anteriores.
+  Leiaute próprio de sistema contábil só com especificação pública do fornecedor.
+- Notas recorrentes: aba Recorrentes no cliente (tomador, serviço, valor, descrição
+  com {mes}, {ano} e {competencia}, dia 1–28 ou último, início/fim, pausar,
+  profissional do salão-parceiro); "Gerar recorrentes de <mês>" no Lançar notas
+  cria rascunhos que seguem a Revisão de sempre (nunca emite sozinho), uma vez
+  por modelo e mês: repetir não duplica e rascunho apagado não volta sem pedir.
+  Lembrete nos avisos do dia, opção "gerar sozinho no dia" (só rascunhos),
+  "recorrente: <modelo>" na revisão e no histórico, e ferramentas
+  listar_recorrentes e gerar_recorrentes no assistente.
+- NT 009 e IBS/CBS do Simples Nacional: esquemas da produção restrita de
+  24/11/2026; DPS no leiaute da NT 009 na produção restrita e, a partir de
+  07/12/2026 (data oficial), na produção, escolhido pela hora da emissão (XSD
+  idem); a revisão bloqueia nota do Simples sem IBS/CBS a partir da
+  competência obrigatória (01/01/2027; 01/03/2027 para 1.03, 1.05, 1.09 e
+  16.01) e avisa a ME/EPP da release 4 (campos do Simples ainda sem esquema).
+- Notas recebidas e procuração: o app busca no ADN (distribuição por NSU, de
+  poucas em poucas horas e no "Buscar agora", parado sem internet, com o
+  governo fora ou em outro computador) as NFS-e em que o cliente é tomador,
+  prestador ou intermediário; guarda cada uma uma vez só com o XML; aba
+  Recebidas com filtros por mês e papel, totais, DANFSe, XML e exportação
+  (ZIP com XMLs e planilha); marca as emitidas fora do Notefy. Certificado do
+  escritório (e-CNPJ ou e-CPF) em Configurações e, por cliente, "Como acessar
+  o governo": certificado próprio ou procuração eletrônica (cnpjConsulta). Emitir
+  e cancelar pela procuração é opção à parte, em teste: falta confirmar numa
+  nota real na produção restrita como a Sefin confere a DPS assinada pelo escritório.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ import (
 // conta de e-mail das Configurações. Tela 4 e Histórico ("reenviar PDF").
 // para vazio = o e-mail do tomador cadastrado na nota.
 func (a *App) EnviarPDFAoTomador(notaID int64, para string) Resultado {
+	if err := a.exigir(acesso.Comunicacao); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -75,6 +79,6 @@ func (a *App) EnviarPDFAoTomador(notaID int64, para string) Resultado {
 	if err := a.despachar(ctx, conta, m, false); err != nil {
 		return falha(fmt.Errorf("o e-mail não saiu: %w", err))
 	}
-	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "PDF enviado ao tomador", n.ClienteID, n.ID, strings.Join(destinos, ", "))
+	_ = a.auditar(ctx, a.nomeDeQuem(), "PDF enviado ao tomador", n.ClienteID, n.ID, strings.Join(destinos, ", "))
 	return Resultado{OK: true}
 }

@@ -7,6 +7,8 @@ import { Campo } from '@/components/Campo'
 import { EntrarComGoogle } from '@/components/EntrarComGoogle'
 import { SecaoAssistente } from '@/components/SecaoAssistente'
 import { SecaoBackup } from '@/components/SecaoBackup'
+import { SecaoCertificadoEscritorio } from '@/components/SecaoCertificadoEscritorio'
+import { SecaoEquipe } from '@/components/SecaoEquipe'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,12 +19,16 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { consumirFoco, EVENTO_FOCO, type Foco } from '@/lib/foco'
 import { soNumeros } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
+import { usePessoa, usePode } from '@/lib/pessoa'
+import { abrirLink } from '@/lib/plataforma'
 
-import { BrowserOpenURL } from '../../wailsjs/runtime/runtime'
 
 // Configurações: uma tela só, aberta pela engrenagem.
 export function Configuracoes() {
   const [tela, setTela] = useState<aplicacao.TelaConfiguracoes | null>(null)
+  const configurar = usePode('configurar')
+  const certificados = usePode('certificados')
+  const equipe = usePode('equipe')
 
   const carregar = useCallback(() => {
     api
@@ -68,62 +74,89 @@ export function Configuracoes() {
           <AlertDescription>{tela.simulador}</AlertDescription>
         </Alert>
       )}
-      <div id="secao-google" className="scroll-mt-4 rounded-xl">
-        <EntrarComGoogle aoConectar={carregar} />
-      </div>
-      <div id="secao-assistente" className="scroll-mt-4 rounded-xl">
-        <SecaoAssistente />
-      </div>
-      <div id="secao-ambiente" className="scroll-mt-4 rounded-xl">
-        <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
-      </div>
+      {!configurar && (
+        <Alert>
+          <AlertDescription>As configurações do escritório ficam com os administradores. Aqui você troca a sua senha.</AlertDescription>
+        </Alert>
+      )}
+      {equipe && (
+        <div id="secao-equipe" className="scroll-mt-4 rounded-xl">
+          <SecaoEquipe />
+        </div>
+      )}
+      {configurar && (
+        <div id="secao-google" className="scroll-mt-4 rounded-xl">
+          <EntrarComGoogle aoConectar={carregar} />
+        </div>
+      )}
+      {configurar && (
+        <div id="secao-assistente" className="scroll-mt-4 rounded-xl">
+          <SecaoAssistente />
+        </div>
+      )}
+      {certificados && (
+        <div id="secao-ambiente" className="scroll-mt-4 rounded-xl">
+          <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
+        </div>
+      )}
+      {certificados && (
+        <div id="secao-certificado-escritorio" className="scroll-mt-4 rounded-xl">
+          <SecaoCertificadoEscritorio />
+        </div>
+      )}
       {/* Recria o formulário quando o backend devolve a conta salva. */}
-      <div id="secao-email" className="scroll-mt-4 rounded-xl">
-        <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />
-      </div>
-      <Card id="secao-backup" className="scroll-mt-4">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <DatabaseBackup className="size-4" /> Backup
-          </CardTitle>
-          <CardDescription>Cópia criptografada do banco, das notas e dos certificados, todo dia e depois de cada lote em produção.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SecaoBackup key={tela.email.via} />
-        </CardContent>
-      </Card>
+      {configurar && (
+        <div id="secao-email" className="scroll-mt-4 rounded-xl">
+          <SecaoEmail key={JSON.stringify(tela.email)} tela={tela} aoMudar={carregar} />
+        </div>
+      )}
+      {configurar && (
+        <Card id="secao-backup" className="scroll-mt-4">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <DatabaseBackup className="size-4" /> Backup
+            </CardTitle>
+            <CardDescription>Cópia criptografada do banco, das notas e dos certificados, todo dia e depois de cada lote em produção.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SecaoBackup key={tela.email.via} />
+          </CardContent>
+        </Card>
+      )}
       <div id="secao-senha" className="scroll-mt-4 rounded-xl">
         <SecaoSenha />
       </div>
-      <Card id="secao-fila" className="scroll-mt-4">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ListOrdered className="size-4" /> Fila de emissão
-          </CardTitle>
-          <CardDescription>
-            Quantos clientes enviam ao mesmo tempo (as notas de um mesmo cliente saem sempre uma por vez, na ordem). Comece com 2; aumente só se a
-            fila ficar lenta e o governo estiver respondendo bem.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex items-center gap-2">
-          {[1, 2, 3, 4].map((n) => (
-            <Button
-              key={n}
-              size="sm"
-              variant={tela.enviosSimultaneos === n ? 'default' : 'outline'}
-              onClick={async () => {
-                const r = await api.DefinirEnviosSimultaneos(n)
-                if (r.ok) carregar()
-                else toast.error(r.erro ?? r.erros?.enviosSimultaneos ?? 'Não foi possível')
-              }}
-            >
-              {n}
-            </Button>
-          ))}
-          <span className="text-muted-foreground text-sm">ao mesmo tempo</span>
-        </CardContent>
-      </Card>
-      {tela.rejeicoes.length > 0 && (
+      {configurar && (
+        <Card id="secao-fila" className="scroll-mt-4">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ListOrdered className="size-4" /> Fila de emissão
+            </CardTitle>
+            <CardDescription>
+              Quantos clientes enviam ao mesmo tempo (as notas de um mesmo cliente saem sempre uma por vez, na ordem). Comece com 2; aumente só se a
+              fila ficar lenta e o governo estiver respondendo bem.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex items-center gap-2">
+            {[1, 2, 3, 4].map((n) => (
+              <Button
+                key={n}
+                size="sm"
+                variant={tela.enviosSimultaneos === n ? 'default' : 'outline'}
+                onClick={async () => {
+                  const r = await api.DefinirEnviosSimultaneos(n)
+                  if (r.ok) carregar()
+                  else toast.error(r.erro ?? r.erros?.enviosSimultaneos ?? 'Não foi possível')
+                }}
+              >
+                {n}
+              </Button>
+            ))}
+            <span className="text-muted-foreground text-sm">ao mesmo tempo</span>
+          </CardContent>
+        </Card>
+      )}
+      {configurar && tela.rejeicoes.length > 0 && (
         <Card id="secao-rejeicoes" className="scroll-mt-4">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -154,19 +187,26 @@ export function Configuracoes() {
           <div className="grid gap-0.5">
             <span className="text-[15px] font-semibold">
               {tela.nome} <span className="text-muted-foreground text-[12px] font-normal">versão {tela.versao}</span>
+              {tela.edicao && (
+                <Badge variant="secondary" className="ml-2 align-middle">
+                  {tela.edicao}
+                </Badge>
+              )}
             </span>
             <span className="text-[13px]">
               Criado por <strong>{tela.autor}</strong> ·{' '}
-              <button className="text-primary hover:underline" onClick={() => BrowserOpenURL(tela.autorUrl)}>
+              <button className="text-primary hover:underline" onClick={() => abrirLink(tela.autorUrl)}>
                 {tela.autorUrl.replace('https://', '')}
               </button>
             </span>
-            {tela.atualizacao.nova ? (
+            {tela.edicao ? (
+              <span className="text-muted-foreground text-[12px]">As atualizações chegam pela loja.</span>
+            ) : tela.atualizacao.nova ? (
               <span className="text-[13px]">
                 <Badge variant="secondary" className="mr-1">
                   Versão {tela.atualizacao.nova} disponível
                 </Badge>
-                <button className="text-primary hover:underline" onClick={() => tela.atualizacao.url && BrowserOpenURL(tela.atualizacao.url)}>
+                <button className="text-primary hover:underline" onClick={() => tela.atualizacao.url && abrirLink(tela.atualizacao.url)}>
                   Baixar
                 </button>{' '}
                 <span className="text-muted-foreground">(instale por cima: seus dados continuam)</span>
@@ -428,6 +468,7 @@ function SecaoTouchID() {
 }
 
 function SecaoSenha() {
+  const dono = Boolean(usePessoa()?.dono)
   const [f, setF] = useState({ atual: '', nova: '', confirmacao: '' })
   const [erros, setErros] = useState<Record<string, string>>({})
   const [ocupado, setOcupado] = useState(false)
@@ -440,11 +481,11 @@ function SecaoSenha() {
   async function trocar() {
     setOcupado(true)
     try {
-      const r = await api.TrocarSenhaMestra(f.atual, f.nova, f.confirmacao)
+      const r = await api.TrocarMinhaSenha(f.atual, f.nova, f.confirmacao)
       setErros(r.erros ?? {})
       if (r.erro) toast.error(r.erro)
       if (r.ok) {
-        toast.success('Senha mestra trocada')
+        toast.success(dono ? 'Senha mestra trocada' : 'Senha trocada')
         setF({ atual: '', nova: '', confirmacao: '' })
       }
     } finally {
@@ -456,9 +497,13 @@ function SecaoSenha() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <KeyRound className="size-4" /> Senha mestra
+          <KeyRound className="size-4" /> {dono ? 'Senha mestra' : 'Minha senha'}
         </CardTitle>
-        <CardDescription>Abre o app e protege os certificados. Se for perdida, os certificados guardados precisam ser importados de novo.</CardDescription>
+        <CardDescription>
+          {dono
+            ? 'Abre o app e protege os certificados. Se for perdida, os certificados guardados precisam ser importados de novo.'
+            : 'A sua senha para entrar no Notefy. Se esquecer, um administrador redefine em Configurações → Equipe.'}
+        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-3">
@@ -478,7 +523,7 @@ function SecaoSenha() {
             Trocar senha
           </Button>
         </div>
-        <SecaoTouchID />
+        {dono && <SecaoTouchID />}
       </CardContent>
     </Card>
   )
@@ -539,7 +584,7 @@ export function AssistenteEmail({ nomeAtual, aoConfigurar }: { nomeAtual: string
               <li key={p.texto}>
                 {p.texto}
                 {p.link && (
-                  <Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={() => BrowserOpenURL(p.link!)}>
+                  <Button variant="link" size="sm" className="ml-1 h-auto p-0" onClick={() => abrirLink(p.link!)}>
                     <ExternalLink /> {p.rotuloLink}
                   </Button>
                 )}

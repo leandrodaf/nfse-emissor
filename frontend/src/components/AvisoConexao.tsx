@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { api, type aplicacao } from '@/lib/backend'
 
-import { EventsOn } from '../../wailsjs/runtime/runtime'
+import { ouvir } from '@/lib/plataforma'
 
 // Faixa discreta quando cai a internet: ela continua trabalhando e o app
 // integra sozinho quando a conexão voltar.
@@ -14,7 +14,7 @@ export function AvisoConexao() {
       .Conexao()
       .then(setInfo)
       .catch(() => {})
-    return EventsOn('conexao', (i: aplicacao.InfoConexao) => setInfo(i))
+    return ouvir('conexao', (i: aplicacao.InfoConexao) => setInfo(i))
   }, [])
   if (!info || info.online) return null
   return (
