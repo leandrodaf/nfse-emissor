@@ -55,7 +55,7 @@ export function AbaServicos({ clienteID, servicos, aoMudar }: Props) {
               <TableHead>Cód. nacional</TableHead>
               <TableHead>NBS</TableHead>
               <TableHead>IBS/CBS</TableHead>
-              <TableHead>Descrição padrão</TableHead>
+              <TableHead className="hidden lg:table-cell">Descrição padrão</TableHead>
               <TableHead className="text-right">Valor padrão</TableHead>
               <TableHead />
             </TableRow>
@@ -70,7 +70,7 @@ export function AbaServicos({ clienteID, servicos, aoMudar }: Props) {
             )}
             {servicos.map((s) => (
               <TableRow key={s.id}>
-                <TableCell className="font-medium">
+                <TableCell texto className="font-medium">
                   {s.apelido}{' '}
                   {s.padrao && (
                     <Badge variant="secondary" className="ml-1">
@@ -83,7 +83,7 @@ export function AbaServicos({ clienteID, servicos, aoMudar }: Props) {
                 <TableCell className="tabular-nums" title={s.cIndOp ? `cIndOp ${s.cIndOp} · CST ${s.cst} · cClassTrib ${s.cClassTrib}` : 'Sem grupo IBS/CBS na nota'}>
                   {s.cIndOp ? `${s.cIndOp} · ${s.cClassTrib}` : '—'}
                 </TableCell>
-                <TableCell className="max-w-64 truncate">{s.descricao}</TableCell>
+                <TableCell className="hidden max-w-48 truncate lg:table-cell xl:max-w-64" title={s.descricao}>{s.descricao}</TableCell>
                 <TableCell className="text-right tabular-nums">{s.valorExibicao}</TableCell>
                 <TableCell className="text-right">
                   <Button variant="ghost" size="icon" onClick={() => setEditando({ ...s })} aria-label="Editar">

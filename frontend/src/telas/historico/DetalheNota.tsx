@@ -129,7 +129,7 @@ function Info({ rotulo, valor, largo }: { rotulo: string; valor: string; largo?:
   return (
     <div className={largo ? 'sm:col-span-2' : undefined}>
       <div className="text-muted-foreground text-xs">{rotulo}</div>
-      <div className="break-all">{valor}</div>
+      <div className="wrap-break-word">{valor}</div>
     </div>
   )
 }

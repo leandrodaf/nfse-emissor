@@ -85,7 +85,7 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
           <AlertTitle>O cadastro do cliente não está pronto para emitir</AlertTitle>
           <AlertDescription>
             <span>{tela.pendencias.join(' · ')}</span>
-            <Button variant="link" className="h-auto p-0" onClick={aoAbrirCadastro}>
+            <Button variant="link" className="ml-1.5 h-auto p-0" onClick={aoAbrirCadastro}>
               Abrir cadastro
             </Button>
           </AlertDescription>
@@ -98,7 +98,7 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
       </p>
 
       <div className="rounded-lg border">
-        <Table className="min-w-[960px] table-fixed">
+        <Table className="min-w-[900px] table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead className="w-[112px]">Data</TableHead>
