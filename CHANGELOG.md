@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.3.0 — 2026-12-04
+
+### Outros
+- Versão 1.3.0 (1a12b46)
+- Etapa 25: a reconciliação depois de restaurar traz do governo as notas emitidas depois da cópia (NFS-e pela chave, conferida e gravada no histórico) (0b4858b)
+- Backup: configurar e a rodada do guardião não se cruzam (saíam duas cópias juntas); corrige TestBackupERestauracao instável (80c2556)
+- Etapa 24: rejeições do governo registradas; as sem explicação aparecem como candidatas a regra nas Configurações (f1cf651)
+- Etapa 23: um CSV com vários clientes — cada linha vai para o cliente do cnpj_prestador, com a separação na prévia e no resultado (35292cf)
+- Etapa 22: aviso de versão nova (última release do GitHub, uma consulta por dia) no aviso do dia e em Configurações (deafc09)
+- Etapa 21: enviar o PDF e o XML da nota ao tomador por e-mail (Resultado e detalhe da nota) (2b655ef)
+- Etapa 20: lembrete de fechamento nos avisos do dia, zip com PDFs e XMLs do lote e envios ao mesmo tempo ajustáveis (c14f097)
+
+
 ## v1.2.0 — 2026-12-04
 
 ### Outros
