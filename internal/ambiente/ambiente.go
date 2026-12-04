@@ -1,7 +1,8 @@
 // Package ambiente define os ambientes do Sistema Nacional NFS-e.
 //
-// O ambiente decide o tpAmb da DPS, a URL da Sefin Nacional e qual pacote de
-// esquemas XSD vale. O padrão é sempre a produção restrita (testes).
+// O ambiente decide o tpAmb da DPS, a URL da Sefin Nacional e, com a data da
+// emissão, o leiaute e o pacote de esquemas XSD que valem (Leiaute). O padrão
+// é sempre a produção restrita (testes).
 package ambiente
 
 import "fmt"
