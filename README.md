@@ -338,4 +338,7 @@ Em desenvolvimento.
   conferir a numeração antiga), cada cliente passa para uma série que o CNPJ
   nunca usou; o computador de onde veio o backup segue na dele e os números
   nunca colidem (uma vez por restauração, registrado na auditoria).
+- Etapa 28: na Revisão, clicar numa nota abre a correção ali mesmo (data,
+  valor, tomador, descrição, com as máscaras) e "Ver como vai sair": a prévia
+  em PDF com a marca PRÉVIA, sem chave nem número, antes de emitir.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

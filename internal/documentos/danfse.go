@@ -31,6 +31,9 @@ type Nota struct {
 	// SemValorFiscal: emitida na produção restrita (ou no simulador).
 	SemValorFiscal bool
 	Cancelada      bool
+	// Previa: a nota como vai sair, antes de emitir (sem chave, sem número
+	// definitivo, marca "PRÉVIA"). Não é documento fiscal.
+	Previa bool
 
 	PrestadorRazao     string
 	PrestadorCNPJ      string
@@ -64,8 +67,13 @@ func DANFSe(n Nota) ([]byte, error) {
 	pdf.SetFont("Helvetica", "", 8)
 	pdf.CellFormat(130, 4, tr("Nota Fiscal de Serviço eletrônica — Sistema Nacional NFS-e"), "", 1, "L", false, 0, "")
 
-	// QR code de consulta
-	if png, err := qrcode.Encode(URLConsultaPublica+n.ChaveAcesso, qrcode.Medium, 256); err == nil {
+	// QR code de consulta (a prévia ainda não tem chave)
+	if n.Previa {
+		pdf.SetFont("Helvetica", "B", 9)
+		pdf.SetTextColor(200, 40, 40)
+		pdf.CellFormat(130, 6, tr("PRÉVIA — ainda não é nota fiscal: confira e emita pelo app"), "", 1, "L", false, 0, "")
+		pdf.SetTextColor(0, 0, 0)
+	} else if png, err := qrcode.Encode(URLConsultaPublica+n.ChaveAcesso, qrcode.Medium, 256); err == nil {
 		opt := fpdf.ImageOptions{ImageType: "PNG", ReadDpi: false}
 		pdf.RegisterImageOptionsReader("qr", opt, bytes.NewReader(png))
 		pdf.ImageOptions("qr", 163, 12, 32, 32, false, opt, 0, "")
@@ -99,10 +107,17 @@ func DANFSe(n Nota) ([]byte, error) {
 	}
 
 	secao("Identificação")
-	campo("Chave de acesso", agruparChave(n.ChaveAcesso), 140, true)
-	campo("Nº da DPS", fmt.Sprint(n.NumeroDPS), 30, false)
-	campo("Série", fmt.Sprint(n.Serie), 25, false)
-	campo("Emissão", dataHora(n.EmitidaEm), 45, false)
+	if n.Previa {
+		campo("Chave de acesso", "gerada pelo governo ao emitir", 140, true)
+		campo("Nº da DPS", "ao emitir", 30, false)
+		campo("Série", fmt.Sprint(n.Serie), 25, false)
+		campo("Emissão", "ao emitir", 45, false)
+	} else {
+		campo("Chave de acesso", agruparChave(n.ChaveAcesso), 140, true)
+		campo("Nº da DPS", fmt.Sprint(n.NumeroDPS), 30, false)
+		campo("Série", fmt.Sprint(n.Serie), 25, false)
+		campo("Emissão", dataHora(n.EmitidaEm), 45, false)
+	}
 	campo("Competência", n.Competencia.Format("01/2006"), 40, true)
 
 	secao("Prestador do serviço")
@@ -142,12 +157,18 @@ func DANFSe(n Nota) ([]byte, error) {
 	pdf.Ln(4)
 	pdf.SetFont("Helvetica", "", 7)
 	pdf.SetTextColor(90, 90, 90)
-	pdf.MultiCell(180, 3.5, tr("Consulte a autenticidade em "+URLConsultaPublica+n.ChaveAcesso+
-		". Este PDF é um documento auxiliar gerado pelo emissor a partir da nota autorizada; o documento fiscal é o XML."), "", "L", false)
+	if n.Previa {
+		pdf.MultiCell(180, 3.5, tr("Prévia gerada pelo emissor antes da emissão. Não tem valor fiscal: a nota só existe depois de autorizada pelo Sistema Nacional."), "", "L", false)
+	} else {
+		pdf.MultiCell(180, 3.5, tr("Consulte a autenticidade em "+URLConsultaPublica+n.ChaveAcesso+
+			". Este PDF é um documento auxiliar gerado pelo emissor a partir da nota autorizada; o documento fiscal é o XML."), "", "L", false)
+	}
 
 	// Marcas d'água
 	marca := ""
 	switch {
+	case n.Previa:
+		marca = "PRÉVIA"
 	case n.Cancelada:
 		marca = "CANCELADA"
 	case n.SemValorFiscal:
@@ -159,7 +180,7 @@ func DANFSe(n Nota) ([]byte, error) {
 		pdf.SetAlpha(0.25, "Normal")
 		pdf.TransformBegin()
 		pdf.TransformRotate(35, 105, 160)
-		pdf.Text(30, 175, marca)
+		pdf.Text(30, 175, tr(marca))
 		pdf.TransformEnd()
 		pdf.SetAlpha(1, "Normal")
 	}

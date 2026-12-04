@@ -10,6 +10,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { api, type aplicacao } from '@/lib/backend'
 import { cn } from '@/lib/utils'
 
+import { DialogCorrigirNota } from './DialogCorrigirNota'
+
 type Props = {
   clienteID: number
   aoCorrigir: () => void
@@ -22,6 +24,7 @@ const rotuloSituacao: Record<string, string> = { pronta: 'Pronta', pendente: 'Re
 export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
   const [rev, setRev] = useState<aplicacao.TelaRevisao | null>(null)
   const [confirmando, setConfirmando] = useState(false)
+  const [corrigindo, setCorrigindo] = useState<aplicacao.NotaLinha | null>(null)
 
   const carregar = useCallback(async () => setRev(await api.Revisao(clienteID)), [clienteID])
   useEffect(() => {
@@ -70,7 +73,11 @@ export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
       <div className="grid gap-2">
         {rev.itens.map((it) => (
           <div key={it.nota.id} className={cn('grid gap-2 rounded-lg border p-3 text-sm', fundoPorCor[it.cor])}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="-m-1 flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-md p-1 hover:bg-black/5 dark:hover:bg-white/5"
+              title="Ver como vai sair e corrigir"
+              onClick={() => setCorrigindo(it.nota)}
+            >
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="tabular-nums">{it.nota.dataServico}</span>
                 <span className="font-medium tabular-nums">{it.nota.valorExibicao}</span>
@@ -94,7 +101,7 @@ export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
                 </p>
                 {!p.respondida && (
                   <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={aoCorrigir}>
+                    <Button size="sm" variant="outline" onClick={() => setCorrigindo(it.nota)}>
                       Corrigir
                     </Button>
                     <Button size="sm" onClick={() => responder(it.nota.id, p.chave)}>
@@ -112,6 +119,18 @@ export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
           </div>
         ))}
       </div>
+
+      {corrigindo && (
+        <DialogCorrigirNota
+          clienteID={clienteID}
+          nota={corrigindo}
+          fechar={() => setCorrigindo(null)}
+          aoSalvar={() => {
+            setCorrigindo(null)
+            carregar()
+          }}
+        />
+      )}
 
       {confirmando && (
         <DialogConfirmar
