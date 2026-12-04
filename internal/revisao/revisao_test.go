@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
@@ -164,4 +165,62 @@ func TestIBSCBSNaDataDoServico(t *testing.T) {
 	if len(codigos(v, Bloqueia)) != 0 || !slices.Contains(codigos(v, Avisa), "ibscbs") {
 		t.Fatalf("fora do Anexo VIII: %+v", v)
 	}
+}
+
+// Primeira emissão em produção: a primeira nota do lote sai; as outras
+// perguntam (o recomendado é conferir uma no portal antes do resto).
+func TestPrimeiraEmissaoEmProducao(t *testing.T) {
+	c := contexto()
+	c.Cliente.Ambiente = ambiente.Producao
+	c.Lote = []notas.Nota{nota(3, 30000), nota(4, 31000), nota(5, 32000)}
+	if v := Verificar(c.Lote[0], c); slices.Contains(codigos(v, Pergunta), "primeira_producao") {
+		t.Fatalf("a primeira do lote sai sem pergunta: %+v", v)
+	}
+	v := Verificar(c.Lote[1], c)
+	if !slices.Contains(codigos(v, Pergunta), "primeira_producao") || !strings.Contains(v[0].Mensagem, "primeira emissão em PRODUÇÃO de Salão X") {
+		t.Fatalf("as outras perguntam: %+v", v)
+	}
+	if SituacaoDe(v, map[string]bool{v[0].Chave: true}) != Pronta {
+		t.Fatal("respondida, fica pronta")
+	}
+	for nome, ajuste := range map[string]func(*Contexto){
+		"já emitiu em produção": func(x *Contexto) { x.NotasEmProducao = 1 },
+		"em testes":             func(x *Contexto) { x.Cliente.Ambiente = ambiente.ProducaoRestrita },
+		"lote de uma nota":      func(x *Contexto) { x.Lote = x.Lote[1:2] },
+	} {
+		x := c
+		ajuste(&x)
+		if v := Verificar(c.Lote[1], x); slices.Contains(codigos(v, Pergunta), "primeira_producao") {
+			t.Fatalf("%s: não pergunta: %+v", nome, v)
+		}
+	}
+}
+
+// Lote muito maior que o normal do cliente: pergunta uma vez, na primeira nota.
+func TestLoteMuitoMaiorQueONormal(t *testing.T) {
+	c := contexto()
+	c.MediaPorMes = 4
+	for i := range 12 {
+		c.Lote = append(c.Lote, nota(1+i%10, 30000+dps.Centavos(i)))
+		c.Lote[i].ID = int64(100 + i)
+	}
+	v := Verificar(c.Lote[0], c)
+	if !slices.Contains(codigos(v, Pergunta), "lote_grande") || !strings.Contains(strings.Join(mensagens(v), " "), "12 notas") {
+		t.Fatalf("lote de 12 com média de 4 por mês: %+v", v)
+	}
+	if v := Verificar(c.Lote[1], c); slices.Contains(codigos(v, Pergunta), "lote_grande") {
+		t.Fatal("só na primeira nota do lote")
+	}
+	c.MediaPorMes = 5 // 12 < 3×5
+	if v := Verificar(c.Lote[0], c); slices.Contains(codigos(v, Pergunta), "lote_grande") {
+		t.Fatal("dentro do normal não pergunta")
+	}
+}
+
+func mensagens(v []Verificacao) []string {
+	var m []string
+	for _, x := range v {
+		m = append(m, x.Mensagem)
+	}
+	return m
 }

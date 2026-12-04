@@ -538,10 +538,23 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 	for _, r := range rascunhos {
 		lote = append(lote, r.Nota)
 	}
+	emProducao := 0
+	if cli.Ambiente == ambiente.Producao {
+		_, emitidas, err := a.banco.NotasPorAmbiente(ctx, clienteID)
+		if err != nil {
+			return nil, nil, err
+		}
+		andamento, err := a.banco.NotasEmAndamento(ctx, clienteID)
+		if err != nil {
+			return nil, nil, err
+		}
+		emProducao = emitidas + andamento
+	}
 	rc := revisao.Contexto{
 		Cliente: *cli, Servicos: servicos, Certificado: certInfo, Agora: agora,
-		MediaValor: hist.MediaValor, QtdHistorico: hist.QtdNotas,
+		MediaValor: hist.MediaValor, QtdHistorico: hist.QtdNotas, MediaPorMes: hist.MediaPorMes,
 		NomePorDocumento: hist.NomePorDocumento, Existentes: hist.Existentes, Lote: lote,
+		NotasEmProducao: emProducao,
 	}
 	var itens []itemInterno
 	for _, r := range rascunhos {

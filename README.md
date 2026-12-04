@@ -289,4 +289,9 @@ Em desenvolvimento.
   tentativa é gasta, o lote termina na ordem quando volta); governo lento
   dentro e além do tempo limite (consulta antes de reenviar); duplo clique
   simultâneo em Emitir.
+- Etapa 16: faixa de ambiente certa em todas as telas — dentro de um cliente,
+  o ambiente dele; fora, vermelha se algum cliente está em produção ("PRODUÇÃO
+  em 2 de 5 clientes"), atualizada na hora em que o ambiente muda. Revisão
+  pergunta na primeira emissão em produção (sai só a primeira nota; as outras
+  esperam a conferência no portal) e quando o lote é muito maior que o normal.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

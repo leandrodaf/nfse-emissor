@@ -54,6 +54,16 @@ export default function App() {
   // O guardião do backup avisa quando termina a conferência depois de uma restauração.
   useEffect(() => EventsOn('backup', atualizar), [atualizar])
 
+  // Faixa de ambiente: dentro de um cliente, o ambiente dele; fora, o resumo
+  // de todos (o backend decide; nunca "TESTES" com nota de verdade saindo).
+  const [faixa, setFaixa] = useState<aplicacao.InfoAmbiente | undefined>()
+  const clienteDaFaixa = (estado?.cofreAberto && clienteDa(tela)) || 0
+  const atualizarFaixa = useCallback(() => {
+    api.FaixaAmbiente(clienteDaFaixa).then(setFaixa)
+  }, [clienteDaFaixa])
+  useEffect(atualizarFaixa, [atualizarFaixa, estado?.cofreAberto])
+  useEffect(() => EventsOn('ambiente', atualizarFaixa), [atualizarFaixa])
+
   // Ir para uma tela empilha no histórico; as telas do menu (Clientes, Envios) recomeçam o caminho.
   const navegar = useCallback((nova: Tela) => {
     setHistorico((h) => {
@@ -152,7 +162,7 @@ export default function App() {
     <div className="flex h-svh overflow-hidden">
       {comMenu && <BarraLateral tela={tela} navegar={navegar} bloquear={bloquear} mac={mac} />}
       <div className={cn('flex min-w-0 flex-1 flex-col', comMenu ? 'bg-background' : 'bg-[var(--janela)]')}>
-        <FaixaAmbiente ambiente={estado?.ambiente} />
+        <FaixaAmbiente ambiente={faixa ?? estado?.ambiente} />
         {/* Barra de ferramentas: arrasta a janela, voltar, caminho e abas do cliente. */}
         <header className={cn('arrastavel flex h-[46px] shrink-0 items-center gap-3 border-b px-4', !comMenu && mac && 'pl-[84px]')}>
           {comMenu ? (

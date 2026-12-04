@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
@@ -51,6 +52,8 @@ type Verificacao struct {
 // Regras numéricas das perguntas.
 const (
 	FatorValorFora     = 3 // valor 3x acima ou abaixo da média
+	FatorLoteGrande    = 3 // lote com 3x as notas de um mês normal
+	MinimoLoteGrande   = 10
 	MinimoParaMedia    = 5 // só compara com a média se houver ao menos 5 notas
 	MesesHistorico     = 3
 	DiasAvisoNaRevisao = clientes.DiasAvisoVencimento
@@ -66,7 +69,11 @@ type Contexto struct {
 	// Do histórico do cliente:
 	MediaValor       dps.Centavos
 	QtdHistorico     int
+	MediaPorMes      float64 // notas por mês nos meses do histórico
 	NomePorDocumento map[string]string
+	// NotasEmProducao: emitidas, na fila ou esperando atenção em PRODUÇÃO (0 =
+	// a primeira emissão real do cliente ainda não aconteceu).
+	NotasEmProducao int
 	// Existentes: notas emitidas ou na fila por chave "data|doc|valor".
 	Existentes map[string]int
 
@@ -170,6 +177,20 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 			pergunta("tomador_empresa", n.TomadorDoc, fmt.Sprintf("O tomador %s é uma empresa (CNPJ). A nota vai sem retenção de ISS. Está certo?",
 				nomeOuDoc(n)))
 		}
+	}
+	primeiraDoLote := len(c.Lote) > 0 && c.Lote[0].ID == n.ID
+	// Primeira emissão real: o recomendado é mandar UMA nota e conferir no
+	// portal antes do lote. A primeira do lote fica pronta; as outras
+	// perguntam, e o Emitir só manda as prontas.
+	if c.Cliente.Ambiente == ambiente.Producao && c.NotasEmProducao == 0 && len(c.Lote) > 1 && !primeiraDoLote {
+		pergunta("primeira_producao", "", fmt.Sprintf("É a primeira emissão em PRODUÇÃO de %s. O recomendado é emitir só "+
+			"a primeira nota e conferir no portal nacional antes do resto. Emitir esta também agora?", c.Cliente.RazaoSocial))
+	}
+	// Lote muito maior que o normal do cliente (pergunta uma vez, na primeira nota).
+	if primeiraDoLote && c.QtdHistorico >= MinimoParaMedia && c.MediaPorMes > 0 && len(c.Lote) >= MinimoLoteGrande &&
+		float64(len(c.Lote)) >= FatorLoteGrande*c.MediaPorMes {
+		pergunta("lote_grande", fmt.Sprint(len(c.Lote)), fmt.Sprintf("Este lote tem %d notas; %s costuma emitir cerca de %.0f por mês. Está certo?",
+			len(c.Lote), c.Cliente.RazaoSocial, c.MediaPorMes))
 	}
 	if !n.DataServico.IsZero() {
 		comp := notas.Competencia(n.DataServico)
