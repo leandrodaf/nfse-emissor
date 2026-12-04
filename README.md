@@ -81,8 +81,12 @@ Os pacotes saem do CI a cada release (tag `v*`):
 
 ## Assistente de IA (MCP)
 
-Em Configurações → Assistente de IA, ligue o assistente e conecte o Claude Desktop
-com um clique (ou rode o comando mostrado lá para o Claude Code). Depois é só mandar
+Em Configurações → Assistente de IA, ligue o assistente e clique em **Conectar** no
+assistente que você usa: Claude Desktop, ChatGPT Desktop/Codex, Claude Code ou Cursor
+(o Notefy acha os que estão instalados, escreve a configuração de cada um guardando uma
+cópia da original e mostra "Funcionando" quando o assistente fala com ele pela primeira
+vez). Só funciona com o app do assistente no mesmo computador; o site do ChatGPT ou do
+Claude e os apps de celular não enxergam o Notefy. Depois é só mandar
 ao Claude: "Lança as notas dessa conversa no Notefy" e colar a conversa.
 
 O assistente usa as mesmas regras da tela, com camadas extras de proteção:

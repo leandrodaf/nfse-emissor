@@ -69,11 +69,20 @@ export function SecaoAssistente() {
     }
   }
 
-  async function conectarDesktop() {
-    const r = await api.ConectarClaudeDesktop()
+  async function conectar(app: aplicacao.AppAssistente) {
+    const r = await api.ConectarAssistente(app.chave)
+    if (r.erro) toast.error(r.erro, { duration: 10_000 })
+    if (r.ok) {
+      toast.success(`Notefy conectado ao ${app.nome}`, { description: app.depoisDeConectar, duration: 15_000 })
+      carregar(false)
+    }
+  }
+
+  async function desconectarApp(app: aplicacao.AppAssistente) {
+    const r = await api.DesconectarAssistente(app.chave)
     if (r.erro) toast.error(r.erro)
     if (r.ok) {
-      toast.success('Notefy adicionado ao Claude Desktop', { description: 'Feche e abra o Claude Desktop para ele aparecer.' })
+      toast.success(`Notefy removido do ${app.nome}`)
       carregar(false)
     }
   }
@@ -178,26 +187,31 @@ export function SecaoAssistente() {
               <div className="flex items-center gap-2 text-sm font-medium">
                 <PlugZap className="size-4" /> Conectar um assistente
               </div>
-              {tela.claudeDesktop && (
-                <div className="flex flex-wrap items-center gap-3">
-                  {tela.claudeDesktopConectado ? (
-                    <span className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
-                      <Check className="size-4" /> Claude Desktop conectado
-                    </span>
-                  ) : (
-                    <Button size="sm" onClick={conectarDesktop}>
-                      Conectar ao Claude Desktop
-                    </Button>
-                  )}
-                  <span className="text-muted-foreground text-xs">Depois, feche e abra o Claude Desktop.</span>
-                </div>
-              )}
-              <Copiavel rotulo="Claude Code (terminal)" texto={tela.comandoClaudeCode} />
+              <p className="text-muted-foreground text-xs">Um clique: o Notefy escreve a configuração do assistente (guardando uma cópia da original). Depois é só reabrir o app dele.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {tela.apps.map((ap) => (
+                  <CartaoApp key={ap.chave} app={ap} aoConectar={() => conectar(ap)} aoDesconectar={() => desconectarApp(ap)} />
+                ))}
+              </div>
               <details className="text-sm">
-                <summary className="text-muted-foreground cursor-pointer text-xs">Outros assistentes (Cursor, Windsurf…): configuração MCP</summary>
-                <Copiavel texto={tela.configJson} bloco />
+                <summary className="text-muted-foreground cursor-pointer text-xs">Outro assistente, ou configurar na mão</summary>
+                <div className="mt-2 grid grid-cols-1 gap-2">
+                  <Copiavel rotulo="Comando do Claude Code" texto={tela.comandoClaudeCode} />
+                  <Copiavel rotulo="Configuração MCP (Windsurf e outros)" texto={tela.configJson} bloco />
+                </div>
               </details>
-              <Copiavel rotulo="Para usar, mande ao assistente:" texto={tela.exemplo} bloco />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 rounded-lg border border-violet-500/30 bg-violet-500/5 p-4">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <MessageSquare className="size-4 text-violet-500" /> Primeiro uso: abra o assistente e mande
+              </div>
+              {tela.exemplos.map((e, i) => (
+                <Copiavel key={i} texto={e} bloco />
+              ))}
+              <p className="text-muted-foreground text-xs">
+                Use o assistente no mesmo computador do Notefy (o app dele, não o site). Para conversas do WhatsApp, abra o WhatsApp no computador e copie de lá.
+              </p>
             </div>
 
             <div className="grid gap-2">
@@ -242,6 +256,48 @@ export function SecaoAssistente() {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+function CartaoApp({ app, aoConectar, aoDesconectar }: { app: aplicacao.AppAssistente; aoConectar: () => void; aoDesconectar: () => void }) {
+  const [ocupado, setOcupado] = useState(false)
+  const rodar = async (fn: () => void | Promise<void>) => {
+    setOcupado(true)
+    try {
+      await fn()
+    } finally {
+      setOcupado(false)
+    }
+  }
+  return (
+    <div className={cn('grid content-start gap-2 rounded-lg border p-3', !app.instalado && !app.conectado && 'opacity-60')}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-medium">{app.nome}</span>
+        {app.conectado && !app.desatualizado && app.testado && (
+          <Badge className="gap-1 bg-emerald-600">
+            <Check className="size-3" /> Funcionando
+          </Badge>
+        )}
+        {app.conectado && !app.desatualizado && !app.testado && <Badge variant="secondary">Conectado</Badge>}
+        {app.desatualizado && <Badge variant="destructive">Reconectar</Badge>}
+        {!app.conectado && !app.instalado && <Badge variant="outline">Não encontrado</Badge>}
+      </div>
+      <p className="text-muted-foreground text-xs">
+        {app.testado ? `Falou com o Notefy ${app.testado}.` : app.conectado && !app.desatualizado ? `Falta usar uma vez. ${app.depoisDeConectar}` : app.descricao}
+      </p>
+      <div className="flex gap-2">
+        {(!app.conectado || app.desatualizado) && (
+          <Button size="sm" onClick={() => rodar(aoConectar)} disabled={ocupado} variant={app.instalado ? 'default' : 'outline'}>
+            <PlugZap /> {app.desatualizado ? 'Reconectar' : 'Conectar'}
+          </Button>
+        )}
+        {app.conectado && (
+          <Button size="sm" variant="ghost" onClick={() => rodar(aoDesconectar)} disabled={ocupado} className="text-muted-foreground">
+            Desconectar
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
 
