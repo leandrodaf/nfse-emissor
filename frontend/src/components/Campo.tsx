@@ -26,7 +26,7 @@ type Props = {
 // Rótulo + campo + mensagem de erro vinda do backend.
 export function Campo({ id, rotulo, valor, aoMudar, erro, dica, tipo = 'text', placeholder, autoFocus, mascara, completar, inputMode, acao, autoComplete }: Props) {
   return (
-    <div className="grid content-start gap-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1.5">
       <Label htmlFor={id}>{rotulo}</Label>
       <div className="relative">
         <Input

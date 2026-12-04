@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
@@ -495,4 +496,56 @@ func orVazio(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// Tomador já atendido pelo cliente (para reconhecer "a Maria do salão").
+type Tomador struct {
+	Documento   string
+	Nome        string
+	Email       string
+	Notas       int
+	UltimaData  time.Time
+	UltimoValor dps.Centavos
+}
+
+// TomadoresDoCliente lista quem já recebeu nota do cliente (emitida, na fila
+// ou em atenção), do mais recente para o mais antigo. busca filtra por nome
+// ou documento (vazio = todos).
+func (s *Store) TomadoresDoCliente(ctx context.Context, clienteID int64, busca string, limite int) ([]Tomador, error) {
+	if limite <= 0 || limite > 200 {
+		limite = 50
+	}
+	termo := "%" + strings.ToLower(strings.TrimSpace(busca)) + "%"
+	doc := documento.Limpar(busca)
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT tomador_doc, tomador_nome, tomador_email, count(*), max(data_servico),
+		       (SELECT n2.valor FROM notas n2 WHERE n2.cliente_id = n.cliente_id
+		          AND n2.tomador_doc = n.tomador_doc AND n2.tomador_nome = n.tomador_nome
+		          AND n2.estado IN ('emitida', 'na_fila', 'atencao')
+		        ORDER BY n2.data_servico DESC, n2.id DESC LIMIT 1)
+		FROM notas n
+		WHERE cliente_id = ? AND estado IN ('emitida', 'na_fila', 'atencao') AND tomador_nome <> ''
+		  AND (? = '' OR lower(tomador_nome) LIKE ? OR (? <> '' AND tomador_doc LIKE ?))
+		GROUP BY tomador_doc, tomador_nome
+		ORDER BY max(data_servico) DESC
+		LIMIT ?`, clienteID, strings.TrimSpace(busca), termo, doc, "%"+doc+"%", limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var lista []Tomador
+	for rows.Next() {
+		var (
+			t     Tomador
+			data  string
+			valor int64
+		)
+		if err := rows.Scan(&t.Documento, &t.Nome, &t.Email, &t.Notas, &data, &valor); err != nil {
+			return nil, err
+		}
+		t.UltimaData, _ = time.ParseInLocation(formatoDia, data, dps.FusoBrasilia)
+		t.UltimoValor = dps.Centavos(valor)
+		lista = append(lista, t)
+	}
+	return lista, rows.Err()
 }

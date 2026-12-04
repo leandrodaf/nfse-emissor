@@ -105,10 +105,10 @@ export function Historico({ navegar, clienteFixo }: Props) {
             {tela?.itens.map((it) => (
               <TableRow key={it.notaId} className="cursor-pointer" onClick={() => navegar({ nome: 'nota', id: it.clienteId, notaId: it.notaId })}>
                 <TableCell className="tabular-nums">{it.emitidaEm}</TableCell>
-                {!clienteFixo && <TableCell>{it.cliente}</TableCell>}
+                {!clienteFixo && <TableCell texto>{it.cliente}</TableCell>}
                 <TableCell className="tabular-nums">{it.dataServico}</TableCell>
                 <TableCell className="text-right tabular-nums">{it.numero}</TableCell>
-                <TableCell>{it.tomador}</TableCell>
+                <TableCell texto>{it.tomador}</TableCell>
                 <TableCell className="text-right tabular-nums">{it.valor}</TableCell>
                 <TableCell>
                   <SeloCor cor={it.cor}>{it.situacao}</SeloCor>

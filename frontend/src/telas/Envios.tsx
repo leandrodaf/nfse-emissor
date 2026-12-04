@@ -72,14 +72,14 @@ export function Envios({ navegar }: { navegar: Navegar }) {
             )}
             {lista?.map((e) => (
               <TableRow key={e.clienteId} className="cursor-pointer" onClick={() => navegar({ nome: 'resultado', id: e.clienteId })}>
-                <TableCell>
+                <TableCell texto>
                   <div className="font-medium">{e.razaoSocial}</div>
                   <div className="text-muted-foreground text-xs">{e.cnpj}</div>
                 </TableCell>
                 <TableCell>
                   <SeloCor cor={e.cor}>{rotulo[e.cor]}</SeloCor>
                 </TableCell>
-                <TableCell className="text-sm">{e.resumo}</TableCell>
+                <TableCell texto className="text-sm">{e.resumo}</TableCell>
                 <TableCell className="text-right">
                   <Button variant="outline" size="sm">
                     Ver resultado

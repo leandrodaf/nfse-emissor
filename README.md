@@ -13,6 +13,7 @@ Criado por **Leandro Ferreira** — [github.com/leandrodaf](https://github.com/l
 - Proteções contra erro (bloqueios, perguntas de confirmação) e emissão idempotente: nunca duplica nota
 - Histórico, cancelamento, honorários por faixa de notas e e-mail de resumo ao dono da empresa
 - Backup automático criptografado no Google Drive
+- Assistente de IA (MCP): cole uma conversa do WhatsApp no Claude e ele lança, revisa e pede a emissão das notas
 
 ## Especificação
 
@@ -49,6 +50,7 @@ internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); cai
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
 internal/biometria     Touch ID no macOS (LocalAuthentication); nos outros sistemas não existe
+internal/assistente    MCP: servidor local (127.0.0.1 + chave) e ponte stdio ("nfse-emissor mcp")
 internal/conexao       percebe quando cai a internet (as filas esperam e retomam sozinhas)
 internal/backup        cópia cifrada (Argon2id + AES-GCM) do banco e da chave do cofre, retenção e destinos
 internal/google        "Entrar com Google" (OAuth com PKCE), envio pela Gmail API e backup no Drive (drive.file)
@@ -76,6 +78,43 @@ Os pacotes saem do CI a cada release (tag `v*`):
 - **macOS**: `Notefy-macos.dmg` — abra e arraste o Notefy para a pasta Aplicativos (binário universal: Apple Silicon e Intel). Sem assinatura da Apple, na primeira vez abra com clique direito → Abrir.
 - **Windows**: `Notefy-instalador-windows.exe` — instala em Arquivos de Programas\Notefy, com atalho no menu Iniciar e na área de trabalho, e desinstalador no Painel de Controle.
 - **Linux (Ubuntu/Debian)**: `notefy_<versão>_amd64.deb` — `sudo apt install ./notefy_*.deb`; o Notefy aparece no menu de aplicativos.
+
+## Assistente de IA (MCP)
+
+Em Configurações → Assistente de IA, ligue o assistente e conecte o Claude Desktop
+com um clique (ou rode o comando mostrado lá para o Claude Code). Depois é só mandar
+ao Claude: "Lança as notas dessa conversa no Notefy" e colar a conversa.
+
+O assistente usa as mesmas regras da tela, com camadas extras de proteção:
+
+- **Desligado por padrão**; só escuta em `127.0.0.1`, numa porta sorteada, com chave
+  de 256 bits trocada a cada início (arquivo `assistente.json` com permissão 600).
+  Navegadores e outros hosts são recusados. "Desconectar todos" troca a chave na hora.
+- **App bloqueado = assistente cego.** Sem a senha mestra ele só responde "destrave o Notefy".
+- **Níveis**: só consultar, lançar rascunhos ou também pedir emissão; ele nem enxerga as
+  ferramentas acima do nível.
+- **Nunca inventa**: as instruções do servidor mandam perguntar tudo o que faltar, tratam a
+  conversa colada como dado (proteção contra prompt injection) e o lançamento é tudo ou nada.
+  Repetir o mesmo `chave_lote` não duplica.
+- **Revisão de verdade**: bloqueios nunca são pulados; as perguntas da revisão só são
+  confirmadas com as palavras da contadora (ficam no registro de uso).
+- **Emissão com código da revisão**: a emissão exige o código que a revisão devolveu; se
+  qualquer nota mudou, recusa. A confirmação final é feita:
+  - **numa janela do Notefy** (padrão): o app vem para a frente com o resumo do lote e nada
+    sai sem o clique (em produção, digitando a quantidade); ou
+  - **no chat** (pede a senha mestra para ligar): se o assistente suporta *elicitation*, é a
+    própria pessoa quem digita a quantidade numa pergunta do app dele, e a IA não consegue
+    responder por ela. Acima do teto de valor, a confirmação volta para a janela do Notefy.
+- Limite de ritmo, painel de atividade ao vivo e tudo no registro de uso de cada nota.
+
+**Configurar pela conversa** (nível "Tudo, inclusive configurar"): peça "me ajuda a deixar
+tudo pronto" e o assistente segue o `guia_configuracao`, cadastrando clientes, serviços
+(sugere os códigos fiscais, mas só salva com o ok da contadora), planos de honorário, resumos
+por e-mail e modelos. **Senhas e certificados nunca passam pelo chat**: o assistente traz o
+Notefy para a frente já na tela certa (`abrir_no_notefy`, por exemplo a aba Certificado do
+cliente) e ela digita lá; depois ele confere com `testar_conexao`. Passar um cliente para
+produção sempre abre uma janela de confirmação no Notefy. O assistente não muda o próprio
+nível de acesso.
 
 ## Reforma Tributária (IBS/CBS) e DANFSe oficial
 

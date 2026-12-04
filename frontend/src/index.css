@@ -219,6 +219,14 @@ html[data-plataforma="windows"].dark {
   ::-webkit-scrollbar-track {
     background: transparent;
   }
+  /* "grid gap-*" é a pilha vertical do app. Sem colunas declaradas, a coluna
+     implícita cresce até o conteúdo mais largo que não quebra (botão, nome,
+     e-mail) e empurra campos e botões para fora do card. Aqui a coluna única
+     nunca passa da largura do contêiner. Grids com colunas próprias
+     (grid-cols-*) e os centralizadores (place-*) ficam como estão. */
+  .grid:not([class*="grid-cols"]):not([class*="place-"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Área que arrasta a janela (barra de título escondida no Mac). */
