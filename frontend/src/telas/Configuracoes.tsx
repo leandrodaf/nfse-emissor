@@ -7,6 +7,7 @@ import { Campo } from '@/components/Campo'
 import { EntrarComGoogle } from '@/components/EntrarComGoogle'
 import { SecaoAssistente } from '@/components/SecaoAssistente'
 import { SecaoBackup } from '@/components/SecaoBackup'
+import { SecaoCertificadoEscritorio } from '@/components/SecaoCertificadoEscritorio'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -76,6 +77,9 @@ export function Configuracoes() {
       </div>
       <div id="secao-ambiente" className="scroll-mt-4 rounded-xl">
         <SecaoAmbiente clientes={tela.clientes} aoMudar={carregar} />
+      </div>
+      <div id="secao-certificado-escritorio" className="scroll-mt-4 rounded-xl">
+        <SecaoCertificadoEscritorio />
       </div>
       {/* Recria o formulário quando o backend devolve a conta salva. */}
       <div id="secao-email" className="scroll-mt-4 rounded-xl">

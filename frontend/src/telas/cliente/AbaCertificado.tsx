@@ -1,5 +1,5 @@
 import { FileKey2, PlugZap, Upload } from 'lucide-react'
-import { useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useState, type DragEvent } from 'react'
 
 import { Campo } from '@/components/Campo'
 import { SeloCertificado } from '@/components/SeloCertificado'
@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { lerComoDataURL } from '@/lib/arquivo'
 import { api, type aplicacao } from '@/lib/backend'
 import { cn } from '@/lib/utils'
+
+import { SecaoAcessoGoverno } from './SecaoAcessoGoverno'
 
 type Props = {
   clienteID: number
@@ -24,6 +26,15 @@ export function AbaCertificado({ clienteID, certificado, aoMudar }: Props) {
   const [arrastando, setArrastando] = useState(false)
   const [conexao, setConexao] = useState<aplicacao.ResultadoConexao | null>(null)
   const [testando, setTestando] = useState(false)
+  const [acesso, setAcesso] = useState<aplicacao.TelaAcessoGoverno | null>(null)
+
+  const carregarAcesso = useCallback(() => {
+    api
+      .AcessoAoGoverno(clienteID)
+      .then(setAcesso)
+      .catch(() => setAcesso(null))
+  }, [clienteID])
+  useEffect(carregarAcesso, [carregarAcesso, certificado])
 
   function soltar(e: DragEvent) {
     e.preventDefault()
@@ -61,6 +72,17 @@ export function AbaCertificado({ clienteID, certificado, aoMudar }: Props) {
 
   return (
     <div className="grid gap-6">
+      {acesso && (
+        <SecaoAcessoGoverno
+          key={JSON.stringify(acesso.form)}
+          clienteID={clienteID}
+          tela={acesso}
+          aoMudar={() => {
+            carregarAcesso()
+            aoMudar()
+          }}
+        />
+      )}
       {certificado ? (
         <div className="grid gap-2 rounded-lg border p-4 text-sm">
           <div className="flex items-center justify-between">
@@ -72,7 +94,14 @@ export function AbaCertificado({ clienteID, certificado, aoMudar }: Props) {
             <span>Emitido por: {certificado.emissor}</span>
             <span>Válido até: {certificado.validoAte}</span>
           </div>
-          <div className="pt-2">
+        </div>
+      ) : (
+        <p className="text-muted-foreground text-sm">Este cliente ainda não tem certificado.</p>
+      )}
+
+      {acesso?.podeTestar && (
+        <div className="grid gap-2">
+          <div>
             <Button variant="outline" size="sm" onClick={testar} disabled={testando}>
               <PlugZap /> {testando ? 'Testando…' : 'Testar conexão'}
             </Button>
@@ -92,8 +121,6 @@ export function AbaCertificado({ clienteID, certificado, aoMudar }: Props) {
             </Alert>
           )}
         </div>
-      ) : (
-        <p className="text-muted-foreground text-sm">Este cliente ainda não tem certificado.</p>
       )}
 
       <div className="grid gap-3">

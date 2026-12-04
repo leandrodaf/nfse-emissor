@@ -94,6 +94,11 @@ type Config struct {
 	EsperasFila       []time.Duration
 	IntervaloIncerta  time.Duration
 	OciosoFila        time.Duration
+	// Notas recebidas (distribuição do ADN): espera antes da primeira busca
+	// depois de destravar (padrão 1 min) e intervalo entre buscas de um
+	// mesmo cliente (padrão distribuicao.IntervaloPadrao).
+	InicioRecebidas    time.Duration
+	IntervaloRecebidas time.Duration
 	// Sessao diz quem está usando (porta acesso.Sessao). nil = SessaoLocal
 	// (desktop: uma pessoa por vez). A versão web passa a dela.
 	Sessao acesso.Sessao
@@ -156,6 +161,9 @@ type App struct {
 
 	// Assistente de IA (MCP): servidor local, pedidos de emissão e painel.
 	assist estadoAssistente
+
+	// Notas recebidas: captador da distribuição do ADN.
+	recebidas estadoRecebidas
 }
 
 // Nova cria a aplicação; o banco é aberto em Iniciar.
@@ -232,6 +240,7 @@ func Encerrar(a *App) {
 	if a.conexao != nil {
 		a.conexao.Parar()
 	}
+	a.pararCaptador()
 	a.desligarGuardiao()
 	a.pararCarteiro()
 	a.pararFila()

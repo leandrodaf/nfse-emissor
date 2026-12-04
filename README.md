@@ -67,7 +67,8 @@ internal/cert          abre o .pfx e valida contra as regras da NFS-e; ACs ICP-B
 internal/dps           monta o XML da DPS v1.01 (MEI e ME/EPP)
 internal/xmlsig        assinatura XMLDSig enveloped e verificação local
 internal/xsd           validação nos esquemas oficiais embutidos (libxml2 via cgo)
-internal/sefin         cliente mTLS da API Sefin Nacional
+internal/sefin         cliente mTLS da API Sefin Nacional e da distribuição de DF-e do ADN
+internal/distribuicao  notas recebidas: porta da distribuição do ADN (por NSU), leitura do XML e captador em segundo plano
 internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
 ```
 
@@ -360,4 +361,14 @@ Em desenvolvimento.
   na discriminação da DPS (regra da capital; a de Diadema está nos pontos em
   aberto). Revisão bloqueia profissional não cadastrado e avisa nota sem
   profissional.
+- Notas recebidas e procuração: o app busca no ADN (distribuição por NSU, de
+  poucas em poucas horas e no "Buscar agora", parado sem internet, com o
+  governo fora ou em outro computador) as NFS-e em que o cliente é tomador,
+  prestador ou intermediário; guarda cada uma uma vez só com o XML; aba
+  Recebidas com filtros por mês e papel, totais, DANFSe, XML e exportação
+  (ZIP com XMLs e planilha); marca as emitidas fora do Notefy. Certificado do
+  escritório (e-CNPJ ou e-CPF) em Configurações e, por cliente, "Como acessar
+  o governo": certificado próprio ou procuração eletrônica (cnpjConsulta). Emitir
+  e cancelar pela procuração é opção à parte, em teste: falta confirmar numa
+  nota real na produção restrita como a Sefin confere a DPS assinada pelo escritório.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

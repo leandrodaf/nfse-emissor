@@ -95,6 +95,7 @@ func (a *App) aoDestravar() {
 	a.iniciarFila()
 	a.iniciarCarteiro()
 	a.iniciarGuardiao()
+	a.iniciarCaptador()
 }
 
 // equipeComOutros diz se há mais alguém ativo além do dono (a tela de

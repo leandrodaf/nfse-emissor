@@ -58,6 +58,9 @@ type Config struct {
 	Banco *store.Store
 	// Certificado decifra (só na memória) o certificado do cliente.
 	Certificado func(ctx context.Context, clienteID int64) (*cert.Certificado, error)
+	// QualCertificado (opcional) descreve, para o registro de uso, o
+	// certificado com que a nota saiu. nil = o certificado guardado do cliente.
+	QualCertificado func(ctx context.Context, clienteID int64) string
 	// Sefin cria o cliente da API com o certificado do cliente.
 	Sefin            func(c *cert.Certificado, a ambiente.Ambiente) (*sefin.Cliente, error)
 	VersaoAplicativo string
@@ -596,7 +599,11 @@ func (f *Fila) concluir(ctx context.Context, n store.NotaComDPS, chave string) {
 	if err := f.cfg.Banco.FinalizarNota(ctx, n.ID, notas.Emitida, msg); err == nil {
 		// Registro de uso: com qual certificado a nota saiu.
 		detalhe := "Chave " + chave
-		if g, err := f.cfg.Banco.BuscarCertificado(ctx, n.ClienteID); err == nil {
+		if f.cfg.QualCertificado != nil {
+			if q := f.cfg.QualCertificado(ctx, n.ClienteID); q != "" {
+				detalhe += "; " + q
+			}
+		} else if g, err := f.cfg.Banco.BuscarCertificado(ctx, n.ClienteID); err == nil {
 			detalhe += fmt.Sprintf("; certificado de %s, emitido por %s, válido até %s",
 				g.Titular, g.Emissor, g.ValidoAte.Format("02/01/2006"))
 		}

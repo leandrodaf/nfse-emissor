@@ -339,7 +339,7 @@ func (a *App) CancelarNotaConfirmando(notaID int64, motivo, justificativa, orige
 	_ = a.auditar(ctx, usuario, "Cancelamento solicitado", cli.ID, n.ID,
 		fmt.Sprintf("%s; %s; %s", evento.Motivo(motivo).Texto(), textoOrigem(origem), j))
 
-	certificado, err := a.abrirCertificado(ctx, cli.ID)
+	certificado, err := a.certificadoParaGoverno(ctx, cli.ID)
 	if err != nil {
 		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, "certificado: "+err.Error())
 		return ResultadoCancelamento{Erro: "Não deu para usar o certificado: " + err.Error()}

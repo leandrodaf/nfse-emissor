@@ -107,6 +107,9 @@ type Certificado struct {
 	CNPJ      string
 	ValidoDe  time.Time
 	ValidoAte time.Time
+	// Procuracao: é o certificado do escritório, que representa o cliente por
+	// procuração eletrônica (o CNPJ dele não precisa ser o do cliente).
+	Procuracao bool
 }
 
 // ErrosCampo liga o nome do campo (o mesmo usado na tela) à mensagem.
@@ -247,7 +250,7 @@ func Situacao(cert *Certificado, cnpjCliente string, agora time.Time) SituacaoCe
 	switch {
 	case cert == nil:
 		return CertificadoAusente
-	case cert.CNPJ != cnpjCliente:
+	case !cert.Procuracao && cert.CNPJ != cnpjCliente:
 		return CertificadoOutroCNPJ
 	case !agora.Before(cert.ValidoAte) || agora.Before(cert.ValidoDe):
 		return CertificadoVencido
@@ -266,7 +269,11 @@ func Pendencias(c Cliente, servicos []Servico, cert *Certificado, agora time.Tim
 	case CertificadoAusente:
 		p = append(p, "falta o certificado")
 	case CertificadoVencido:
-		p = append(p, "certificado vencido")
+		if cert.Procuracao {
+			p = append(p, "certificado do escritório vencido (emissão por procuração)")
+		} else {
+			p = append(p, "certificado vencido")
+		}
 	case CertificadoOutroCNPJ:
 		p = append(p, "certificado de outro CNPJ")
 	}

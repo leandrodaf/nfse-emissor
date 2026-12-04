@@ -23,3 +23,14 @@ export function useEventosDeEmail(aoMudar: () => void) {
     return () => desligar()
   }, [aoMudar])
 }
+
+// Evento que o backend manda quando a busca de notas recebidas de um cliente termina (aplicacao.EventoRecebidas).
+export const EVENTO_RECEBIDAS = 'recebidas'
+
+// Chama aoMudar sempre que uma busca de notas recebidas terminar.
+export function useEventosDeRecebidas(aoMudar: () => void) {
+  useEffect(() => {
+    const desligar = EventsOn(EVENTO_RECEBIDAS, () => aoMudar())
+    return () => desligar()
+  }, [aoMudar])
+}
