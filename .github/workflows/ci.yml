@@ -39,7 +39,7 @@ jobs:
     name: Linux
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25 # inclui até 12 min de apt lento
     steps:
       - uses: actions/checkout@v7
 
@@ -57,10 +57,20 @@ jobs:
 
       # apt direto: o cache de pacotes (cache-apt-pkgs-action) restaurava sem
       # os .pc do GTK/WebKit e o build do app quebrava.
+      # Espelho do Ubuntu às vezes trava: limite curto e tenta de novo (3x).
       - name: Pacotes do sistema
+        timeout-minutes: 12
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1 poppler-utils
+          for tentativa in 1 2 3; do
+            if timeout 240 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq &&
+               timeout 360 sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq --no-install-recommends \
+                 libxml2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xmlsec1 poppler-utils; then
+              exit 0
+            fi
+            echo "::warning::apt falhou (tentativa $tentativa); tentando de novo"
+            sleep 15
+          done
+          exit 1
 
       - name: Wails (binário em cache)
         id: wails
