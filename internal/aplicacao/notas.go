@@ -684,6 +684,8 @@ type ItemResultado struct {
 	ChaveAcesso string    `json:"chaveAcesso"`
 	PodeVoltar  bool      `json:"podeVoltar"` // atenção: pode voltar para a fila
 	PodeTirar   bool      `json:"podeTirar"`  // na fila e ainda sem número
+	// PodeEnviarTomador: emitida (o PDF pode ir ao tomador por e-mail).
+	PodeEnviarTomador bool `json:"podeEnviarTomador"`
 }
 
 // TelaResultado é o andamento das notas enviadas recentemente.
@@ -720,7 +722,7 @@ func (a *App) ResultadoLote(clienteID int64) (*TelaResultado, error) {
 		}
 		switch {
 		case n.Estado == notas.Emitida:
-			it.Estado, it.Cor = "Emitida", "verde"
+			it.Estado, it.Cor, it.PodeEnviarTomador = "Emitida", "verde", true
 			t.Emitidas++
 		case n.Estado == notas.Atencao:
 			it.Estado, it.Cor, it.PodeVoltar = "Precisa de atenção", "vermelho", true
