@@ -182,13 +182,13 @@ function DialogPessoa({
         </DialogHeader>
         <div className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Campo id="nome" rotulo="Nome" valor={f.nome} aoMudar={(v) => mudar('nome', v)} erro={erros.nome} autoFocus />
-            <Campo id="login" rotulo="Login" valor={f.login} aoMudar={(v) => mudar('login', v)} erro={erros.login} dica="ex.: ana.lima" />
+            <Campo id="pessoa-nome" rotulo="Nome" valor={f.nome} aoMudar={(v) => mudar('nome', v)} erro={erros.nome} autoFocus />
+            <Campo id="pessoa-login" rotulo="Login" valor={f.login} aoMudar={(v) => mudar('login', v)} erro={erros.login} dica="ex.: ana.lima" />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="papel">Papel</Label>
+            <Label htmlFor="pessoa-papel">Papel</Label>
             <Select value={f.papel} onValueChange={(v) => mudar('papel', v)}>
-              <SelectTrigger id="papel" className="w-full" aria-invalid={erros.papel ? true : undefined}>
+              <SelectTrigger id="pessoa-papel" className="w-full" aria-invalid={erros.papel ? true : undefined}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -205,7 +205,7 @@ function DialogPessoa({
           {nova ? (
             <div className="grid gap-4 sm:grid-cols-2">
               <Campo
-                id="senha"
+                id="pessoa-senha"
                 rotulo="Senha inicial"
                 tipo="password"
                 valor={f.senha}
@@ -215,7 +215,7 @@ function DialogPessoa({
                 autoComplete="new-password"
               />
               <Campo
-                id="confirmacao"
+                id="pessoa-confirmacao"
                 rotulo="Repita a senha"
                 tipo="password"
                 valor={f.confirmacao}

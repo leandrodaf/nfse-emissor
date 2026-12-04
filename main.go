@@ -102,13 +102,15 @@ func main() {
 			return atualizacao.Ultima(ctx, nil, atualizacao.URLPadrao)
 		}
 	}
-	if perfil == "dev" {
+	// "dev" e "dev-<nome>" são de desenvolvimento: cada nome tem banco e cofre
+	// próprios (ex.: dev-conferencia para conferir telas sem tocar no dev).
+	if perfil == "dev" || strings.HasPrefix(perfil, "dev-") {
 		if err := configurarDesenvolvimento(&cfg); err != nil {
 			println("Erro no perfil dev:", err.Error())
 			os.Exit(2)
 		}
 	} else if os.Getenv("NFSE_EMISSOR_SIMULAR") != "" {
-		println("NFSE_EMISSOR_SIMULAR só vale com NFSE_EMISSOR_PERFIL=dev")
+		println("NFSE_EMISSOR_SIMULAR só vale com NFSE_EMISSOR_PERFIL=dev (ou dev-<nome>)")
 		os.Exit(2)
 	}
 	app := aplicacao.Nova(cfg)

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { api, type aplicacao } from '@/lib/backend'
+import { usePode } from '@/lib/pessoa'
 import { cn } from '@/lib/utils'
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
 
 // Tela 1: lista de clientes com o selo de "pronto para emitir".
 export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
+  const podeCadastrar = usePode('clientes')
   const [busca, setBusca] = useState('')
   const [clientes, setClientes] = useState<aplicacao.ClienteResumo[] | null>(null)
   const [erro, setErro] = useState('')
@@ -50,9 +52,11 @@ export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
               onChange={(e) => setBusca(e.target.value)}
             />
           </div>
-          <Button onClick={() => aoAbrir(null)}>
-            <Plus /> Novo cliente
-          </Button>
+          {podeCadastrar && (
+            <Button onClick={() => aoAbrir(null)}>
+              <Plus /> Novo cliente
+            </Button>
+          )}
         </div>
       </div>
 
@@ -83,7 +87,7 @@ export function ListaClientes({ aoAbrir, aoLancar, aoResultado }: Props) {
             {clientes?.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground py-10 text-center">
-                  {busca ? 'Nenhum cliente encontrado.' : 'Nenhum cliente ainda. Comece em “Novo cliente”.'}
+                  {busca ? 'Nenhum cliente encontrado.' : podeCadastrar ? 'Nenhum cliente ainda. Comece em “Novo cliente”.' : 'Nenhum cliente ainda.'}
                 </TableCell>
               </TableRow>
             )}
