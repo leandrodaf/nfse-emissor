@@ -34,6 +34,9 @@ type Nota struct {
 	// Previa: a nota como vai sair, antes de emitir (sem chave, sem número
 	// definitivo, marca "PRÉVIA"). Não é documento fiscal.
 	Previa bool
+	// ISSRetido: o tomador (empresa) reteve o ISS, com a alíquota AliquotaISS.
+	ISSRetido   bool
+	AliquotaISS dps.Percentual
 
 	PrestadorRazao     string
 	PrestadorCNPJ      string
@@ -152,7 +155,11 @@ func DANFSe(n Nota) ([]byte, error) {
 	pdf.SetFont("Helvetica", "B", 12)
 	pdf.CellFormat(180, 9, tr("Valor do serviço: "+formato.Reais(int64(n.Valor))), "", 1, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "", 8)
-	pdf.MultiCell(180, 4, tr("Tributos apurados conforme o regime do Simples Nacional informado na nota. ISS não retido pelo tomador."), "", "L", false)
+	iss := "ISS não retido pelo tomador."
+	if n.ISSRetido {
+		iss = fmt.Sprintf("ISS retido pelo tomador, alíquota de %s%%.", formato.Decimal(int64(n.AliquotaISS)))
+	}
+	pdf.MultiCell(180, 4, tr("Tributos apurados conforme o regime do Simples Nacional informado na nota. "+iss), "", "L", false)
 
 	pdf.Ln(4)
 	pdf.SetFont("Helvetica", "", 7)

@@ -1,10 +1,12 @@
 package aplicacao
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -593,7 +595,9 @@ func (a *App) dadosPDF(notaID int64) (*documentos.Nota, []byte, error) {
 		}
 	}
 	linha := paraLinha(*n, servicos)
+	retido, aliquota := issDaDPS(reg.XMLAssinado)
 	return &documentos.Nota{
+		ISSRetido: retido, AliquotaISS: aliquota,
 		ChaveAcesso: reg.ChaveAcesso, NumeroDPS: reg.Numero, Serie: reg.Serie, EmitidaEm: emitida,
 		Competencia: n.DataServico, SemValorFiscal: reg.Ambiente != ambiente.Producao || a.cfg.RotuloAmbiente != "",
 		Cancelada:      ev != nil && ev.Estado == store.EventoRegistrado,
@@ -718,6 +722,7 @@ func (a *App) PreviaDaNota(clienteID, notaID int64) ArquivoParaVer {
 	linha := paraLinha(*n, servicos)
 	pdf, err := documentos.DANFSe(documentos.Nota{
 		Previa: true, Serie: cli.Serie, Competencia: n.DataServico,
+		ISSRetido: cli.ISSRetido && emissao.TomadorRetem(n.TomadorDoc), AliquotaISS: cli.AliquotaISS,
 		SemValorFiscal: cli.Ambiente != ambiente.Producao || a.cfg.RotuloAmbiente != "",
 		PrestadorRazao: cli.RazaoSocial, PrestadorCNPJ: cli.CNPJ, PrestadorIM: cli.InscricaoMunicipal,
 		PrestadorMunicipio: cli.Municipio, Regime: nomeRegime(cli.Regime),
@@ -728,4 +733,20 @@ func (a *App) PreviaDaNota(clienteID, notaID int64) ArquivoParaVer {
 		return ArquivoParaVer{Erro: err.Error()}
 	}
 	return ArquivoParaVer{OK: true, Nome: fmt.Sprintf("previa-%d.pdf", notaID), Base64: base64.StdEncoding.EncodeToString(pdf)}
+}
+
+var rePAliq = regexp.MustCompile(`<pAliq>([0-9]+)\.([0-9]{2})</pAliq>`)
+
+// issDaDPS: a retenção do ISS como foi enviada (o cadastro pode ter mudado depois).
+func issDaDPS(xml []byte) (bool, dps.Percentual) {
+	if !bytes.Contains(xml, []byte("<tpRetISSQN>2</tpRetISSQN>")) {
+		return false, 0
+	}
+	m := rePAliq.FindSubmatch(xml)
+	if m == nil {
+		return true, 0
+	}
+	i, _ := strconv.Atoi(string(m[1]))
+	c, _ := strconv.Atoi(string(m[2]))
+	return true, dps.Percentual(i*100 + c)
 }

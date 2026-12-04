@@ -117,7 +117,7 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
       </p>
 
       <div className="rounded-lg border">
-        <Table className="min-w-[900px] table-fixed">
+        <Table className={cn('table-fixed', tela.profissionais.length > 0 ? 'min-w-[1120px]' : 'min-w-[900px]')}>
           <TableHeader>
             <TableRow>
               <TableHead className="w-[112px]">Data</TableHead>
