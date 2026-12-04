@@ -230,6 +230,7 @@ func (c *Cofre) Decifrar(cifrado []byte, contexto string) ([]byte, error) {
 // Usado só em testes e na reinstalação explícita.
 func (c *Cofre) Apagar() error {
 	c.Fechar()
+	_ = keyring.Delete(c.servico, contaSegredoEquipe)
 	err := keyring.Delete(c.servico, contaChave)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return nil

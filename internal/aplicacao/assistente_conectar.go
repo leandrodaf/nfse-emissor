@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,11 +29,11 @@ func podeEmitir(nivel string) bool { return nivelAtinge(nivel, NivelEmitir) }
 
 // AppAssistente é um cartão "Conectar" na tela.
 type AppAssistente struct {
-	Chave      string `json:"chave"`
-	Nome       string `json:"nome"`
-	Descricao  string `json:"descricao"`
-	Instalado  bool   `json:"instalado"`
-	Conectado  bool   `json:"conectado"`
+	Chave     string `json:"chave"`
+	Nome      string `json:"nome"`
+	Descricao string `json:"descricao"`
+	Instalado bool   `json:"instalado"`
+	Conectado bool   `json:"conectado"`
 	// Desatualizado: a configuração aponta para outro lugar (o Notefy mudou de pasta).
 	Desatualizado bool `json:"desatualizado"`
 	// Testado: quando o assistente falou com o Notefy pela última vez ("" = nunca).
@@ -188,6 +189,9 @@ func (a *App) marcarVisto(clientInfo string) {
 
 // ConectarAssistente escreve a configuração do Notefy no assistente escolhido.
 func (a *App) ConectarAssistente(chave string) Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -209,12 +213,15 @@ func (a *App) ConectarAssistente(chave string) Resultado {
 	if err != nil {
 		return falha(err)
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Conectou o assistente "+ap.nome+" ao Notefy", 0, 0, ap.arquivo)
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Conectou o assistente "+ap.nome+" ao Notefy", 0, 0, ap.arquivo)
 	return Resultado{OK: true}
 }
 
 // DesconectarAssistente tira o Notefy da configuração do assistente.
 func (a *App) DesconectarAssistente(chave string) Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -236,7 +243,7 @@ func (a *App) DesconectarAssistente(chave string) Resultado {
 	if err != nil {
 		return falha(err)
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Desconectou o assistente "+ap.nome+" do Notefy", 0, 0, ap.arquivo)
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Desconectou o assistente "+ap.nome+" do Notefy", 0, 0, ap.arquivo)
 	return Resultado{OK: true}
 }
 

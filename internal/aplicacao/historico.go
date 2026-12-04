@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"regexp"
 	"strconv"
 	"strings"
@@ -262,6 +263,9 @@ type ResultadoCancelamento struct {
 // tentativa anterior ficou incerta, consulta os eventos da nota antes de
 // reenviar; grava o pedido assinado; envia; grava a resposta.
 func (a *App) CancelarNota(notaID int64, motivo, justificativa, origem string) ResultadoCancelamento {
+	if err := a.exigir(acesso.Cancelar); err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
 	return a.CancelarNotaConfirmando(notaID, motivo, justificativa, origem, false)
 }
 
@@ -292,6 +296,9 @@ func (a *App) avisosAntesDeCancelar(ctx context.Context, notaID int64) ([]string
 // CancelarNotaConfirmando cancela; se há avisos (nota já enviada ao dono ou
 // mês já cobrado), só segue com avisosConfirmados — ela leu e confirmou.
 func (a *App) CancelarNotaConfirmando(notaID int64, motivo, justificativa, origem string, avisosConfirmados bool) ResultadoCancelamento {
+	if err := a.exigir(acesso.Cancelar); err != nil {
+		return ResultadoCancelamento{Erro: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoCancelamento{Erro: err.Error()}
 	}
@@ -323,13 +330,13 @@ func (a *App) CancelarNotaConfirmando(notaID int64, motivo, justificativa, orige
 	if err != nil {
 		return ResultadoCancelamento{Erro: err.Error()}
 	}
-	usuario := usuarioDoSistema()
+	usuario := a.nomeDeQuem()
 	ev, anterior, err := a.banco.IniciarEvento(ctx, store.PedidoEvento{NotaID: n.ID, Tipo: evento.TipoCancelamento,
 		Motivo: motivo, Justificativa: j, Origem: origem, Usuario: usuario})
 	if err != nil {
 		return ResultadoCancelamento{Erro: err.Error()}
 	}
-	_ = a.banco.Auditar(ctx, usuario, "Cancelamento solicitado", cli.ID, n.ID,
+	_ = a.auditar(ctx, usuario, "Cancelamento solicitado", cli.ID, n.ID,
 		fmt.Sprintf("%s; %s; %s", evento.Motivo(motivo).Texto(), textoOrigem(origem), j))
 
 	certificado, err := a.abrirCertificado(ctx, cli.ID)
@@ -347,7 +354,7 @@ func (a *App) CancelarNotaConfirmando(notaID int64, motivo, justificativa, orige
 		if err := a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRegistrado, xmlEvento, ""); err != nil {
 			return ResultadoCancelamento{Erro: err.Error()}
 		}
-		_ = a.banco.Auditar(ctx, usuario, "Nota cancelada", cli.ID, n.ID, comoSoube)
+		_ = a.auditar(ctx, usuario, "Nota cancelada", cli.ID, n.ID, comoSoube)
 		a.notificar(n.ClienteID, n.ID, "cancelada")
 		return ResultadoCancelamento{OK: true, Mensagem: "Nota cancelada no Sistema Nacional."}
 	}
@@ -385,7 +392,7 @@ func (a *App) CancelarNotaConfirmando(notaID int64, motivo, justificativa, orige
 		}
 		msg := fila.Explicar(rej)
 		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, msg)
-		_ = a.banco.Auditar(ctx, usuario, "Cancelamento recusado", cli.ID, n.ID, msg)
+		_ = a.auditar(ctx, usuario, "Cancelamento recusado", cli.ID, n.ID, msg)
 		return ResultadoCancelamento{Erro: msg}
 	case errors.Is(err, sefin.ErrAcessoNegado):
 		_ = a.banco.ConcluirEvento(ctx, ev.ID, store.EventoRejeitado, nil, err.Error())

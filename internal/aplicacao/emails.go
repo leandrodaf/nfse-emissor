@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"runtime"
 	"strconv"
 	"strings"
@@ -561,6 +562,9 @@ func (a *App) ModelosEmail() ([]ModeloForm, error) {
 
 // SalvarModeloEmail grava o modelo de um tipo (vazio = volta ao de fábrica).
 func (a *App) SalvarModeloEmail(tipo, assunto, corpo string) Resultado {
+	if err := a.exigir(acesso.Comunicacao); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -658,6 +662,9 @@ func (a *App) EmailsDoCliente(clienteID int64) (*TelaEmailsCliente, error) {
 
 // SalvarPreferenciasEmail grava as preferências do cliente.
 func (a *App) SalvarPreferenciasEmail(clienteID int64, f PreferenciasForm) Resultado {
+	if err := a.exigir(acesso.Comunicacao); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -677,7 +684,7 @@ func (a *App) SalvarPreferenciasEmail(clienteID int64, f PreferenciasForm) Resul
 	if err := a.banco.SalvarPreferenciasEmail(a.ctx, p); err != nil {
 		return falha(err)
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Preferências de e-mail salvas", clienteID, 0, p.Destinos)
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Preferências de e-mail salvas", clienteID, 0, p.Destinos)
 	a.avisarResumos()
 	return Resultado{OK: true}
 }
@@ -782,12 +789,18 @@ func (a *App) VerEmail(id int64) (*DetalheEmail, error) {
 
 // EnviarEmail manda a prévia conferida para a fila.
 func (a *App) EnviarEmail(id int64) Resultado {
+	if err := a.exigir(acesso.Comunicacao); err != nil {
+		return falha(err)
+	}
 	return a.mudarEmail(id, []store.EstadoEmail{store.EmailPrevia}, store.EmailNaFila, "E-mail enviado para a fila")
 }
 
 // ReenviarEmail põe de novo na fila um e-mail que falhou ou ficou incerto.
 // O incerto só vai com confirmado = true (pode ter saído).
 func (a *App) ReenviarEmail(id int64, confirmado bool) Resultado {
+	if err := a.exigir(acesso.Comunicacao); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -803,6 +816,9 @@ func (a *App) ReenviarEmail(id int64, confirmado bool) Resultado {
 
 // DescartarEmail desiste de um e-mail que ainda não saiu.
 func (a *App) DescartarEmail(id int64) Resultado {
+	if err := a.exigir(acesso.Comunicacao); err != nil {
+		return falha(err)
+	}
 	return a.mudarEmail(id, []store.EstadoEmail{store.EmailPrevia, store.EmailFalhou, store.EmailIncerto}, store.EmailDescartado, "E-mail descartado")
 }
 
@@ -817,7 +833,7 @@ func (a *App) mudarEmail(id int64, de []store.EstadoEmail, para store.EstadoEmai
 	if err := a.banco.MudarEmail(a.ctx, id, de, para, ""); err != nil {
 		return falha(err)
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), acao, e.ClienteID, 0, e.Assunto+" → "+e.Para)
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), acao, e.ClienteID, 0, e.Assunto+" → "+e.Para)
 	if para == store.EmailNaFila {
 		a.acordarCarteiro()
 	}

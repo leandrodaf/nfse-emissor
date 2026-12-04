@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -133,6 +134,9 @@ func (a *App) marcarAtivo(ctx context.Context, dest backup.Destino, meu string) 
 
 // UsarEsteComputador faz deste o computador que emite (o outro para na próxima conferência).
 func (a *App) UsarEsteComputador() Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -150,7 +154,7 @@ func (a *App) UsarEsteComputador() Resultado {
 	if err := a.marcarAtivo(a.ctx, dest, meu); err != nil {
 		return falha(fmt.Errorf("não deu para gravar a marca: %w", err))
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Este computador passou a ser o que emite", 0, 0, nomeDoComputador())
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Este computador passou a ser o que emite", 0, 0, nomeDoComputador())
 	a.conferirComputadorAtivo(a.ctx, true)
 	return Resultado{OK: true}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/backup"
@@ -50,7 +51,7 @@ func (a *App) ContaGoogle() InfoGoogle {
 // conectado, os e-mails passam a sair pela conta Google (sem senha de app) e
 // o Google Drive fica disponível para o backup.
 func (a *App) EntrarComGoogle() ResultadoConexao {
-	if err := a.pronto(); err != nil {
+	if err := a.exigir(acesso.Configurar); err != nil {
 		return ResultadoConexao{Titulo: "Não deu para entrar", Detalhes: []string{err.Error()}}
 	}
 	c, err := a.conectarGoogle()
@@ -72,7 +73,7 @@ func (a *App) EntrarComGoogle() ResultadoConexao {
 			_ = a.banco.DefinirConfiguracao(a.ctx, cfgBackupVia, "drive")
 		}
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Conta Google conectada", 0, 0, c.Email)
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Conta Google conectada", 0, 0, c.Email)
 	r := a.TestarEmail()
 	if r.OK {
 		r.Titulo = "Pronto! Conectado como " + c.Email
@@ -96,6 +97,9 @@ func (a *App) conectarGoogle() (*google.Conta, error) {
 // DesconectarGoogle esquece a conta Google (e-mail volta a precisar de senha
 // de app e o backup volta para a pasta).
 func (a *App) DesconectarGoogle() Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -110,7 +114,7 @@ func (a *App) DesconectarGoogle() Resultado {
 	if a.google != nil {
 		a.google.Usar(nil)
 	}
-	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Conta Google desconectada", 0, 0, "")
+	_ = a.auditar(ctx, a.nomeDeQuem(), "Conta Google desconectada", 0, 0, "")
 	return Resultado{OK: true}
 }
 
@@ -184,6 +188,12 @@ func (a *App) despacharResumo(ctx context.Context, c email.Conta, m email.Mensag
 
 // CopiasNoGoogle entra com o Google (se preciso) e lista as cópias do Drive.
 func (a *App) CopiasNoGoogle() ([]CopiaLinha, error) {
+	// Com o app aberto, só quem configura; bloqueado, é a restauração num computador novo.
+	if a.cfg.Cofre.Aberto() {
+		if err := a.exigir(acesso.Configurar); err != nil {
+			return nil, err
+		}
+	}
 	if a.erroBanco != nil {
 		return nil, a.erroBanco
 	}

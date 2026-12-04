@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"strconv"
 	"strings"
 	"time"
@@ -190,6 +191,9 @@ type ResultadoSalvar struct {
 
 // SalvarCliente valida e grava o cadastro (aba Dados e aba Tributação).
 func (a *App) SalvarCliente(f ClienteForm) ResultadoSalvar {
+	if err := a.exigir(acesso.Clientes); err != nil {
+		return ResultadoSalvar{Resultado: falha(err)}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoSalvar{Resultado: falha(err)}
 	}
@@ -234,6 +238,9 @@ func (a *App) SalvarCliente(f ClienteForm) ResultadoSalvar {
 
 // SalvarServico valida e grava um serviço do cliente.
 func (a *App) SalvarServico(clienteID int64, f ServicoForm) ResultadoSalvar {
+	if err := a.exigir(acesso.Clientes); err != nil {
+		return ResultadoSalvar{Resultado: falha(err)}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoSalvar{Resultado: falha(err)}
 	}
@@ -277,6 +284,9 @@ func (a *App) SalvarServico(clienteID int64, f ServicoForm) ResultadoSalvar {
 
 // RemoverServico apaga um serviço do cadastro.
 func (a *App) RemoverServico(clienteID, servicoID int64) Resultado {
+	if err := a.exigir(acesso.Clientes); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -301,6 +311,9 @@ type ResultadoCertificado struct {
 // ImportarCertificado valida o .pfx contra o cliente e, se passar, guarda
 // cifrado no cofre. Se falhar, diz o que falhou e não guarda nada.
 func (a *App) ImportarCertificado(clienteID int64, pfxBase64, senha string) ResultadoCertificado {
+	if err := a.exigir(acesso.Certificados); err != nil {
+		return ResultadoCertificado{Falhas: []string{err.Error()}}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoCertificado{Erro: err.Error()}
 	}
@@ -339,7 +352,7 @@ func (a *App) ImportarCertificado(clienteID int64, pfxBase64, senha string) Resu
 	}); err != nil {
 		return ResultadoCertificado{Erro: err.Error()}
 	}
-	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Certificado importado", clienteID, 0,
+	_ = a.auditar(ctx, a.nomeDeQuem(), "Certificado importado", clienteID, 0,
 		fmt.Sprintf("%s, emitido por %s, válido até %s", info.Titular, info.Emissor, info.ValidoAte.Format("02/01/2006")))
 	return ResultadoCertificado{OK: true, Certificado: resumoCertificado(&info, cli.CNPJ, a.cfg.Agora())}
 }
@@ -354,6 +367,9 @@ type Sugestao struct {
 // SugerirDoCertificado lê o .pfx (sem guardar nada) e devolve CNPJ e razão
 // social do titular, para começar um cadastro a partir do certificado.
 func (a *App) SugerirDoCertificado(pfxBase64, senha string) Sugestao {
+	if err := a.exigir(acesso.Certificados); err != nil {
+		return Sugestao{Resultado: falha(err)}
+	}
 	if err := a.pronto(); err != nil {
 		return Sugestao{Resultado: falha(err)}
 	}

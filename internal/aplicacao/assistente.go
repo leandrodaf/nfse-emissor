@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"os"
 	"path/filepath"
 	"slices"
@@ -183,9 +184,9 @@ type TelaAssistente struct {
 	// Apps: assistentes que dá para conectar com um clique (os instalados primeiro).
 	Apps       []AppAssistente       `json:"apps"`
 	Conectados []AssistenteConectado `json:"conectados"`
-	Atividade              []AtividadeAssistente `json:"atividade"`
-	Niveis                 []Opcao               `json:"niveis"`
-	Emissoes               []Opcao               `json:"emissoes"`
+	Atividade  []AtividadeAssistente `json:"atividade"`
+	Niveis     []Opcao               `json:"niveis"`
+	Emissoes   []Opcao               `json:"emissoes"`
 	// Exemplo de mensagem para colar no assistente.
 	Exemplo string `json:"exemplo"`
 	// Exemplos: primeiras mensagens para mandar ao assistente.
@@ -257,6 +258,9 @@ func (a *App) Assistente() (*TelaAssistente, error) {
 // SalvarAssistente grava a configuração e liga/desliga o servidor. Passar a
 // confirmar emissões no chat é a opção menos protegida: pede a senha mestra.
 func (a *App) SalvarAssistente(f ConfigAssistente, senhaMestra string) Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -298,7 +302,7 @@ func (a *App) SalvarAssistente(f ConfigAssistente, senhaMestra string) Resultado
 			return falha(err)
 		}
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Configurou o assistente de IA", 0, 0,
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Configurou o assistente de IA", 0, 0,
 		fmt.Sprintf("ligado=%v nível=%s emissão=%s teto=%s", f.Ligado, f.Nivel, f.Emissao, formato.Reais(teto)))
 	if !f.Ligado {
 		a.desligarAssistente()
@@ -313,6 +317,9 @@ func (a *App) SalvarAssistente(f ConfigAssistente, senhaMestra string) Resultado
 // DesconectarAssistentes troca a chave: todo assistente conectado cai na hora
 // (a ponte relê a chave nova na próxima vez que o assistente iniciar).
 func (a *App) DesconectarAssistentes() Resultado {
+	if err := a.exigir(acesso.Configurar); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -324,7 +331,7 @@ func (a *App) DesconectarAssistentes() Resultado {
 	a.assist.mu.Lock()
 	a.assist.mcp = nil // esquece sessões e atividade
 	a.assist.mu.Unlock()
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Desconectou todos os assistentes de IA (chave trocada)", 0, 0, "")
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Desconectou todos os assistentes de IA (chave trocada)", 0, 0, "")
 	if c.ligado {
 		if err := a.ligarAssistente(c); err != nil {
 			return falha(err)
@@ -376,28 +383,28 @@ func comandoClaudeCode(nome, exe, perfil string) string {
 
 // Tipos de pedido do assistente.
 const (
-	PedidoDeEmissao = "emissao"
+	PedidoDeEmissao  = "emissao"
 	PedidoDeAmbiente = "ambiente"
 )
 
 // PedidoEmissao é o que a janela de confirmação mostra: uma emissão ou a
 // troca de ambiente de um cliente (testes ↔ produção).
 type PedidoEmissao struct {
-	ID          string       `json:"id"`
-	Tipo        string       `json:"tipo"`
+	ID   string `json:"id"`
+	Tipo string `json:"tipo"`
 	// ParaProducao: no pedido de ambiente, true = passar para produção.
-	ParaProducao bool `json:"paraProducao"`
-	ClienteID   int64        `json:"clienteId"`
-	Cliente     string       `json:"cliente"`
-	Assistente  string       `json:"assistente"`
-	Ambiente    InfoAmbiente `json:"ambiente"`
-	Notas       []NotaLinha  `json:"notas"`
-	Quantidade  int          `json:"quantidade"`
-	Total       string       `json:"total"`
-	Motivo      string       `json:"motivo"` // por que veio para o app (ex.: acima do teto)
-	CriadoEm    string       `json:"criadoEm"`
-	ExpiraEm    string       `json:"expiraEm"`
-	Confirmacao string       `json:"confirmacao"`
+	ParaProducao bool         `json:"paraProducao"`
+	ClienteID    int64        `json:"clienteId"`
+	Cliente      string       `json:"cliente"`
+	Assistente   string       `json:"assistente"`
+	Ambiente     InfoAmbiente `json:"ambiente"`
+	Notas        []NotaLinha  `json:"notas"`
+	Quantidade   int          `json:"quantidade"`
+	Total        string       `json:"total"`
+	Motivo       string       `json:"motivo"` // por que veio para o app (ex.: acima do teto)
+	CriadoEm     string       `json:"criadoEm"`
+	ExpiraEm     string       `json:"expiraEm"`
+	Confirmacao  string       `json:"confirmacao"`
 	// ExigeDigitar: em produção, a pessoa digita a quantidade (como na revisão).
 	ExigeDigitar bool `json:"exigeDigitar"`
 }
@@ -443,6 +450,9 @@ func (a *App) PedidosDoAssistente() []PedidoEmissao {
 // DecidirPedido: a pessoa confirma (ou recusa) na janela do app. Em produção
 // quantidadeDigitada tem de bater com o número de notas.
 func (a *App) DecidirPedido(id string, aprovar bool, quantidadeDigitada int) ResultadoEmissao {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return ResultadoEmissao{Erro: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoEmissao{Erro: err.Error()}
 	}
@@ -452,9 +462,9 @@ func (a *App) DecidirPedido(id string, aprovar bool, quantidadeDigitada int) Res
 	if p == nil {
 		return ResultadoEmissao{Erro: "esse pedido não existe mais (expirou ou já foi decidido)"}
 	}
-	usuario := usuarioDoSistema()
+	usuario := a.nomeDeQuem()
 	if !aprovar {
-		_ = a.banco.Auditar(a.ctx, usuario, "Recusou o pedido do assistente", p.tela.ClienteID, 0,
+		_ = a.auditar(a.ctx, usuario, "Recusou o pedido do assistente", p.tela.ClienteID, 0,
 			p.tela.Assistente+" · "+p.tela.Confirmacao)
 		a.encerrarPedido(id, decisaoPedido{recusou: true})
 		return ResultadoEmissao{OK: true}
@@ -462,7 +472,7 @@ func (a *App) DecidirPedido(id string, aprovar bool, quantidadeDigitada int) Res
 	if p.tela.Tipo == PedidoDeAmbiente {
 		r := a.MudarAmbiente(p.tela.ClienteID, p.tela.ParaProducao)
 		if r.OK {
-			_ = a.banco.Auditar(a.ctx, usuario, "Troca de ambiente confirmada no app (pedido do assistente)", p.tela.ClienteID, 0, p.tela.Confirmacao)
+			_ = a.auditar(a.ctx, usuario, "Troca de ambiente confirmada no app (pedido do assistente)", p.tela.ClienteID, 0, p.tela.Confirmacao)
 		}
 		res := ResultadoEmissao{OK: r.OK, Erro: r.Erro}
 		a.encerrarPedido(id, decisaoPedido{emissao: res, erro: r.Erro})
@@ -590,7 +600,7 @@ func (a *App) emitirConferido(clienteID int64, codigo string, quantidade int, us
 		return ResultadoEmissao{Erro: err.Error()}
 	}
 	for _, id := range ids {
-		_ = a.banco.Auditar(a.ctx, usuario, "Emissão confirmada (assistente de IA)", clienteID, id, a.infoAmbiente(cli.Ambiente).Rotulo)
+		_ = a.auditar(a.ctx, usuario, "Emissão confirmada (assistente de IA)", clienteID, id, a.infoAmbiente(cli.Ambiente).Rotulo)
 	}
 	a.acordarFila()
 	return ResultadoEmissao{OK: true, Enfileiradas: k}

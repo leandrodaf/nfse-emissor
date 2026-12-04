@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/leandrodaf/nfse-emissor/internal/acesso"
 	"strconv"
 	"strings"
 	"time"
@@ -69,6 +70,9 @@ type TelaHonorarioCliente struct {
 
 // HonorarioDoCliente monta a aba Honorário.
 func (a *App) HonorarioDoCliente(clienteID int64) (*TelaHonorarioCliente, error) {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return nil, err
+	}
 	if err := a.pronto(); err != nil {
 		return nil, err
 	}
@@ -156,6 +160,9 @@ func (a *App) HonorarioDoCliente(clienteID int64) (*TelaHonorarioCliente, error)
 
 // SalvarPlano grava o plano do cliente a partir da vigência escolhida.
 func (a *App) SalvarPlano(clienteID int64, f PlanoForm) Resultado {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -179,20 +186,23 @@ func (a *App) SalvarPlano(clienteID int64, f PlanoForm) Resultado {
 		}
 		return falha(err)
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Plano de honorário salvo", clienteID, 0,
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Plano de honorário salvo", clienteID, 0,
 		"desde "+rotuloMes(p.Vigencia)+": "+descreverPlano(p))
 	return Resultado{OK: true}
 }
 
 // RemoverPlano apaga um plano que ainda não valeu em mês fechado.
 func (a *App) RemoverPlano(clienteID int64, vigencia string) Resultado {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
 	if err := a.banco.RemoverPlano(a.ctx, clienteID, vigencia); err != nil {
 		return falha(err)
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Plano de honorário removido", clienteID, 0, "desde "+rotuloMes(vigencia))
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Plano de honorário removido", clienteID, 0, "desde "+rotuloMes(vigencia))
 	return Resultado{OK: true}
 }
 
@@ -258,6 +268,9 @@ type TelaHonorarios struct {
 
 // Honorarios monta a Tela 6 do mês ("" = mês passado, que é o que se fecha).
 func (a *App) Honorarios(mes string) (*TelaHonorarios, error) {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return nil, err
+	}
 	if err := a.pronto(); err != nil {
 		return nil, err
 	}
@@ -378,6 +391,9 @@ type ResultadoFechamento struct {
 // uma vez só (o banco recusa o segundo); quem tem cancelamento sem resposta
 // fica para depois.
 func (a *App) FecharMes(mes string) ResultadoFechamento {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return ResultadoFechamento{Resultado: falha(err)}
+	}
 	if err := a.pronto(); err != nil {
 		return ResultadoFechamento{Resultado: falha(err)}
 	}
@@ -399,7 +415,7 @@ func (a *App) FecharMes(mes string) ResultadoFechamento {
 	}
 	r := ResultadoFechamento{Avisos: []string{}}
 	fechados := 0
-	usuario := usuarioDoSistema()
+	usuario := a.nomeDeQuem()
 	for i := range clis {
 		cli := &clis[i]
 		if _, err := a.banco.FechamentoDoMes(ctx, cli.ID, mes); err == nil {
@@ -432,7 +448,7 @@ func (a *App) FecharMes(mes string) ResultadoFechamento {
 			}
 			return ResultadoFechamento{Resultado: falha(fmt.Errorf("%s: %w", cli.RazaoSocial, err))}
 		}
-		_ = a.banco.Auditar(ctx, usuario, "Mês fechado", cli.ID, 0,
+		_ = a.auditar(ctx, usuario, "Mês fechado", cli.ID, 0,
 			fmt.Sprintf("%s: %s, honorário %s", rotuloMes(mes), plural(m.calculo.Notas, "nota", "notas"), formato.Reais(m.calculo.Total)))
 		fechados++
 	}
@@ -453,6 +469,9 @@ func (a *App) FecharMes(mes string) ResultadoFechamento {
 
 // MudarStatusHonorario marca o mês do cliente como pendente, cobrado ou pago.
 func (a *App) MudarStatusHonorario(clienteID int64, mes, status string) Resultado {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -460,13 +479,16 @@ func (a *App) MudarStatusHonorario(clienteID int64, mes, status string) Resultad
 		return falha(err)
 	}
 	txt, _ := textoStatus(status)
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Honorário: "+strings.ToLower(txt), clienteID, 0, rotuloMes(mes))
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Honorário: "+strings.ToLower(txt), clienteID, 0, rotuloMes(mes))
 	return Resultado{OK: true}
 }
 
 // SalvarDemonstrativo grava o PDF do demonstrativo do cliente no mês
 // (congelado se o mês foi fechado; senão, uma prévia).
 func (a *App) SalvarDemonstrativo(clienteID int64, mes string) Resultado {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -479,6 +501,9 @@ func (a *App) SalvarDemonstrativo(clienteID int64, mes string) Resultado {
 
 // VerDemonstrativo devolve o PDF do demonstrativo para o visualizador do app.
 func (a *App) VerDemonstrativo(clienteID int64, mes string) ArquivoParaVer {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return ArquivoParaVer{Erro: err.Error()}
+	}
 	if err := a.pronto(); err != nil {
 		return ArquivoParaVer{Erro: err.Error()}
 	}
@@ -974,6 +999,9 @@ type TelaPlanoPadrao struct {
 
 // PlanoPadrao monta o editor do plano padrão.
 func (a *App) PlanoPadrao() (*TelaPlanoPadrao, error) {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return nil, err
+	}
 	if err := a.pronto(); err != nil {
 		return nil, err
 	}
@@ -1019,6 +1047,9 @@ func (a *App) PlanoPadrao() (*TelaPlanoPadrao, error) {
 
 // SalvarPlanoPadrao grava o plano padrão a partir da vigência escolhida.
 func (a *App) SalvarPlanoPadrao(f PlanoForm) Resultado {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}
@@ -1040,13 +1071,16 @@ func (a *App) SalvarPlanoPadrao(f PlanoForm) Resultado {
 		}
 		return falha(err)
 	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Plano padrão de honorário salvo", 0, 0,
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), "Plano padrão de honorário salvo", 0, 0,
 		"desde "+rotuloMes(p.Vigencia)+": "+descreverPlano(p))
 	return Resultado{OK: true}
 }
 
 // RemoverPlanoPadrao apaga um plano padrão que ainda não valeu em mês fechado.
 func (a *App) RemoverPlanoPadrao(vigencia string) Resultado {
+	if err := a.exigir(acesso.Honorarios); err != nil {
+		return falha(err)
+	}
 	if err := a.pronto(); err != nil {
 		return falha(err)
 	}

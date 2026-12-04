@@ -163,10 +163,16 @@ func (s *Store) RecuperarEventos(ctx context.Context) error {
 	return err
 }
 
-// Auditar grava no registro de uso (só inclusão).
+// Auditar grava no registro de uso (só inclusão), sem pessoa da equipe
+// identificada (rotinas automáticas, usuário do sistema).
 func (s *Store) Auditar(ctx context.Context, usuario, acao string, clienteID, notaID int64, detalhe string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO auditoria (quando, usuario, acao, cliente_id, nota_id, detalhe)
-		VALUES (?, ?, ?, ?, ?, ?)`, agoraTexto(s), usuario, acao, nulo(clienteID), nulo(notaID), detalhe)
+	return s.AuditarPessoa(ctx, 0, usuario, acao, clienteID, notaID, detalhe)
+}
+
+// AuditarPessoa grava no registro de uso com a pessoa da equipe que agiu.
+func (s *Store) AuditarPessoa(ctx context.Context, usuarioID int64, usuario, acao string, clienteID, notaID int64, detalhe string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO auditoria (quando, usuario, usuario_id, acao, cliente_id, nota_id, detalhe)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, agoraTexto(s), usuario, nulo(usuarioID), acao, nulo(clienteID), nulo(notaID), detalhe)
 	return err
 }
 
