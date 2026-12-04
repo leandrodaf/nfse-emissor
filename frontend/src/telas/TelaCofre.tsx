@@ -92,7 +92,7 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
           </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0">
-          <form className="grid min-w-0 gap-4" onSubmit={enviar}>
+          <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={enviar}>
             <Campo
               id="senha"
               rotulo="Senha mestra"
@@ -126,7 +126,7 @@ export function TelaCofre({ criado, touchId, aoAbrir }: Props) {
               {enviando ? (criado ? 'Abrindo…' : 'Criando…') : criado ? 'Abrir' : 'Criar e abrir'}
             </Button>
             {criado && touchId && (
-              <Button type="button" variant="outline" onClick={comDigital}>
+              <Button type="button" variant="outline" className="h-auto min-h-7 py-1 whitespace-normal" onClick={comDigital}>
                 <Fingerprint /> Destravar com Touch ID
               </Button>
             )}
@@ -214,7 +214,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
 
   return (
     <div className="flex flex-1 items-center justify-center p-6">
-      <Card className="w-full max-w-md">
+      <Card className="w-full max-w-md min-w-0">
         <CardHeader>
           <CardTitle>Restaurar um backup</CardTitle>
           <CardDescription>
@@ -222,14 +222,14 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="grid gap-4" onSubmit={restaurar}>
+          <form className="grid grid-cols-[minmax(0,1fr)] gap-4" onSubmit={restaurar}>
             {googleDisponivel && (
-              <Button type="button" variant="outline" onClick={buscarNoDrive} disabled={enviando}>
+              <Button type="button" variant="outline" className="h-auto min-h-7 py-1 whitespace-normal" onClick={buscarNoDrive} disabled={enviando}>
                 Buscar no meu Google Drive
               </Button>
             )}
             {copiasDrive && copiasDrive.length > 0 && (
-              <select className="border-input h-7 rounded-md border bg-background px-2 text-[13px] shadow-xs" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
+              <select className="border-input h-7 w-full min-w-0 rounded-md border bg-background px-2 text-[13px] shadow-xs" value={daNuvem} onChange={(e) => setDaNuvem(e.target.value)}>
                 {copiasDrive.map((c) => (
                   <option key={c.nome} value={c.nome}>
                     {c.quando} ({c.tamanho})
@@ -237,7 +237,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
                 ))}
               </select>
             )}
-            {!daNuvem && <input type="file" accept=".nfsebak" className="text-sm" onChange={(e) => escolher(e.target.files?.[0])} />}
+            {!daNuvem && <input type="file" accept=".nfsebak" className="w-full min-w-0 text-sm" onChange={(e) => escolher(e.target.files?.[0])} />}
             {info && !info.ok && <p className="text-destructive text-sm">{info.erro}</p>}
             {info?.ok && !daNuvem && (
               <p className="text-muted-foreground text-sm">
