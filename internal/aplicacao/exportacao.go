@@ -10,7 +10,6 @@ import (
 
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
-	"github.com/leandrodaf/nfse-emissor/internal/evento"
 	"github.com/leandrodaf/nfse-emissor/internal/exportacao"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
@@ -194,7 +193,7 @@ func (a *App) notaParaContabilidade(ctx context.Context, it store.ItemHistorico,
 		n.Situacao = exportacao.CancelamentoEmAndamento
 	case store.EventoRegistrado:
 		n.Situacao = exportacao.Cancelada
-		ev, err := a.banco.EventoDaNota(ctx, it.ID, evento.TipoCancelamento)
+		ev, err := a.banco.CancelamentoDaNota(ctx, it.ID)
 		if err != nil {
 			return exportacao.Nota{}, err
 		}

@@ -50,6 +50,9 @@ type ItemHistorico struct {
 	Valor       string `json:"valor"`
 	Situacao    string `json:"situacao"`
 	Cor         string `json:"cor"`
+	// Observacao: o vínculo de substituição ("Substitui a nº 41",
+	// "Substituída pela nº 43"); vazio = nenhum.
+	Observacao string `json:"observacao"`
 }
 
 // TelaHistorico traz a lista, os totais do rodapé e as opções dos filtros.
@@ -75,16 +78,16 @@ func (a *App) Historico(f FiltroHistorico) (*TelaHistorico, error) {
 		return nil, err
 	}
 	t := &TelaHistorico{Itens: make([]ItemHistorico, 0, len(itens)), Meses: a.opcoesMeses(),
-		Situacoes: []Opcao{{Valor: "", Rotulo: "Todas"}, {Valor: "emitida", Rotulo: "Ativas"}, {Valor: "cancelada", Rotulo: "Canceladas"}}}
+		Situacoes: []Opcao{{Valor: "", Rotulo: "Todas"}, {Valor: "emitida", Rotulo: "Ativas"}, {Valor: "cancelada", Rotulo: "Canceladas ou substituídas"}}}
 	var total, cancelado int64
 	for _, it := range itens {
-		situacao, cor := situacaoNota(it.EstadoCancelamento)
+		situacao, cor := situacaoDoItem(it)
 		t.Itens = append(t.Itens, ItemHistorico{
 			NotaID: it.ID, ClienteID: it.ClienteID, Cliente: it.RazaoSocial,
 			DataServico: formato.Data(it.DataServico), EmitidaEm: dataHora(it.EmitidaEm),
 			Numero: strconv.FormatInt(it.DPSNumero, 10), ChaveAcesso: it.ChaveAcesso,
 			Tomador: tomadorTexto(it.TomadorNome, formatarDocumento(it.TomadorDoc)), Valor: formato.Reais(int64(it.Valor)),
-			Situacao: situacao, Cor: cor,
+			Situacao: situacao, Cor: cor, Observacao: observacaoSubstituicao(it),
 		})
 		if it.EstadoCancelamento == store.EventoRegistrado {
 			t.Canceladas++
@@ -158,6 +161,11 @@ type DetalheNota struct {
 	Cancelamento *InfoCancelamento   `json:"cancelamento"`
 	LinhaDoTempo []PassoLinhaDoTempo `json:"linhaDoTempo"`
 	PodeCancelar bool                `json:"podeCancelar"`
+	// PodeSubstituir: emitida, sem cancelamento e sem substituta (botão "Substituir").
+	PodeSubstituir bool `json:"podeSubstituir"`
+	// Substituicao: o vínculo com a substituta ou com a nota substituída (nil = nenhum).
+	Substituicao        *InfoSubstituicao `json:"substituicao"`
+	MotivosSubstituicao []Opcao           `json:"motivosSubstituicao"`
 	// PodeEnviarTomador: emitida e não cancelada (o PDF pode ir ao tomador).
 	PodeEnviarTomador bool `json:"podeEnviarTomador"`
 	// AvisosCancelar: perguntas antes de cancelar (já enviada ao dono, mês cobrado).
@@ -184,23 +192,34 @@ func (a *App) DetalheDaNota(notaID int64) (*DetalheNota, error) {
 	if err != nil {
 		return nil, fmt.Errorf("a nota ainda não foi emitida")
 	}
-	ev, err := a.banco.EventoDaNota(a.ctx, n.ID, evento.TipoCancelamento)
+	ev, err := a.banco.CancelamentoDaNota(a.ctx, n.ID)
+	if err != nil {
+		return nil, err
+	}
+	substituta, err := a.banco.SubstitutaDaNota(a.ctx, n.ID)
 	if err != nil {
 		return nil, err
 	}
 	linha := paraLinha(*n, servicos)
 	var estadoCanc store.EstadoEvento
+	tipoCanc := ""
 	if ev != nil {
-		estadoCanc = ev.Estado
+		estadoCanc, tipoCanc = ev.Estado, ev.Tipo
 	}
-	situacao, cor := situacaoNota(estadoCanc)
+	situacao, cor := situacaoNota(estadoCanc, tipoCanc)
+	// Cancelar ou substituir: emitida, sem substituta e sem cancelamento
+	// registrado ou em andamento (um cancelamento sem resposta pode ser
+	// repetido; o app confere antes de reenviar).
+	livre := n.Estado == notas.Emitida && substituta == nil && (ev == nil || ev.Tipo == store.TipoCancelamento)
 	d := &DetalheNota{
 		NotaID: n.ID, ClienteID: cli.ID, Cliente: cli.RazaoSocial, CNPJ: formato.CNPJ(cli.CNPJ),
 		Numero: strconv.FormatInt(reg.Numero, 10), Serie: strconv.Itoa(reg.Serie), ChaveAcesso: reg.ChaveAcesso,
 		DataServico: linha.DataServico, Tomador: tomadorTexto(n.TomadorNome, linha.TomadorDoc), TomadorEmail: n.TomadorEmail,
 		Servico: linha.Servico, Descricao: n.Descricao, Valor: linha.ValorExibicao, Situacao: situacao, Cor: cor,
 		Ambiente: a.infoAmbiente(reg.Ambiente), TemXML: len(reg.XMLAssinado) > 0,
-		PodeCancelar: n.Estado == "emitida" && (ev == nil || ev.Estado == store.EventoRejeitado || ev.Estado == store.EventoIncerto),
+		PodeCancelar:   livre && (ev == nil || ev.Estado == store.EventoRejeitado || ev.Estado == store.EventoIncerto),
+		PodeSubstituir: livre && (ev == nil || ev.Estado == store.EventoRejeitado),
+		Substituicao:   a.infoSubstituicao(a.ctx, n, substituta), MotivosSubstituicao: opcoesMotivoSubstituicao(),
 		Motivos: []Opcao{{Valor: string(evento.ErroNaEmissao), Rotulo: "1 — Erro na emissão"},
 			{Valor: string(evento.ServicoNaoPrestado), Rotulo: "2 — Serviço não prestado"},
 			{Valor: string(evento.Outros), Rotulo: "9 — Outros"}},
@@ -215,7 +234,12 @@ func (a *App) DetalheDaNota(notaID int64) (*DetalheNota, error) {
 	}
 	if ev != nil {
 		estado, corEv := textoEvento(ev.Estado)
-		d.Cancelamento = &InfoCancelamento{Estado: estado, Cor: corEv, Motivo: evento.Motivo(ev.Motivo).Texto(),
+		motivo := evento.Motivo(ev.Motivo).Texto()
+		if ev.Tipo == store.TipoCancelamentoSubstituicao {
+			estado = "Cancelada por substituição"
+			motivo = dps.MotivoSubstituicao(ev.Motivo).Texto()
+		}
+		d.Cancelamento = &InfoCancelamento{Estado: estado, Cor: corEv, Motivo: motivo,
 			Justificativa: ev.Justificativa, Origem: textoOrigem(ev.Origem), Mensagem: ev.Mensagem}
 	}
 	registros, err := a.banco.RegistrosDaNota(a.ctx, n.ID)
@@ -446,7 +470,10 @@ func (a *App) pdfDaNota(notaID int64) ([]byte, string, error) {
 func (a *App) danfse(d *documentos.Nota, nfseXML []byte) ([]byte, error) {
 	if len(nfseXML) > 0 {
 		situacao := danfse.Valida
-		if d.Cancelada {
+		switch {
+		case d.Cancelada && d.Substituida:
+			situacao = danfse.Substituida
+		case d.Cancelada:
 			situacao = danfse.Cancelada
 		}
 		pdf, err := danfse.Gerar(a.ctx, nfseXML, danfse.Opcoes{Situacao: situacao, Canhoto: true})
@@ -520,7 +547,7 @@ func (a *App) ExportarPlanilha(clienteID int64, mes string) Resultado {
 				cnpjs[it.ClienteID] = c.CNPJ
 			}
 		}
-		situacao, _ := situacaoNota(it.EstadoCancelamento)
+		situacao, _ := situacaoDoItem(it)
 		linhas = append(linhas, documentos.LinhaPlanilha{Cliente: it.RazaoSocial, CNPJ: cnpjs[it.ClienteID],
 			DataServico: it.DataServico, EmitidaEm: it.EmitidaEm, NumeroDPS: it.DPSNumero, ChaveAcesso: it.ChaveAcesso,
 			TomadorNome: it.TomadorNome, TomadorDoc: it.TomadorDoc, Descricao: it.Descricao, Valor: it.Valor, Situacao: situacao})
@@ -548,7 +575,7 @@ func (a *App) ExportarXMLs(clienteID int64, mes string) Resultado {
 		} else {
 			arquivos["DPS-"+it.DPSID+".xml"] = dpsXML
 		}
-		if ev, _ := a.banco.EventoDaNota(a.ctx, it.ID, evento.TipoCancelamento); ev != nil && ev.Estado == store.EventoRegistrado && len(ev.XMLEvento) > 0 {
+		if ev, _ := a.banco.CancelamentoDaNota(a.ctx, it.ID); ev != nil && ev.Estado == store.EventoRegistrado && len(ev.XMLEvento) > 0 {
 			arquivos["Cancelamento-"+it.ChaveAcesso+".xml"] = ev.XMLEvento
 		}
 	}
@@ -591,7 +618,7 @@ func (a *App) dadosPDF(notaID int64) (*documentos.Nota, []byte, error) {
 	if err != nil || reg.Estado != store.Emitida {
 		return nil, nil, errors.New("a nota ainda não foi emitida")
 	}
-	ev, _ := a.banco.EventoDaNota(a.ctx, n.ID, evento.TipoCancelamento)
+	ev, _ := a.banco.CancelamentoDaNota(a.ctx, n.ID)
 	s, _ := servicoDe(n.ServicoID, servicos)
 	descricao := n.Descricao
 	if descricao == "" {
@@ -612,6 +639,7 @@ func (a *App) dadosPDF(notaID int64) (*documentos.Nota, []byte, error) {
 		ChaveAcesso: reg.ChaveAcesso, NumeroDPS: reg.Numero, Serie: reg.Serie, EmitidaEm: emitida,
 		Competencia: n.DataServico, SemValorFiscal: reg.Ambiente != ambiente.Producao || a.cfg.RotuloAmbiente != "",
 		Cancelada:      ev != nil && ev.Estado == store.EventoRegistrado,
+		Substituida:    ev != nil && ev.Estado == store.EventoRegistrado && ev.Tipo == store.TipoCancelamentoSubstituicao,
 		PrestadorRazao: cli.RazaoSocial, PrestadorCNPJ: cli.CNPJ, PrestadorIM: cli.InscricaoMunicipal,
 		PrestadorMunicipio: cli.Municipio, Regime: nomeRegime(cli.Regime),
 		TomadorNome: n.TomadorNome, TomadorDoc: linha.TomadorDoc, TomadorEmail: n.TomadorEmail,
@@ -621,15 +649,35 @@ func (a *App) dadosPDF(notaID int64) (*documentos.Nota, []byte, error) {
 
 // ---------- auxiliares ----------
 
-func situacaoNota(e store.EstadoEvento) (string, string) {
+// situacaoNota: o texto e a cor da nota emitida pelo evento que a cancela
+// (tipo 101101, cancelamento; 105102, substituição).
+func situacaoNota(e store.EstadoEvento, tipo string) (string, string) {
 	switch e {
 	case store.EventoRegistrado:
+		if tipo == store.TipoCancelamentoSubstituicao {
+			return "Substituída", "cinza"
+		}
 		return "Cancelada", "vermelho"
 	case store.EventoEnviando, store.EventoIncerto:
 		return "Cancelamento em andamento", "amarelo"
 	default:
 		return "Emitida", "verde"
 	}
+}
+
+func situacaoDoItem(it store.ItemHistorico) (string, string) {
+	return situacaoNota(it.EstadoCancelamento, it.TipoEvento)
+}
+
+// observacaoSubstituicao: o vínculo de substituição da linha do histórico.
+func observacaoSubstituicao(it store.ItemHistorico) string {
+	switch {
+	case it.Substituida() && it.NumeroSubstituta != 0:
+		return fmt.Sprintf("Substituída pela nº %d", it.NumeroSubstituta)
+	case it.NumeroSubstituida != 0:
+		return fmt.Sprintf("Substitui a nº %d", it.NumeroSubstituida)
+	}
+	return ""
 }
 
 func textoEvento(e store.EstadoEvento) (string, string) {

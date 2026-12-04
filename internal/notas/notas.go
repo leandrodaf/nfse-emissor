@@ -63,6 +63,15 @@ type Nota struct {
 	// Mensagem é o último retorno do governo ou da fila, explicado.
 	Mensagem string
 	CriadoEm time.Time
+
+	// Substituição: esta nota substitui a nota emitida SubstituiNotaID (0 =
+	// nota comum). Quando ela é emitida, o governo cancela a anterior.
+	SubstituiNotaID int64
+	// SubstMotivo é o código do motivo (dps.MotivoSubstituicao).
+	SubstMotivo        string
+	SubstJustificativa string
+	// SubstOrigem: quem originou (cliente | escritorio), como no cancelamento.
+	SubstOrigem string
 }
 
 // Editavel diz se a nota ainda pode ser alterada ou apagada.

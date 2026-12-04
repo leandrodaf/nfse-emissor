@@ -288,7 +288,7 @@ function ConteudoDaTela({ tela, navegar, substituir }: { tela: Tela; navegar: (t
     case 'notas':
       return <Historico key={tela.id} navegar={navegar} clienteFixo={tela.id} />
     case 'nota':
-      return <DetalheNota key={tela.notaId} notaID={tela.notaId} />
+      return <DetalheNota key={tela.notaId} notaID={tela.notaId} navegar={navegar} />
     case 'recebidas':
       return <NotasRecebidas key={tela.id} clienteID={tela.id} />
     case 'cadastro':

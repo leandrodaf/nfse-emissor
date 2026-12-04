@@ -452,10 +452,24 @@ func (f *Fila) garantirDPS(ctx context.Context, n store.NotaComDPS, cli *cliente
 			return nil, errors.New("o profissional-parceiro da nota não está mais cadastrado")
 		}
 	}
+	// Substituição: a DPS leva a chave de acesso da nota substituída.
+	var substituicao *dps.Substituicao
+	if n.SubstituiNotaID != 0 {
+		original, err := f.cfg.Banco.BuscarNota(ctx, n.SubstituiNotaID)
+		if err != nil {
+			return nil, fmt.Errorf("a nota substituída: %w", err)
+		}
+		if original.ChaveAcesso == "" {
+			return nil, errors.New("a nota substituída não tem chave de acesso registrada")
+		}
+		substituicao = &dps.Substituicao{Chave: original.ChaveAcesso, Motivo: dps.MotivoSubstituicao(n.SubstMotivo),
+			Justificativa: n.SubstJustificativa}
+	}
 	montar := func(numero int64) (string, []byte, error) {
 		return emissao.Preparar(emissao.DPS(emissao.Entrada{
 			Cliente: *cli, Servico: servico, Nota: n.Nota, Numero: numero,
 			Agora: f.cfg.Agora(), VersaoAplicativo: f.cfg.VersaoAplicativo, Profissional: profissional,
+			Substituicao: substituicao,
 		}), c)
 	}
 	if n.DPSID == "" {

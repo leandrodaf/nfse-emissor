@@ -486,7 +486,7 @@ func (a *App) planilhaDe(ctx context.Context, itens []store.ItemHistorico) []byt
 				cnpj = c.CNPJ
 			}
 		}
-		situacao, _ := situacaoNota(it.EstadoCancelamento)
+		situacao, _ := situacaoDoItem(it)
 		linhas = append(linhas, documentos.LinhaPlanilha{Cliente: it.RazaoSocial, CNPJ: cnpj, DataServico: it.DataServico,
 			EmitidaEm: it.EmitidaEm, NumeroDPS: it.DPSNumero, ChaveAcesso: it.ChaveAcesso, TomadorNome: it.TomadorNome,
 			TomadorDoc: it.TomadorDoc, Descricao: it.Descricao, Valor: it.Valor, Situacao: situacao})

@@ -144,7 +144,7 @@ func (s *Store) NotasDoMes(ctx context.Context, clienteID int64, mes string) ([]
 			coalesce(d.ambiente, 2), coalesce(e.estado, ''), coalesce(e.origem, '')
 		FROM notas n
 		LEFT JOIN dps d ON d.id = n.dps_id
-		LEFT JOIN eventos e ON e.nota_id = n.id AND e.tipo = '101101'
+		LEFT JOIN eventos e ON e.id = `+eventoQueCancela+`
 		WHERE n.cliente_id = ? AND n.estado = 'emitida' AND n.emitida_em IS NOT NULL
 		  AND julianday(n.emitida_em) >= julianday(?) AND julianday(n.emitida_em) < julianday(?)
 		ORDER BY n.emitida_em, n.id`, clienteID, ini.Format(time.RFC3339), fim.Format(time.RFC3339))
@@ -186,7 +186,7 @@ func (s *Store) CancelamentosEmAndamento(ctx context.Context, clienteID int64, m
 		return 0, err
 	}
 	var n int
-	err = s.db.QueryRowContext(ctx, `SELECT count(*) FROM notas n JOIN eventos e ON e.nota_id = n.id AND e.tipo = '101101'
+	err = s.db.QueryRowContext(ctx, `SELECT count(*) FROM notas n JOIN eventos e ON e.id = `+eventoQueCancela+`
 		WHERE n.cliente_id = ? AND e.estado IN ('enviando', 'incerto')
 		  AND julianday(n.emitida_em) >= julianday(?) AND julianday(n.emitida_em) < julianday(?)`,
 		clienteID, ini.Format(time.RFC3339), fim.Format(time.RFC3339)).Scan(&n)
@@ -386,7 +386,7 @@ type CandidataAjuste struct {
 func (s *Store) CandidatasAjuste(ctx context.Context) ([]CandidataAjuste, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT f.cliente_id, f.mes, j.value, e.origem
 		FROM fechamentos f, json_each(f.notas) j
-		JOIN eventos e ON e.nota_id = j.value ->> 'id' AND e.tipo = '101101' AND e.estado = 'registrado'
+		JOIN eventos e ON e.nota_id = j.value ->> 'id' AND e.tipo IN ('101101', '105102') AND e.estado = 'registrado'
 		LEFT JOIN ajustes_honorario a ON a.nota_id = e.nota_id
 		WHERE (j.value ->> 'contou') = 1 AND (j.value ->> 'cancelada') = 0 AND a.id IS NULL
 		ORDER BY f.mes, e.nota_id`)

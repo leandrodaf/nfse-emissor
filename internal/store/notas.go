@@ -34,20 +34,11 @@ func (s *Store) SalvarNota(ctx context.Context, n *notas.Nota) error {
 	}
 	agora := agoraTexto(s)
 	if n.ID == 0 {
-		if n.Origem == "" {
-			n.Origem = notas.OrigemManual
+		// Rascunho substituto só nasce com as conferências da substituição.
+		if n.SubstituiNotaID != 0 {
+			return s.CriarSubstituta(ctx, n, "")
 		}
-		res, err := s.db.ExecContext(ctx, `INSERT INTO notas (cliente_id, data_servico, valor, servico_id, descricao,
-			tomador_doc, tomador_nome, tomador_email, profissional_cnpj, origem, importacao_id, linha, alertas, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			n.ClienteID, n.DataServico.Format(formatoDia), int64(n.Valor), n.ServicoID, n.Descricao,
-			n.TomadorDoc, n.TomadorNome, n.TomadorEmail, n.ProfissionalCNPJ, n.Origem, nulo(n.ImportacaoID), n.Linha, string(alertas), agora, agora)
-		if err != nil {
-			return fmt.Errorf("gravar nota: %w", err)
-		}
-		n.ID, err = res.LastInsertId()
-		n.Estado = notas.Rascunho
-		return err
+		return inserirNota(ctx, s.db, n, string(alertas), "", agora)
 	}
 	// Editar uma nota limpa as dúvidas da importação: quem editou já conferiu.
 	res, err := s.db.ExecContext(ctx, `UPDATE notas SET data_servico = ?, valor = ?, servico_id = ?, descricao = ?,
@@ -66,6 +57,31 @@ func (s *Store) SalvarNota(ctx context.Context, n *notas.Nota) error {
 	}
 	n.AlertasImportacao = nil
 	return nil
+}
+
+// executor é o que inserirNota precisa (banco ou transação).
+type executor interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// inserirNota grava um rascunho novo (com o vínculo de substituição, se houver).
+func inserirNota(ctx context.Context, db executor, n *notas.Nota, alertas, usuarioSubst, agora string) error {
+	if n.Origem == "" {
+		n.Origem = notas.OrigemManual
+	}
+	res, err := db.ExecContext(ctx, `INSERT INTO notas (cliente_id, data_servico, valor, servico_id, descricao,
+		tomador_doc, tomador_nome, tomador_email, profissional_cnpj, origem, importacao_id, linha, alertas,
+		substitui_nota_id, subst_motivo, subst_justificativa, subst_origem, subst_usuario, criado_em, atualizado_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.ClienteID, n.DataServico.Format(formatoDia), int64(n.Valor), n.ServicoID, n.Descricao,
+		n.TomadorDoc, n.TomadorNome, n.TomadorEmail, n.ProfissionalCNPJ, n.Origem, nulo(n.ImportacaoID), n.Linha, alertas,
+		nulo(n.SubstituiNotaID), n.SubstMotivo, n.SubstJustificativa, n.SubstOrigem, usuarioSubst, agora, agora)
+	if err != nil {
+		return fmt.Errorf("gravar nota: %w", err)
+	}
+	n.ID, err = res.LastInsertId()
+	n.Estado = notas.Rascunho
+	return err
 }
 
 // RemoverNota apaga um rascunho que ainda não tem número.
@@ -136,21 +152,29 @@ type NotaComDPS struct {
 	Tentativas  int
 }
 
+// colunasNota: as colunas que lerNota lê, nesta ordem (consulta com "notas n
+// LEFT JOIN dps d"). Toda leitura de nota passa por lerNota: coluna nova entra
+// aqui e no Scan de lerNota, e nenhum outro Scan precisa mudar.
 const colunasNota = `n.id, n.cliente_id, n.data_servico, n.valor, n.servico_id, n.descricao, n.tomador_doc,
 	n.tomador_nome, n.tomador_email, n.profissional_cnpj, n.origem, coalesce(n.importacao_id, 0), n.linha, n.alertas, n.estado,
 	coalesce(n.dps_id, ''), n.mensagem, n.criado_em, n.tentativas,
+	coalesce(n.substitui_nota_id, 0), n.subst_motivo, n.subst_justificativa, n.subst_origem,
 	coalesce(d.estado, ''), coalesce(d.numero, 0), coalesce(d.chave_acesso, '')`
 
-func lerNota(row interface{ Scan(...any) error }) (*NotaComDPS, error) {
+// lerNota lê as colunasNota e, depois delas, as colunas extras da consulta.
+func lerNota(row interface{ Scan(...any) error }, extras ...any) (*NotaComDPS, error) {
 	var (
 		r                       NotaComDPS
 		data, alertas, criadoEm string
 		valor                   int64
 		estado, dpsEstado       string
 	)
-	if err := row.Scan(&r.ID, &r.ClienteID, &data, &valor, &r.ServicoID, &r.Descricao, &r.TomadorDoc,
+	destinos := append([]any{&r.ID, &r.ClienteID, &data, &valor, &r.ServicoID, &r.Descricao, &r.TomadorDoc,
 		&r.TomadorNome, &r.TomadorEmail, &r.ProfissionalCNPJ, &r.Origem, &r.ImportacaoID, &r.Linha, &alertas, &estado,
-		&r.DPSID, &r.Mensagem, &criadoEm, &r.Tentativas, &dpsEstado, &r.DPSNumero, &r.ChaveAcesso); err != nil {
+		&r.DPSID, &r.Mensagem, &criadoEm, &r.Tentativas,
+		&r.SubstituiNotaID, &r.SubstMotivo, &r.SubstJustificativa, &r.SubstOrigem,
+		&dpsEstado, &r.DPSNumero, &r.ChaveAcesso}, extras...)
+	if err := row.Scan(destinos...); err != nil {
 		return nil, err
 	}
 	r.DataServico, _ = time.ParseInLocation(formatoDia, data, dps.FusoBrasilia)
@@ -387,7 +411,12 @@ func (s *Store) FinalizarNota(ctx context.Context, notaID int64, estado notas.Es
 	if estado == notas.Emitida {
 		emitidaEm = agora
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE notas SET estado = ?, mensagem = ?, proxima_tentativa = NULL,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE notas SET estado = ?, mensagem = ?, proxima_tentativa = NULL,
 		emitida_em = coalesce(?, emitida_em), versao = versao + 1, atualizado_em = ? WHERE id = ? AND estado = 'na_fila'`,
 		string(estado), mensagem, emitidaEm, agora, notaID)
 	if err != nil {
@@ -396,7 +425,42 @@ func (s *Store) FinalizarNota(ctx context.Context, notaID int64, estado notas.Es
 	if k, _ := res.RowsAffected(); k != 1 {
 		return ErrEstadoMudou
 	}
-	return nil
+	if estado == notas.Emitida {
+		if err := registrarSubstituicao(ctx, tx, notaID, agora); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// registrarSubstituicao: a nota notaID acabou de ser emitida; se ela
+// substitui outra, o governo cancelou a anterior (evento 105102). Grava o
+// evento, já registrado, e o registro de uso da nota anterior. Sem
+// substituição, não faz nada. Idempotente (UNIQUE nota_id, tipo).
+func registrarSubstituicao(ctx context.Context, tx *sql.Tx, notaID int64, agora string) error {
+	// O CHECK de eventos.origem só aceita cliente/escritorio: o vínculo sem
+	// origem (não deveria existir) conta como pedido do cliente, para nunca
+	// travar a emissão já feita no governo.
+	res, err := tx.ExecContext(ctx, `INSERT INTO eventos (nota_id, tipo, estado, motivo, justificativa, origem,
+			mensagem, usuario, criado_em, atualizado_em)
+		SELECT n.substitui_nota_id, '`+TipoCancelamentoSubstituicao+`', 'registrado', n.subst_motivo, n.subst_justificativa,
+			CASE n.subst_origem WHEN 'escritorio' THEN 'escritorio' ELSE 'cliente' END,
+			'Substituída pela nota nº ' || coalesce(d.numero, '?') || ' (chave ' || coalesce(d.chave_acesso, '') || ')',
+			CASE n.subst_usuario WHEN '' THEN 'fila de emissão' ELSE n.subst_usuario END, ?, ?
+		FROM notas n LEFT JOIN dps d ON d.id = n.dps_id
+		WHERE n.id = ? AND n.substitui_nota_id IS NOT NULL
+		ON CONFLICT (nota_id, tipo) DO NOTHING`, agora, agora, notaID)
+	if err != nil {
+		return fmt.Errorf("registrar a substituição: %w", err)
+	}
+	if k, _ := res.RowsAffected(); k == 0 {
+		return nil
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO auditoria (quando, usuario, acao, cliente_id, nota_id, detalhe)
+		SELECT ?, 'fila de emissão', 'Nota cancelada por substituição', n.cliente_id, n.substitui_nota_id,
+			'Substituída pela nota nº ' || coalesce(d.numero, '?') || '; chave ' || coalesce(d.chave_acesso, '')
+		FROM notas n LEFT JOIN dps d ON d.id = n.dps_id WHERE n.id = ?`, agora, notaID)
+	return err
 }
 
 // RecuperarEnvios: ao abrir o app, toda DPS que estava "enviando" (o app

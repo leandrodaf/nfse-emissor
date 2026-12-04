@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 )
 
@@ -17,7 +16,26 @@ var (
 	ErrCancelamentoEmAndamento = errors.New("já existe um cancelamento desta nota em andamento")
 	ErrJaCancelada             = errors.New("esta nota já está cancelada")
 	ErrNotaNaoEmitida          = errors.New("só nota emitida pode ser cancelada")
+	ErrCancelarComSubstituta   = errors.New("esta nota tem uma substituta em andamento (em rascunho, na fila ou esperando atenção): " +
+		"quando a substituta for emitida, o governo cancela esta sozinho. Para cancelar esta nota, apague antes o rascunho da substituta")
 )
+
+// Tipos de evento que tiram a nota dos totais (a nota deixa de valer).
+const (
+	// TipoCancelamento: cancelamento pedido pelo app (101101).
+	TipoCancelamento = "101101"
+	// TipoCancelamentoSubstituicao: cancelamento por substituição (105102),
+	// feito pelo próprio governo quando a nota substituta é emitida.
+	TipoCancelamentoSubstituicao = "105102"
+)
+
+// eventoQueCancela escolhe, para a nota "n" da consulta, UM evento de
+// cancelamento (101101 ou 105102): o registrado, se houver; senão o
+// cancelamento comum. Use em "LEFT JOIN eventos e ON e.id = "+eventoQueCancela,
+// que nunca duplica a linha da nota.
+const eventoQueCancela = `(SELECT ec.id FROM eventos ec WHERE ec.nota_id = n.id
+	AND ec.tipo IN ('` + TipoCancelamento + `', '` + TipoCancelamentoSubstituicao + `')
+	ORDER BY ec.estado = 'registrado' DESC, ec.tipo LIMIT 1)`
 
 // EstadoEvento do pedido de evento.
 type EstadoEvento string
@@ -76,6 +94,21 @@ func (s *Store) IniciarEvento(ctx context.Context, p PedidoEvento) (*Evento, Est
 	}
 	if estadoNota != string(notas.Emitida) {
 		return nil, "", ErrNotaNaoEmitida
+	}
+	if p.Tipo == TipoCancelamento {
+		// Nota substituída já foi cancelada pelo governo; com substituta a
+		// caminho, cancelar agora faria a substituta ser recusada.
+		var substituta string
+		err := tx.QueryRowContext(ctx, `SELECT estado FROM notas WHERE substitui_nota_id = ?`, p.NotaID).Scan(&substituta)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return nil, "", err
+		case substituta == string(notas.Emitida):
+			return nil, "", ErrJaSubstituida
+		default:
+			return nil, "", ErrCancelarComSubstituta
+		}
 	}
 
 	agora := agoraTexto(s)
@@ -156,6 +189,22 @@ func (s *Store) EventoDaNota(ctx context.Context, notaID int64, tipo string) (*E
 	return &e, nil
 }
 
+// CancelamentoDaNota devolve o evento que cancela a nota: o cancelamento por
+// substituição (105102) ou o cancelamento comum (101101), preferindo o
+// registrado (nil se não há nenhum).
+func (s *Store) CancelamentoDaNota(ctx context.Context, notaID int64) (*Evento, error) {
+	var tipo string
+	err := s.db.QueryRowContext(ctx, `SELECT e.tipo FROM notas n JOIN eventos e ON e.id = `+eventoQueCancela+`
+		WHERE n.id = ?`, notaID).Scan(&tipo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.EventoDaNota(ctx, notaID, tipo)
+}
+
 // RecuperarEventos: ao abrir o app, evento que estava "enviando" vira "incerto".
 func (s *Store) RecuperarEventos(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE eventos SET estado = 'incerto', versao = versao + 1, atualizado_em = ?
@@ -224,6 +273,19 @@ type ItemHistorico struct {
 	RazaoSocial        string
 	EmitidaEm          time.Time
 	EstadoCancelamento EstadoEvento // "" se nunca pediram
+	// TipoEvento do cancelamento: TipoCancelamento ou
+	// TipoCancelamentoSubstituicao ("" se não há).
+	TipoEvento string
+	// NumeroSubstituida: o número (DPS) da nota que esta substitui (0 = nenhuma).
+	NumeroSubstituida int64
+	// NumeroSubstituta: o número da nota que substituiu esta (0 = nenhuma ou
+	// ainda não numerada).
+	NumeroSubstituta int64
+}
+
+// Substituida diz se a nota foi cancelada por substituição.
+func (it ItemHistorico) Substituida() bool {
+	return it.EstadoCancelamento == EventoRegistrado && it.TipoEvento == TipoCancelamentoSubstituicao
 }
 
 // ListarHistorico devolve as notas emitidas (e as canceladas), mais recentes primeiro.
@@ -248,11 +310,16 @@ func (s *Store) ListarHistorico(ctx context.Context, f FiltroHistorico) ([]ItemH
 		cond = append(cond, "(n.tomador_nome LIKE ? OR n.tomador_doc LIKE ?)")
 		args = append(args, "%"+t+"%", "%"+strings.Map(soDigitoOuLetra, t)+"%")
 	}
-	q := `SELECT ` + colunasNota + `, c.razao_social, coalesce(n.emitida_em, n.atualizado_em), coalesce(e.estado, '')
+	q := `SELECT ` + colunasNota + `, c.razao_social, coalesce(n.emitida_em, n.atualizado_em), coalesce(e.estado, ''),
+			coalesce(e.tipo, ''), coalesce(od.numero, 0), coalesce(sd.numero, 0)
 		FROM notas n
 		JOIN clientes c ON c.id = n.cliente_id
 		LEFT JOIN dps d ON d.id = n.dps_id
-		LEFT JOIN eventos e ON e.nota_id = n.id AND e.tipo = '101101'
+		LEFT JOIN eventos e ON e.id = ` + eventoQueCancela + `
+		LEFT JOIN notas o ON o.id = n.substitui_nota_id
+		LEFT JOIN dps od ON od.id = o.dps_id
+		LEFT JOIN notas sn ON sn.substitui_nota_id = n.id
+		LEFT JOIN dps sd ON sd.id = sn.dps_id
 		WHERE ` + strings.Join(cond, " AND ") + `
 		ORDER BY coalesce(n.emitida_em, n.atualizado_em) DESC, n.id DESC LIMIT 5000`
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -263,22 +330,14 @@ func (s *Store) ListarHistorico(ctx context.Context, f FiltroHistorico) ([]ItemH
 	var lista []ItemHistorico
 	for rows.Next() {
 		var (
-			it                 ItemHistorico
-			data, alertas, cri string
-			valor              int64
-			estado, dpsEstado  string
-			emitidaEm, canc    string
+			it              ItemHistorico
+			emitidaEm, canc string
 		)
-		if err := rows.Scan(&it.ID, &it.ClienteID, &data, &valor, &it.ServicoID, &it.Descricao, &it.TomadorDoc,
-			&it.TomadorNome, &it.TomadorEmail, &it.ProfissionalCNPJ, &it.Origem, &it.ImportacaoID, &it.Linha, &alertas, &estado,
-			&it.DPSID, &it.Mensagem, &cri, &it.Tentativas, &dpsEstado, &it.DPSNumero, &it.ChaveAcesso,
-			&it.RazaoSocial, &emitidaEm, &canc); err != nil {
+		r, err := lerNota(rows, &it.RazaoSocial, &emitidaEm, &canc, &it.TipoEvento, &it.NumeroSubstituida, &it.NumeroSubstituta)
+		if err != nil {
 			return nil, err
 		}
-		it.DataServico, _ = time.ParseInLocation(formatoDia, data, dps.FusoBrasilia)
-		it.Valor = dps.Centavos(valor)
-		it.Estado = notas.Estado(estado)
-		it.DPSEstado = Estado(dpsEstado)
+		it.NotaComDPS = *r
 		it.EmitidaEm, _ = time.Parse(time.RFC3339Nano, emitidaEm)
 		it.EstadoCancelamento = EstadoEvento(canc)
 		lista = append(lista, it)

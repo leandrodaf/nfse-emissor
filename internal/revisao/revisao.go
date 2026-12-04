@@ -83,6 +83,16 @@ type Contexto struct {
 
 	// Lote: todas as notas em revisão (para achar duplicatas dentro do lote).
 	Lote []notas.Nota
+
+	// Substituidas: as notas emitidas (ainda ativas) que rascunhos do lote
+	// substituem, pelo ID da nota original.
+	Substituidas map[int64]Substituida
+}
+
+// Substituida é a nota emitida que um rascunho substitui.
+type Substituida struct {
+	Nota   notas.Nota
+	Numero int64 // número da DPS
 }
 
 // ChaveDuplicata identifica notas iguais (mesma data, tomador e valor).
@@ -168,6 +178,13 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 		}
 	}
 
+	// Substituição: a nota anterior tem de continuar ativa até a nova sair.
+	original, substitui := c.Substituidas[n.SubstituiNotaID]
+	if n.SubstituiNotaID != 0 && !substitui {
+		bloqueia("substituicao", "A nota que esta substituiria não está mais ativa (foi cancelada ou já substituída). "+
+			"Apague este rascunho")
+	}
+
 	// --- Pergunta ---
 	for i, a := range n.AlertasImportacao {
 		pergunta("importacao", fmt.Sprint(i), a)
@@ -191,9 +208,14 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 				iguaisNoLote++
 			}
 		}
-		if c.Existentes[chave] > 0 || iguaisNoLote > 0 {
+		existentes := c.Existentes[chave]
+		// A substituta repete a nota que substitui: essa não conta como duplicata.
+		if substitui && ChaveDuplicata(original.Nota) == chave && existentes > 0 {
+			existentes--
+		}
+		if existentes > 0 || iguaisNoLote > 0 {
 			onde := "já emitida ou na fila"
-			if c.Existentes[chave] == 0 {
+			if existentes == 0 {
 				onde = "neste lote"
 			}
 			pergunta("duplicata", chave, fmt.Sprintf("Já existe nota igual (%s) de %s para %s, no valor de %s. Emitir outra?",
@@ -251,6 +273,10 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 	}
 
 	// --- Avisa ---
+	if substitui {
+		avisa("substituicao", fmt.Sprintf("Esta nota substitui a nº %d; quando for emitida, a anterior é cancelada pelo governo",
+			original.Numero))
+	}
 	if c.Certificado != nil && clientes.Situacao(c.Certificado, c.Cliente.CNPJ, c.Agora) == clientes.CertificadoVenceEmBreve {
 		avisa("certificado", "O certificado do cliente vence em "+formato.Data(c.Certificado.ValidoAte))
 	}
@@ -348,9 +374,14 @@ func PassaDoAlerta(c Contexto) (pct int, total dps.Centavos, ok bool) {
 		return 0, 0, false
 	}
 	total = c.FaturadoNoAno
+	ano := c.Agora.In(dps.FusoBrasilia).Year()
 	for _, n := range c.Lote {
-		if n.DataServico.Year() == c.Agora.In(dps.FusoBrasilia).Year() {
+		if n.DataServico.Year() == ano {
 			total += n.Valor
+		}
+		// A substituta toma o lugar da original, que sai do faturado ao ser cancelada.
+		if o, ok := c.Substituidas[n.SubstituiNotaID]; ok && n.SubstituiNotaID != 0 && o.Nota.DataServico.Year() == ano {
+			total -= o.Nota.Valor
 		}
 	}
 	pct = int(int64(total) * 100 / int64(limite))

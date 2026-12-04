@@ -209,6 +209,9 @@ type NotaLinha struct {
 	Numerada      bool   `json:"numerada"`
 	// Recorrente: gerada de um modelo recorrente ("recorrente: Aluguel"); vazio = lançada à mão.
 	Recorrente string `json:"recorrente"`
+	// Substitui: a nota é substituta de outra ("Substitui a nota nº 41: quando
+	// for emitida, a anterior é cancelada pelo governo"); vazio = nota comum.
+	Substitui string `json:"substitui"`
 }
 
 // TelaLancamento traz o que a tela de lançamento precisa.
@@ -291,7 +294,9 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 	}
 	var total int64
 	for _, n := range rascunhos {
-		t.Rascunhos = append(t.Rascunhos, paraLinha(n, servicos))
+		l := paraLinha(n, servicos)
+		l.Substitui = a.textoSubstitui(ctx, n.Nota)
+		t.Rascunhos = append(t.Rascunhos, l)
 		total += int64(n.Valor)
 	}
 	t.Total = fmt.Sprintf("%s · %s", plural(len(rascunhos), "nota", "notas"), formato.Reais(total))
@@ -708,7 +713,12 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 	if err != nil {
 		return nil, nil, err
 	}
+	substituidas, err := a.substituidas(ctx, rascunhos)
+	if err != nil {
+		return nil, nil, err
+	}
 	rc := revisao.Contexto{
+		Substituidas:  substituidas,
 		Profissionais: profs,
 		Cliente:       *cli, Servicos: servicos, Certificado: certInfo, Agora: agora,
 		MediaValor: hist.MediaValor, QtdHistorico: hist.QtdNotas, MediaPorMes: hist.MediaPorMes,
@@ -724,6 +734,9 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 		it.tela = ItemRevisao{Nota: paraLinha(r, servicos), Situacao: string(situacao), Cor: corDe(situacao),
 			Bloqueios: []string{}, Perguntas: []PerguntaRevisao{}, Avisos: []string{}}
 		it.tela.Nota.Recorrente = recorrentes[r.ID]
+		if o, ok := substituidas[r.SubstituiNotaID]; ok && r.SubstituiNotaID != 0 {
+			it.tela.Nota.Substitui = fmt.Sprintf("Substitui a nota nº %d", o.Numero)
+		}
 		if p := revisao.ProfissionalDaNota(r.Nota, profs); p != nil && cli.SalaoParceiro {
 			prof, sal := clientes.DividirCotas(r.Valor, p.Cota)
 			it.tela.Nota.Cotas = fmt.Sprintf("salão %s · %s %s", formato.Reais(int64(sal)), p.Nome, formato.Reais(int64(prof)))

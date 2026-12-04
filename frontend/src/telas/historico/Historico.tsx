@@ -53,7 +53,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">{clienteFixo ? 'Notas emitidas' : 'Histórico'}</h1>
-          <p className="text-muted-foreground text-sm">Todas as notas emitidas. Clique numa nota para ver, baixar o PDF ou cancelar.</p>
+          <p className="text-muted-foreground text-sm">Todas as notas emitidas. Clique numa nota para ver, baixar o PDF, substituir ou cancelar.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => exportar('planilha')}>
@@ -119,6 +119,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
                 <TableCell className="text-right tabular-nums">{it.valor}</TableCell>
                 <TableCell>
                   <SeloCor cor={it.cor}>{it.situacao}</SeloCor>
+                  {it.observacao && <span className="text-muted-foreground block text-[11px]">{it.observacao}</span>}
                 </TableCell>
               </TableRow>
             ))}
@@ -128,7 +129,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
               <TableRow>
                 <TableCell colSpan={clienteFixo ? 6 : 7} className="text-right text-sm">
                   {plural(tela.quantidade, 'nota', 'notas')} · emitido {tela.totalEmitido}
-                  {tela.canceladas > 0 && ` · ${plural(tela.canceladas, 'cancelada', 'canceladas')} (${tela.totalCancelado})`}
+                  {tela.canceladas > 0 && ` · ${plural(tela.canceladas, 'cancelada ou substituída', 'canceladas ou substituídas')} (${tela.totalCancelado})`}
                 </TableCell>
               </TableRow>
             </TableFooter>
