@@ -1,0 +1,51 @@
+# Atualizações de dependências toda semana, com as menores (minor/patch) juntas
+# num PR só por ecossistema. Versão nova só entra depois de 7 dias publicada
+# (dá tempo de uma versão maliciosa ou quebrada ser retirada).
+# Vulnerabilidade conhecida não espera: o alerta de segurança abre PR na hora.
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    groups:
+      go-menores:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Dependências
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    groups:
+      npm-menores:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Dependências
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 7
+    groups:
+      actions-menores:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: Dependências

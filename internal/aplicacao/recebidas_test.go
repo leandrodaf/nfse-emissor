@@ -226,18 +226,24 @@ func TestCaptadorEmSegundoPlano(t *testing.T) {
 	id := c.clientePronto(t)
 	// O cliente foi criado depois do destravar: acorda o captador como faz a tela ao importar.
 	c.app.acordarCaptador()
+	// As notas ficam gravadas um instante antes de o evento sair: espera os dois
+	// (com a máquina ocupada, conferir o evento logo na primeira vez falhava à toa).
 	limite := time.Now().Add(10 * time.Second)
+	buscou := false
 	for time.Now().Before(limite) {
 		if tela, _ := c.app.NotasRecebidas(FiltroRecebidas{ClienteID: id}); tela != nil && tela.Quantidade == 4 {
+			buscou = true
 			c.mu.Lock()
 			viu := strings.Contains(strings.Join(c.eventos, ","), EventoRecebidas)
 			c.mu.Unlock()
-			if !viu {
-				t.Fatal("a tela deveria receber o evento das notas recebidas")
+			if viu {
+				return
 			}
-			return
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	if buscou {
+		t.Fatal("a tela deveria receber o evento das notas recebidas")
 	}
 	t.Fatal("o captador não buscou as notas sozinho")
 }

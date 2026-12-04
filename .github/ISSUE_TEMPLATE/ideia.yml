@@ -1,0 +1,40 @@
+name: Ideia ou melhoria
+description: Sugira algo novo ou um jeito melhor de fazer.
+title: "[Ideia] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado pela sugestão! Conte o problema do dia a dia que ela resolve: isso ajuda mais do que a solução pronta.
+
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual o problema?
+      description: O que hoje é difícil, demorado ou arriscado no Notefy?
+      placeholder: "Todo mês eu preciso …"
+    validations:
+      required: true
+
+  - type: textarea
+    id: sugestao
+    attributes:
+      label: O que você sugere
+      description: Como você imagina que deveria funcionar.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas
+      description: Outros jeitos que você pensou ou como resolve hoje.
+
+  - type: checkboxes
+    id: dados
+    attributes:
+      label: Confirmação
+      options:
+        - label: Não colei certificado, senha nem dados de clientes nesta issue.
+          required: true
