@@ -136,6 +136,19 @@ export function Configuracoes() {
                 {tela.autorUrl.replace('https://', '')}
               </button>
             </span>
+            {tela.atualizacao.nova ? (
+              <span className="text-[13px]">
+                <Badge variant="secondary" className="mr-1">
+                  Versão {tela.atualizacao.nova} disponível
+                </Badge>
+                <button className="text-primary hover:underline" onClick={() => tela.atualizacao.url && BrowserOpenURL(tela.atualizacao.url)}>
+                  Baixar
+                </button>{' '}
+                <span className="text-muted-foreground">(instale por cima: seus dados continuam)</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground text-[12px]">Você está na versão mais recente.</span>
+            )}
             <span className="text-muted-foreground text-[11px] break-all">Dados em {tela.pastaDados}</span>
           </div>
         </CardContent>

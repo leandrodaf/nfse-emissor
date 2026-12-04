@@ -316,4 +316,7 @@ Em desenvolvimento.
   escritório — botão "Enviar ao tomador" no Resultado do lote e no detalhe da
   nota (reenviar), com o e-mail do tomador já preenchido; nota de testes vai
   marcada "[TESTE — sem valor fiscal]"; o envio fica na linha do tempo.
+- Etapa 22: aviso de versão nova — o app consulta a última release pública no
+  GitHub uma vez por dia (só lê; nada do usuário é enviado), avisa ao abrir
+  com o botão "Baixar" e mostra em Configurações → Sobre.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

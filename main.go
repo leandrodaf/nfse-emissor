@@ -20,6 +20,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/leandrodaf/nfse-emissor/internal/aplicacao"
+	"github.com/leandrodaf/nfse-emissor/internal/atualizacao"
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/certdev"
 	"github.com/leandrodaf/nfse-emissor/internal/conexao"
@@ -66,6 +67,10 @@ func main() {
 		Google: google.Credenciais{
 			ClientID:     primeiroNaoVazio(os.Getenv("NFSE_EMISSOR_GOOGLE_CLIENT_ID"), googleClientID),
 			ClientSecret: primeiroNaoVazio(os.Getenv("NFSE_EMISSOR_GOOGLE_CLIENT_SECRET"), googleClientSecret),
+		},
+		// Aviso de versão nova: lê a última release pública do app no GitHub.
+		UltimaVersao: func(ctx context.Context) (atualizacao.Release, error) {
+			return atualizacao.Ultima(ctx, nil, atualizacao.URLPadrao)
 		},
 		// Login do Google no navegador padrão do sistema.
 		AbrirNavegador: func(url string) error {
