@@ -83,6 +83,10 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	"EscolherPastaBackup":    acesso.Configurar,
 	"Equipe":                 acesso.Equipe,
 
+	// Exportação para a contabilidade (só lê).
+	"ExportacaoContabil":        acesso.Ver,
+	"ExportarParaContabilidade": acesso.Ver,
+
 	// Lançar.
 	"SalvarNota":          acesso.Lancar,
 	"RemoverNota":         acesso.Lancar,

@@ -52,6 +52,7 @@ internal/danfse        DANFSe no leiaute oficial (NT 008) a partir do XML autori
 internal/danfse/rfb    cópia do gerador oficial da Receita Federal (MIT); não editar: scripts/atualizar-danfse-rfb.sh
 internal/rtc           tabelas oficiais de IBS/CBS (CST, cClassTrib, cIndOp, Anexo VIII, NBS) com vigência
 internal/documentos    PDF simples (reserva sem XML autorizado), demonstrativo do honorário, planilha CSV e ZIP de XMLs
+internal/exportacao    exportação contábil: nota neutra lida do XML autorizado, porta Leiaute e leiautes (planilha completa, ZIP de XMLs)
 internal/email         e-mail pela conta SMTP do escritório (SSL/STARTTLS); caixa simulada no perfil dev
 internal/resumo        modelos dos e-mails ao dono da empresa ({cliente}, {mes}, {total}…) e tabela das notas
 internal/carteiro      fila de e-mails em segundo plano (novas tentativas; incerto não reenvia sozinho)
@@ -376,4 +377,11 @@ Em desenvolvimento.
   que quem entrou. Portas para a versão web: no Go, `acesso.Sessao` e
   `acesso.Repositorio`; no frontend, `lib/backend.ts` (transporte Wails ou
   HTTP) e `lib/plataforma.ts` (eventos, links, janela).
+- Exportação contábil: "Exportar para a contabilidade" no Histórico — mês,
+  cliente ou todos, e o formato: planilha completa (CSV com ISS, retenção,
+  IBS/CBS e cotas do salão-parceiro, lidos do XML autorizado) ou ZIP dos XMLs
+  com o do cancelamento junto (Domínio e Alterdata importam o XML nacional
+  direto). Canceladas saem com a data do cancelamento e se foi depois do
+  fechamento; o mês leva também os cancelamentos de notas de meses anteriores.
+  Leiaute próprio de sistema contábil só com especificação pública do fornecedor.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
