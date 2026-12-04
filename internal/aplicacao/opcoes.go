@@ -1,5 +1,12 @@
 package aplicacao
 
+import (
+	"strconv"
+
+	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
+)
+
 // Opcao de um seletor na tela.
 type Opcao struct {
 	Valor  string `json:"valor"`
@@ -13,6 +20,9 @@ type OpcoesCadastro struct {
 	Apuracoes []Opcao `json:"apuracoes"`
 	// CamposPorRegime: campos da aba Tributação que aparecem em cada regime.
 	CamposPorRegime map[string][]string `json:"camposPorRegime"`
+	// LimitePorRegime: o limite anual padrão de cada regime (o campo vazio usa este).
+	LimitePorRegime map[string]string `json:"limitePorRegime"`
+	AlertaPadrao    string            `json:"alertaPadrao"`
 }
 
 // Opcoes do formulário de cliente.
@@ -29,8 +39,13 @@ func (a *App) Opcoes() OpcoesCadastro {
 		},
 		CamposPorRegime: map[string][]string{
 			// MEI não informa apuração (E0162) nem % do Simples (E0710).
-			"mei":   {"serie", "proximoNumero"},
-			"meepp": {"apuracao", "percentualTributosSN", "serie", "proximoNumero"},
+			"mei":   {"serie", "proximoNumero", "limiteAnual", "alertaLimite"},
+			"meepp": {"apuracao", "percentualTributosSN", "serie", "proximoNumero", "limiteAnual", "alertaLimite"},
 		},
+		LimitePorRegime: map[string]string{
+			"mei":   formato.Reais(int64(clientes.LimiteMEI)),
+			"meepp": formato.Reais(int64(clientes.LimiteMEEPP)),
+		},
+		AlertaPadrao: strconv.Itoa(clientes.AlertaLimitePadrao),
 	}
 }

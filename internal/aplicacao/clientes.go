@@ -121,6 +121,9 @@ type ClienteForm struct {
 	PercentualTributosSN string `json:"percentualTributosSN"`
 	Serie                string `json:"serie"`
 	ProximoNumero        string `json:"proximoNumero"`
+	// LimiteAnual (vazio = o do regime) e AlertaLimite (% em que a revisão pergunta; vazio = 80).
+	LimiteAnual  string `json:"limiteAnual"`
+	AlertaLimite string `json:"alertaLimite"`
 }
 
 // ClienteDetalhe é tudo o que o cadastro em abas precisa.
@@ -523,6 +526,12 @@ func paraForm(c *clientes.Cliente, proximo int64) ClienteForm {
 		Email: c.Email, Telefone: c.Telefone, Municipio: c.Municipio, Regime: "mei", Apuracao: "1",
 		Serie: strconv.Itoa(c.Serie), ProximoNumero: strconv.FormatInt(proximo, 10),
 	}
+	if c.LimiteAnual > 0 {
+		f.LimiteAnual = formato.Reais(int64(c.LimiteAnual))[len("R$ "):]
+	}
+	if c.AlertaLimite > 0 {
+		f.AlertaLimite = strconv.Itoa(c.AlertaLimite)
+	}
 	if c.Regime == dps.MEEPP {
 		f.Regime = "meepp"
 		f.Apuracao = strconv.Itoa(int(c.Apuracao))
@@ -556,6 +565,22 @@ func doForm(f ClienteForm) (*clientes.Cliente, map[string]string) {
 				p := dps.Percentual(n)
 				c.PercentualTributosSN = &p
 			}
+		}
+	}
+	if v := strings.TrimSpace(f.LimiteAnual); v != "" {
+		n, err := formato.LerCentesimos(v)
+		if err != nil || n <= 0 {
+			erros["limiteAnual"] = "informe o limite em reais (ex.: 81.000,00) ou deixe vazio para usar o do regime"
+		} else {
+			c.LimiteAnual = dps.Centavos(n)
+		}
+	}
+	if v := strings.TrimSpace(f.AlertaLimite); v != "" {
+		n, err := strconv.Atoi(strings.TrimSuffix(v, "%"))
+		if err != nil || n < 1 || n > 100 {
+			erros["alertaLimite"] = "um percentual de 1 a 100"
+		} else {
+			c.AlertaLimite = n
 		}
 	}
 	if s := strings.TrimSpace(f.Serie); s != "" {

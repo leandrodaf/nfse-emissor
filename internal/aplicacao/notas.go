@@ -483,6 +483,8 @@ type TelaRevisao struct {
 	ExigeDigitar bool `json:"exigeDigitar"`
 	// Confirmacao é o texto da pergunta final ("Emitir 30 notas de ... ?").
 	Confirmacao string `json:"confirmacao"`
+	// AcumuladoAno: faturado no ano antes deste lote e quanto do limite isso é.
+	AcumuladoAno string `json:"acumuladoAno"`
 }
 
 // Revisao confere todos os rascunhos do cliente.
@@ -496,6 +498,11 @@ func (a *App) Revisao(clienteID int64) (*TelaRevisao, error) {
 	}
 	t := &TelaRevisao{ClienteID: clienteID, RazaoSocial: cli.RazaoSocial, Ambiente: a.infoAmbiente(cli.Ambiente),
 		Itens: make([]ItemRevisao, 0, len(itens)), ExigeDigitar: cli.Ambiente == ambiente.Producao}
+	ano := a.cfg.Agora().In(dps.FusoBrasilia).Year()
+	if faturado, err := a.banco.FaturadoNoAno(a.ctx, clienteID, ano, cli.Ambiente); err == nil {
+		t.AcumuladoAno = fmt.Sprintf("Faturado em %d: %s (%d%% do limite anual de %s)", ano, formato.Reais(int64(faturado)),
+			int64(faturado)*100/int64(cli.Limite()), formato.Reais(int64(cli.Limite())))
+	}
 	var total, totalProntas int64
 	for _, it := range itens {
 		t.Itens = append(t.Itens, it.tela)
@@ -560,11 +567,15 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 		}
 		emProducao = emitidas + andamento
 	}
+	faturado, err := a.banco.FaturadoNoAno(ctx, clienteID, agora.In(dps.FusoBrasilia).Year(), cli.Ambiente)
+	if err != nil {
+		return nil, nil, err
+	}
 	rc := revisao.Contexto{
 		Cliente: *cli, Servicos: servicos, Certificado: certInfo, Agora: agora,
 		MediaValor: hist.MediaValor, QtdHistorico: hist.QtdNotas, MediaPorMes: hist.MediaPorMes,
 		NomePorDocumento: hist.NomePorDocumento, Existentes: hist.Existentes, Lote: lote,
-		NotasEmProducao: emProducao,
+		NotasEmProducao: emProducao, FaturadoNoAno: faturado,
 	}
 	var itens []itemInterno
 	for _, r := range rascunhos {

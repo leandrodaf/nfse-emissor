@@ -2,7 +2,7 @@ import { Campo } from '@/components/Campo'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { aplicacao } from '@/lib/backend'
-import { completarDinheiro, mascaraPercentual, soNumeros } from '@/lib/mascaras'
+import { completarDinheiro, mascaraDinheiro, mascaraPercentual, soNumeros } from '@/lib/mascaras'
 
 type Props = {
   form: aplicacao.ClienteForm
@@ -71,6 +71,33 @@ export function AbaTributacao({ form, erros, opcoes, mudar }: Props) {
           aoMudar={(v) => mudar('proximoNumero', v)}
           erro={erros.proximoNumero}
           dica="Para continuar a numeração de outro emissor. Só avança."
+        />
+      )}
+      {campos.has('limiteAnual') && (
+        <Campo
+          id="limiteAnual"
+          mascara={mascaraDinheiro}
+          completar={completarDinheiro}
+          inputMode="decimal"
+          rotulo="Limite anual de faturamento"
+          valor={form.limiteAnual}
+          aoMudar={(v) => mudar('limiteAnual', v)}
+          erro={erros.limiteAnual}
+          placeholder={opcoes.limitePorRegime[form.regime]?.replace('R$ ', '')}
+          dica={`Vazio = o do regime (${opcoes.limitePorRegime[form.regime] ?? ''}). Use outro se o limite do ano for proporcional.`}
+        />
+      )}
+      {campos.has('alertaLimite') && (
+        <Campo
+          id="alertaLimite"
+          mascara={soNumeros(3)}
+          inputMode="numeric"
+          rotulo="Avisar ao chegar em (% do limite)"
+          valor={form.alertaLimite}
+          aoMudar={(v) => mudar('alertaLimite', v)}
+          erro={erros.alertaLimite}
+          placeholder={opcoes.alertaPadrao}
+          dica="A revisão pergunta antes de emitir o lote que chega nesse ponto."
         />
       )}
     </div>

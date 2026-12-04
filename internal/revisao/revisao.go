@@ -74,6 +74,8 @@ type Contexto struct {
 	// NotasEmProducao: emitidas, na fila ou esperando atenção em PRODUÇÃO (0 =
 	// a primeira emissão real do cliente ainda não aconteceu).
 	NotasEmProducao int
+	// FaturadoNoAno: emitidas no ano corrente (sem canceladas), no ambiente do cliente.
+	FaturadoNoAno dps.Centavos
 	// Existentes: notas emitidas ou na fila por chave "data|doc|valor".
 	Existentes map[string]int
 
@@ -186,6 +188,19 @@ func Verificar(n notas.Nota, c Contexto) []Verificacao {
 		pergunta("primeira_producao", "", fmt.Sprintf("É a primeira emissão em PRODUÇÃO de %s. O recomendado é emitir só "+
 			"a primeira nota e conferir no portal nacional antes do resto. Emitir esta também agora?", c.Cliente.RazaoSocial))
 	}
+	// Faturamento do ano passando do alerta do limite do regime (uma vez, na primeira nota).
+	if primeiraDoLote {
+		if pct, total, ok := PassaDoAlerta(c); ok {
+			limite := c.Cliente.Limite()
+			msg := fmt.Sprintf("Com este lote, %s chega a %d%% do limite anual (%s). Seguir?", c.Cliente.RazaoSocial, pct,
+				formato.Reais(int64(limite)))
+			if total > limite {
+				msg = fmt.Sprintf("Com este lote, %s PASSA do limite anual (%s): chega a %s no ano (%d%%). Seguir?",
+					c.Cliente.RazaoSocial, formato.Reais(int64(limite)), formato.Reais(int64(total)), pct)
+			}
+			pergunta("limite_anual", fmt.Sprint(pct), msg)
+		}
+	}
 	// Lote muito maior que o normal do cliente (pergunta uma vez, na primeira nota).
 	if primeiraDoLote && c.QtdHistorico >= MinimoParaMedia && c.MediaPorMes > 0 && len(c.Lote) >= MinimoLoteGrande &&
 		float64(len(c.Lote)) >= FatorLoteGrande*c.MediaPorMes {
@@ -274,4 +289,22 @@ var genericas = map[string]bool{"servico": true, "serviço": true, "servicos": t
 func descricaoGenerica(d string) bool {
 	d = strings.ToLower(strings.TrimSpace(d))
 	return d != "" && (genericas[d] || len([]rune(d)) < 4)
+}
+
+// PassaDoAlerta: com o lote (as notas do ano corrente), o faturamento do ano
+// chega ao percentual de alerta do limite? Devolve o percentual (inteiro,
+// arredondado para baixo) e o total do ano.
+func PassaDoAlerta(c Contexto) (pct int, total dps.Centavos, ok bool) {
+	limite := c.Cliente.Limite()
+	if limite <= 0 {
+		return 0, 0, false
+	}
+	total = c.FaturadoNoAno
+	for _, n := range c.Lote {
+		if n.DataServico.Year() == c.Agora.In(dps.FusoBrasilia).Year() {
+			total += n.Valor
+		}
+	}
+	pct = int(int64(total) * 100 / int64(limite))
+	return pct, total, int64(total)*100 >= int64(limite)*int64(c.Cliente.Alerta())
 }

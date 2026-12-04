@@ -51,6 +51,7 @@ export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
           <p className="text-muted-foreground text-sm">
             {rev.quantidade} notas · {rev.total} · {rev.prontas} prontas · {rev.pendentes} para responder · {rev.bloqueadas} bloqueadas
           </p>
+          {rev.acumuladoAno && <p className="text-muted-foreground text-xs">{rev.acumuladoAno}</p>}
         </div>
         <Button onClick={() => setConfirmando(true)} disabled={rev.prontas === 0}>
           <Send /> Emitir {rev.prontas} notas
