@@ -7,6 +7,7 @@ import { Campo } from '@/components/Campo'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { plural } from '@/lib/utils'
 import { api, type aplicacao } from '@/lib/backend'
 import { lerComoDataURL } from '@/lib/arquivo'
 
@@ -241,7 +242,7 @@ function Restaurar({ aoVoltar, aoAbrir }: { aoVoltar: () => void; aoAbrir: () =>
             {info && !info.ok && <p className="text-destructive text-sm">{info.erro}</p>}
             {info?.ok && !daNuvem && (
               <p className="text-muted-foreground text-sm">
-                Cópia de {info.criado}: {info.clientes} clientes, {info.notas} notas emitidas.
+                Cópia de {info.criado}: {plural(info.clientes, 'cliente', 'clientes')}, {plural(info.notas, 'nota emitida', 'notas emitidas')}.
               </p>
             )}
             <Campo id="senha-backup" rotulo="Senha de backup" tipo="password" valor={senhaBackup} aoMudar={setSenhaBackup} erro={erros.senhaBackup} />

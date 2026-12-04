@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { plural } from '@/lib/utils'
 import { api, type aplicacao } from '@/lib/backend'
 import { useEventosDaFila } from '@/lib/eventos'
 import type { Navegar } from '@/lib/navegacao'
@@ -120,7 +121,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
             <TableFooter>
               <TableRow>
                 <TableCell colSpan={clienteFixo ? 6 : 7} className="text-right text-sm">
-                  {tela.quantidade} notas · emitido {tela.totalEmitido}
+                  {plural(tela.quantidade, 'nota', 'notas')} · emitido {tela.totalEmitido}
                   {tela.canceladas > 0 && ` · ${tela.canceladas} canceladas (${tela.totalCancelado})`}
                 </TableCell>
               </TableRow>

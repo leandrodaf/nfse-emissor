@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { lerComoDataURL } from '@/lib/arquivo'
+import { plural } from '@/lib/utils'
 import { api, type aplicacao } from '@/lib/backend'
 
 type Props = {
@@ -36,7 +37,7 @@ export function DialogImportarCSV({ clienteID, aberto, fechar, aoImportar }: Pro
       const r = await api.ConfirmarImportacao(clienteID, arquivo.nome, arquivo.dados)
       if (r.erro) return toast.error(r.erro)
       if (r.erros.length > 0) return toast.error('Nada foi importado', { description: r.erros.slice(0, 5).join('\n') })
-      toast.success(`${r.importadas} notas importadas`, r.porCliente?.length ? { description: r.porCliente.join('\n') } : undefined)
+      toast.success(plural(r.importadas, 'nota importada', 'notas importadas'), r.porCliente?.length ? { description: r.porCliente.join('\n') } : undefined)
       limpar()
       aoImportar()
     } finally {
