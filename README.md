@@ -303,4 +303,9 @@ Em desenvolvimento.
   resposta do governo (a da rejeitada não se perde na correção); governo fora
   do ar (a conexão nem abre, com internet) pausa a fila inteira sem gastar
   tentativas, avisa "volta sozinha às HH:MM" e retoma sozinha.
+- Etapa 19: limite anual de faturamento — padrão do regime (MEI R$ 81.000,00,
+  ME/EPP R$ 4,8 milhões) ou próprio do cliente, com o percentual de alerta
+  configurável (padrão 80%); a revisão pergunta quando o lote chega ao alerta
+  ou passa do limite, e mostra o faturado no ano. Corrige: salvar o cadastro
+  voltava um cliente de produção para testes.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

@@ -252,10 +252,10 @@ func TestRejeicaoVoltaAoRascunhoEBloqueioDaFila(t *testing.T) {
 func TestProducaoExigeDigitarQuantidade(t *testing.T) {
 	c := novoCenarioEmissao(t)
 	id := c.clientePronto(t)
-	// Muda o cliente para produção direto no banco (a tela ainda não oferece).
-	cli, _ := c.app.banco.BuscarCliente(context.Background(), id)
-	cli.Ambiente = ambiente.Producao
-	_ = c.app.banco.SalvarCliente(context.Background(), cli)
+	// Muda o cliente para produção direto no banco (sem as conferências da troca).
+	if err := c.app.banco.DefinirAmbiente(context.Background(), id, ambiente.Producao); err != nil {
+		t.Fatal(err)
+	}
 	_ = c.app.SalvarNota(id, NotaLinha{DataServico: hoje(), Valor: "85,00", ServicoID: "0"})
 	rev, _ := c.app.Revisao(id)
 	if !rev.ExigeDigitar || !strings.Contains(rev.Confirmacao, "PRODUÇÃO") {

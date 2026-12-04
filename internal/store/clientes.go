@@ -38,10 +38,10 @@ func (s *Store) SalvarCliente(ctx context.Context, c *clientes.Cliente) error {
 
 	if c.ID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO clientes (cnpj, razao_social, inscricao_municipal, email,
-			telefone, municipio, regime, apuracao, percentual_sn, serie, ambiente, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			telefone, municipio, regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite, criado_em, atualizado_em)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c.CNPJ, c.RazaoSocial, c.InscricaoMunicipal, c.Email, c.Telefone, c.Municipio, int(c.Regime),
-			int(c.Apuracao), pct, c.Serie, int(c.Ambiente), agora, agora)
+			int(c.Apuracao), pct, c.Serie, int(c.Ambiente), int64(c.LimiteAnual), c.AlertaLimite, agora, agora)
 		if err != nil {
 			return traduzirUnico(err)
 		}
@@ -67,32 +67,37 @@ func (s *Store) SalvarCliente(ctx context.Context, c *clientes.Cliente) error {
 			return ErrCNPJComNotas
 		}
 	}
+	// O ambiente NÃO é gravado aqui: o formulário do cadastro não o traz, e
+	// trocar testes ↔ produção só pode acontecer por DefinirAmbiente (com as
+	// conferências da troca). Antes, salvar o cadastro voltava o cliente para testes.
 	if _, err := tx.ExecContext(ctx, `UPDATE clientes SET cnpj = ?, razao_social = ?, inscricao_municipal = ?,
 		email = ?, telefone = ?, municipio = ?, regime = ?, apuracao = ?, percentual_sn = ?, serie = ?,
-		ambiente = ?, atualizado_em = ? WHERE id = ?`,
+		limite_anual = ?, alerta_limite = ?, atualizado_em = ? WHERE id = ?`,
 		c.CNPJ, c.RazaoSocial, c.InscricaoMunicipal, c.Email, c.Telefone, c.Municipio, int(c.Regime),
-		int(c.Apuracao), pct, c.Serie, int(c.Ambiente), agora, c.ID); err != nil {
+		int(c.Apuracao), pct, c.Serie, int64(c.LimiteAnual), c.AlertaLimite, agora, c.ID); err != nil {
 		return traduzirUnico(err)
 	}
 	return tx.Commit()
 }
 
 const colunasCliente = `id, cnpj, razao_social, inscricao_municipal, email, telefone, municipio,
-	regime, apuracao, percentual_sn, serie, ambiente`
+	regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite`
 
 func lerCliente(row interface{ Scan(...any) error }) (*clientes.Cliente, error) {
 	var (
 		c                     clientes.Cliente
 		regime, apuracao, amb int
 		pct                   sql.NullInt64
+		limite                int64
 	)
 	if err := row.Scan(&c.ID, &c.CNPJ, &c.RazaoSocial, &c.InscricaoMunicipal, &c.Email, &c.Telefone,
-		&c.Municipio, &regime, &apuracao, &pct, &c.Serie, &amb); err != nil {
+		&c.Municipio, &regime, &apuracao, &pct, &c.Serie, &amb, &limite, &c.AlertaLimite); err != nil {
 		return nil, err
 	}
 	c.Regime = dps.Regime(regime)
 	c.Apuracao = dps.RegimeApuracao(apuracao)
 	c.Ambiente = ambiente.Ambiente(amb)
+	c.LimiteAnual = dps.Centavos(limite)
 	if pct.Valid {
 		p := dps.Percentual(pct.Int64)
 		c.PercentualTributosSN = &p
@@ -363,4 +368,16 @@ func (s *Store) NotasEmAndamento(ctx context.Context, clienteID int64) (int, err
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM notas WHERE cliente_id = ? AND estado IN ('na_fila', 'atencao')`,
 		clienteID).Scan(&n)
 	return n, err
+}
+
+// FaturadoNoAno soma as notas emitidas do cliente no ano (pela data do
+// serviço), no ambiente dado, sem as canceladas. Em centavos inteiros.
+func (s *Store) FaturadoNoAno(ctx context.Context, clienteID int64, ano int, amb ambiente.Ambiente) (dps.Centavos, error) {
+	var soma int64
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(sum(n.valor), 0) FROM notas n
+		JOIN dps d ON d.id = n.dps_id
+		WHERE n.cliente_id = ? AND n.estado = 'emitida' AND d.ambiente = ? AND substr(n.data_servico, 1, 4) = ?
+		AND NOT EXISTS (SELECT 1 FROM eventos e WHERE e.nota_id = n.id AND e.tipo = '101101' AND e.estado = 'registrado')`,
+		clienteID, int(amb), fmt.Sprintf("%04d", ano)).Scan(&soma)
+	return dps.Centavos(soma), err
 }

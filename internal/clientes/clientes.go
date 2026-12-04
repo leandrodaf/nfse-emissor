@@ -40,6 +40,37 @@ type Cliente struct {
 	// Serie da DPS usada por este computador (1 a 49999).
 	Serie    int
 	Ambiente ambiente.Ambiente
+	// LimiteAnual de faturamento (0 = o do regime) e AlertaLimite, o
+	// percentual em que a revisão pergunta (0 = AlertaLimitePadrao).
+	LimiteAnual  dps.Centavos
+	AlertaLimite int
+}
+
+// Limites anuais de faturamento do Simples Nacional.
+const (
+	LimiteMEI          dps.Centavos = 81_000_00
+	LimiteMEEPP        dps.Centavos = 4_800_000_00
+	AlertaLimitePadrao              = 80
+)
+
+// Limite anual que vale para o cliente (o dele ou o do regime).
+func (c Cliente) Limite() dps.Centavos {
+	switch {
+	case c.LimiteAnual > 0:
+		return c.LimiteAnual
+	case c.Regime == dps.MEEPP:
+		return LimiteMEEPP
+	default:
+		return LimiteMEI
+	}
+}
+
+// Alerta: o percentual do limite em que a revisão pergunta.
+func (c Cliente) Alerta() int {
+	if c.AlertaLimite > 0 {
+		return c.AlertaLimite
+	}
+	return AlertaLimitePadrao
 }
 
 // Servico prestado pelo cliente, usado como padrão ao lançar notas.

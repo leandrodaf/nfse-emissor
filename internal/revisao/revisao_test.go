@@ -224,3 +224,44 @@ func mensagens(v []Verificacao) []string {
 	}
 	return m
 }
+
+// Faturamento do ano chegando ao alerta do limite do regime (spec: "Com este
+// lote, o cliente chega a 85% do limite anual. Seguir?").
+func TestLimiteAnual(t *testing.T) {
+	c := contexto() // MEI: limite R$ 81.000,00, alerta em 80%
+	c.Lote = []notas.Nota{nota(3, 100000), nota(4, 100000)}
+	c.FaturadoNoAno = 6_300_000 // R$ 63.000,00 + R$ 2.000,00 do lote = 80,2%
+	v := Verificar(c.Lote[0], c)
+	if !slices.Contains(codigos(v, Pergunta), "limite_anual") || !strings.Contains(strings.Join(mensagens(v), " "), "chega a 80% do limite anual (R$ 81.000,00)") {
+		t.Fatalf("80%% do limite: %+v", v)
+	}
+	if v := Verificar(c.Lote[1], c); slices.Contains(codigos(v, Pergunta), "limite_anual") {
+		t.Fatal("pergunta uma vez, na primeira nota do lote")
+	}
+	c.FaturadoNoAno = 6_000_000 // 76,5%
+	if v := Verificar(c.Lote[0], c); slices.Contains(codigos(v, Pergunta), "limite_anual") {
+		t.Fatal("abaixo do alerta não pergunta")
+	}
+	c.Cliente.AlertaLimite = 70 // alerta configurado pelo cliente
+	if v := Verificar(c.Lote[0], c); !slices.Contains(codigos(v, Pergunta), "limite_anual") {
+		t.Fatal("alerta do cliente em 70%")
+	}
+	c.FaturadoNoAno = 8_000_000 // passa do limite
+	v = Verificar(c.Lote[0], c)
+	if !strings.Contains(strings.Join(mensagens(v), " "), "PASSA do limite anual (R$ 81.000,00): chega a R$ 82.000,00 no ano (101%)") {
+		t.Fatalf("acima do limite: %+v", mensagens(v))
+	}
+	c.Cliente.LimiteAnual = 100_000_00 // limite próprio (ex.: proporcional) de R$ 100.000,00
+	if pct, _, _ := PassaDoAlerta(c); pct != 82 {
+		t.Fatalf("limite próprio: %d%%", pct)
+	}
+	// Nota de outro ano não entra na soma do ano.
+	c = contexto()
+	c.FaturadoNoAno = 6_400_000
+	velha := nota(3, 500000)
+	velha.DataServico = velha.DataServico.AddDate(-1, 0, 0)
+	c.Lote = []notas.Nota{velha}
+	if pct, total, _ := PassaDoAlerta(c); total != 6_400_000 || pct != 79 {
+		t.Fatalf("nota do ano passado: %d %d", pct, total)
+	}
+}
