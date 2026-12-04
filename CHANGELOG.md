@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.4.0 — 2026-12-04
+
+### Outros
+- Versão 1.4.0 (246e266)
+- Etapa 29: competência escolhida no topo do lançamento (data das linhas novas e da colagem) e mostrada na revisão (88590c6)
+- Etapa 28: na Revisão, clicar na nota abre a correção ali mesmo e a prévia em PDF de como ela vai sair (d7e6fa8)
+- Etapa 27: depois de restaurar, cada cliente passa para uma série própria deste computador (números nunca colidem com o computador de origem) (08e0ff9)
+- Etapa 26: nota já existente no governo é conferida (DPS, valor, data, tomador) antes de registrar; número usado por outra nota vai para atenção (b016c95)
+
+
 ## v1.3.1 — 2026-12-04
 
 ### Outros
