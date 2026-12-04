@@ -55,5 +55,3 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
-
-// replace github.com/wailsapp/wails/v2 v2.12.0 => /home/leandro/go/pkg/mod

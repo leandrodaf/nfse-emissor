@@ -142,7 +142,7 @@ final não depende de DLL extra.
 Em todos: Go (versão do `go.mod`), Node 22+ e o Wails:
 
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
 ```
 
 `xmlsec1` é opcional: um teste o usa para conferir a assinatura com outra implementação.
