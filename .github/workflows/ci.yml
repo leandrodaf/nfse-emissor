@@ -1,13 +1,14 @@
 name: CI
 
-# Feito para gastar o mínimo de minutos (repositório privado: macOS custa 10x e
-# Windows 2x o minuto do Linux):
-#   - PR: só Linux (barato, pega a maioria dos erros). Não roda em rascunho nem
-#     quando o PR só mexe em documentação; push novo cancela a rodada anterior.
-#   - Release (tag v*) ou disparo manual (Actions → CI → Run workflow): Linux e,
-#     se ele passar, macOS e Windows. Na tag, os binários dos três sistemas vão
-#     anexados à release do GitHub.
+# Repositório público: os runners padrão (Linux, macOS e Windows) não custam nada.
+#   - PR, release (tag v*) e disparo manual (Actions → CI → Run workflow): os três
+#     sistemas em paralelo. Não roda em PR rascunho nem quando o PR só mexe em
+#     documentação; push novo cancela a rodada anterior.
+#   - Na tag, os binários dos três sistemas vão anexados à release do GitHub; no PR,
+#     os de macOS e Windows ficam como artefato da rodada (3 dias), para testar antes.
 #   - Linux é o único com go vet completo e -race; os outros não repetem.
+#   - A edição da loja (-tags loja) também é testada no Linux e compilada no macOS
+#     (Chaves nativas, cgo) e no Windows.
 #   - Cache de módulos e build do Go, npm, apt, MSYS2 e do binário do Wails.
 #   - Limite de tempo por job, para nada travado queimar minutos.
 
@@ -88,6 +89,11 @@ jobs:
       - name: Testes com detector de corrida
         run: go test -race -tags webkit2_41 ./...
 
+      - name: Testes da edição da loja
+        run: |
+          go vet -tags "webkit2_41 loja" ./...
+          go test -tags "webkit2_41 loja" ./...
+
       - name: Build do app
         run: wails build -tags webkit2_41
 
@@ -125,16 +131,14 @@ jobs:
           path: pacote/
           retention-days: 3
 
-  # macOS e Windows: só em release (tag v*) ou disparo manual, e só depois do
-  # Linux passar, para não gastar minuto caro com erro comum aos três.
+  # macOS e Windows: em paralelo com o Linux (repositório público, sem custo).
   outros:
     name: ${{ matrix.nome }}
-    needs: linux
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - nome: macOS
@@ -203,6 +207,10 @@ jobs:
       # importa é compilar, ligar a libxml2 e passar os testes no sistema.
       - name: Testes
         run: go test ./...
+
+      # Edição da loja: no macOS compila as Chaves nativas (Security.framework, cgo).
+      - name: Edição da loja compila
+        run: go vet -tags loja ./...
 
       - name: Build do app e do provadps
         env:
