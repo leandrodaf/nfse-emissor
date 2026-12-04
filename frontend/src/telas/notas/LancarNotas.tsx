@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { completarDinheiro, mascaraData, mascaraDinheiro, mascaraDocumento } from '@/lib/mascaras'
 import { api, type aplicacao } from '@/lib/backend'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 
 import { DialogImportarCSV } from './DialogImportarCSV'
 
@@ -45,7 +45,7 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
     const r = await api.ColarDoExcel(clienteID, texto, dataPadrao)
     if (r.erro) return toast.error(r.erro)
     if (r.erros.length > 0) return toast.error('Nada foi colado', { description: r.erros.slice(0, 5).join('\n') })
-    toast.success(`${r.importadas} notas coladas`)
+    toast.success(`${plural(r.importadas, 'nota colada', 'notas coladas')}`)
     carregar()
   }
 

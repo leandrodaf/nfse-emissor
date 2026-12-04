@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type aplicacao } from '@/lib/backend'
-import { cn } from '@/lib/utils'
+import { cn, plural } from '@/lib/utils'
 
 import { DialogCorrigirNota } from './DialogCorrigirNota'
 
@@ -52,13 +52,14 @@ export function Revisao({ clienteID, aoCorrigir, aoEmitir }: Props) {
         <div>
           <h1 className="text-xl font-semibold">Revisão</h1>
           <p className="text-muted-foreground text-sm">
-            {rev.quantidade} notas · {rev.total} · {rev.prontas} prontas · {rev.pendentes} para responder · {rev.bloqueadas} bloqueadas
+            {plural(rev.quantidade, 'nota', 'notas')} · {rev.total} · {plural(rev.prontas, 'pronta', 'prontas')} · {rev.pendentes} para responder ·{' '}
+            {plural(rev.bloqueadas, 'bloqueada', 'bloqueadas')}
           </p>
           {rev.competencia && <p className="text-muted-foreground text-xs">{rev.competencia}</p>}
           {rev.acumuladoAno && <p className="text-muted-foreground text-xs">{rev.acumuladoAno}</p>}
         </div>
         <Button onClick={() => setConfirmando(true)} disabled={rev.prontas === 0}>
-          <Send /> Emitir {rev.prontas} notas
+          <Send /> Emitir {plural(rev.prontas, 'nota', 'notas')}
         </Button>
       </div>
 
@@ -167,7 +168,7 @@ function DialogConfirmar({
     try {
       const r = await api.Emitir(clienteID, Number(digitado) || 0)
       if (!r.ok) return toast.error(r.erro ?? 'Não foi possível emitir')
-      toast.success(`${r.enfileiradas} notas na fila de envio`)
+      toast.success(`${plural(r.enfileiradas, 'nota', 'notas')} na fila de envio`)
       aoEmitir()
     } finally {
       setEnviando(false)
@@ -192,7 +193,7 @@ function DialogConfirmar({
             Cancelar
           </Button>
           <Button onClick={emitir} disabled={enviando}>
-            {enviando ? 'Enviando…' : `Emitir ${rev.prontas} notas`}
+            {enviando ? 'Enviando…' : `Emitir ${plural(rev.prontas, 'nota', 'notas')}`}
           </Button>
         </DialogFooter>
       </DialogContent>

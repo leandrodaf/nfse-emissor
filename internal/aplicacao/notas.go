@@ -147,7 +147,7 @@ func (a *App) SituacaoDaFila() (SituacaoFila, error) {
 		s.Texto = "Fila vazia"
 	}
 	if s.Atencao > 0 {
-		s.Texto += fmt.Sprintf(" · %d precisam de atenção", s.Atencao)
+		s.Texto += " · " + plural(s.Atencao, "precisa", "precisam") + " de atenção"
 	}
 	return s, nil
 }
@@ -268,7 +268,7 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 		t.Rascunhos = append(t.Rascunhos, paraLinha(n, servicos))
 		total += int64(n.Valor)
 	}
-	t.Total = fmt.Sprintf("%d notas · %s", len(rascunhos), formato.Reais(total))
+	t.Total = fmt.Sprintf("%s · %s", plural(len(rascunhos), "nota", "notas"), formato.Reais(total))
 	return t, nil
 }
 
@@ -387,7 +387,7 @@ func (a *App) PreverImportacao(clienteID int64, arquivoBase64 string) PreviaImpo
 			p.Primeiras = append(p.Primeiras, paraLinha(store.NotaComDPS{Nota: n}, servicos))
 		}
 	}
-	p.Total = fmt.Sprintf("%d notas · %s", len(lista), formato.Reais(total))
+	p.Total = fmt.Sprintf("%s · %s", plural(len(lista), "nota", "notas"), formato.Reais(total))
 	p.PorCliente, _ = a.resumoPorCliente(a.ctx, lista)
 	return p
 }
@@ -612,7 +612,7 @@ func (a *App) Revisao(clienteID int64) (*TelaRevisao, error) {
 	t.Quantidade = len(itens)
 	t.Total = formato.Reais(total)
 	t.TotalProntas = formato.Reais(totalProntas)
-	t.Confirmacao = fmt.Sprintf("Emitir %d notas de %s, total %s, em %s?", t.Prontas, cli.RazaoSocial,
+	t.Confirmacao = fmt.Sprintf("Emitir %s de %s, total %s, em %s?", plural(t.Prontas, "nota", "notas"), cli.RazaoSocial,
 		t.TotalProntas, a.infoAmbiente(cli.Ambiente).Rotulo)
 	return t, nil
 }
@@ -832,8 +832,8 @@ func (a *App) ResultadoLote(clienteID int64) (*TelaResultado, error) {
 		}
 		t.Itens = append(t.Itens, it)
 	}
-	t.Resumo = fmt.Sprintf("%d emitidas · %d na fila · %d rejeitadas · %d precisam de atenção",
-		t.Emitidas, t.NaFila, t.Rejeitadas, t.Atencao)
+	t.Resumo = fmt.Sprintf("%s · %d na fila · %s · %s de atenção", plural(t.Emitidas, "emitida", "emitidas"), t.NaFila,
+		plural(t.Rejeitadas, "rejeitada", "rejeitadas"), plural(t.Atencao, "precisa", "precisam"))
 	return t, nil
 }
 

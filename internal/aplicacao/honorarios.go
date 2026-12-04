@@ -433,7 +433,7 @@ func (a *App) FecharMes(mes string) ResultadoFechamento {
 			return ResultadoFechamento{Resultado: falha(fmt.Errorf("%s: %w", cli.RazaoSocial, err))}
 		}
 		_ = a.banco.Auditar(ctx, usuario, "Mês fechado", cli.ID, 0,
-			fmt.Sprintf("%s: %d notas, honorário %s", rotuloMes(mes), m.calculo.Notas, formato.Reais(m.calculo.Total)))
+			fmt.Sprintf("%s: %s, honorário %s", rotuloMes(mes), plural(m.calculo.Notas, "nota", "notas"), formato.Reais(m.calculo.Total)))
 		fechados++
 	}
 	r.OK = true
