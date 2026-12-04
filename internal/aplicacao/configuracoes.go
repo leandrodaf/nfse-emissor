@@ -173,6 +173,7 @@ func (a *App) MudarAmbiente(clienteID int64, producao bool) Resultado {
 		return falha(err)
 	}
 	_ = a.banco.Auditar(ctx, usuarioDoSistema(), "Ambiente trocado para "+texto, clienteID, 0, "")
+	a.avisarAmbiente(clienteID)
 	return Resultado{OK: true}
 }
 
