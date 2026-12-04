@@ -16,8 +16,10 @@ type AvisoDoDia struct {
 	ClienteID int64  `json:"clienteId"`
 	Texto     string `json:"texto"`
 	Grave     bool   `json:"grave"` // vencido: a nota não sai
-	// Tela que o botão abre: "cliente" (cadastro do ClienteID) ou "honorarios".
+	// Tela que o botão abre: "cliente" (cadastro do ClienteID), "honorarios"
+	// ou "atualizacao" (URL, a página da versão nova).
 	Tela string `json:"tela"`
+	URL  string `json:"url,omitempty"`
 }
 
 // AvisosDoDia: certificados perto de vencer ou vencidos (spec: "ao abrir o app
@@ -59,6 +61,11 @@ func (a *App) AvisosDoDia() ([]AvisoDoDia, error) {
 	if abertos, err := a.clientesAbertos(ctx, lista, anterior); err == nil && abertos > 0 {
 		avisos = append(avisos, AvisoDoDia{Tela: "honorarios", Texto: fmt.Sprintf("%s ainda não foi fechado (%s). Feche o mês em Honorários.",
 			primeiraMaiuscula(rotuloMes(anterior)), plural(abertos, "cliente", "clientes"))})
+	}
+	// Versão nova do app (Configurações → Atualizações: "aviso quando sair versão nova").
+	if at := a.verificarAtualizacao(ctx); at.Nova != "" {
+		avisos = append(avisos, AvisoDoDia{Tela: "atualizacao", URL: at.URL,
+			Texto: fmt.Sprintf("Saiu o %s %s (você usa a %s). Baixe e instale por cima: seus dados continuam.", NomeApp, at.Nova, at.Atual)})
 	}
 	if err := a.banco.DefinirConfiguracao(ctx, cfgAvisosDoDia, hoje); err != nil {
 		return nil, err

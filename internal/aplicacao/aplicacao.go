@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/atualizacao"
 	"github.com/leandrodaf/nfse-emissor/internal/backup"
 	"github.com/leandrodaf/nfse-emissor/internal/biometria"
 	"github.com/leandrodaf/nfse-emissor/internal/carteiro"
@@ -77,6 +78,9 @@ type Config struct {
 	AbrirNavegador func(url string) error
 	// Biometria (Touch ID). nil = a do sistema (só existe no macOS); os testes usam uma falsa.
 	Biometria Biometria
+	// UltimaVersao busca a última release publicada (no app:
+	// atualizacao.Ultima no GitHub). nil = sem aviso de versão nova (testes).
+	UltimaVersao func(ctx context.Context) (atualizacao.Release, error)
 	// SondarConexao confere se há internet (no app: conexao.SondarTCP). nil =
 	// sem monitor (sempre "com internet"; os testes usam assim ou um falso).
 	SondarConexao func(ctx context.Context) error

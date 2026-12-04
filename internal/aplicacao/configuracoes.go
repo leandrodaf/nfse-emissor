@@ -66,6 +66,8 @@ type TelaConfiguracoes struct {
 	Simulador string `json:"simulador"`
 	// EnviosSimultaneos: clientes diferentes enviando ao mesmo tempo (1 a 4).
 	EnviosSimultaneos int `json:"enviosSimultaneos"`
+	// Atualizacao: versão nova disponível (Nova vazio = em dia).
+	Atualizacao InfoAtualizacao `json:"atualizacao"`
 }
 
 // Configuracoes monta a tela.
@@ -77,6 +79,7 @@ func (a *App) Configuracoes() (*TelaConfiguracoes, error) {
 	t := &TelaConfiguracoes{Clientes: []AmbienteCliente{}, Versao: a.cfg.Versao, PastaDados: a.pasta, Nome: NomeApp, Autor: Autor, AutorURL: AutorURL,
 		Segurancas: []Opcao{{Valor: email.SSL, Rotulo: "SSL (porta 465)"}, {Valor: email.STARTTLS, Rotulo: "STARTTLS (porta 587)"}}}
 	t.EnviosSimultaneos = a.enviosSimultaneos(ctx)
+	t.Atualizacao = a.verificarAtualizacao(ctx)
 	if a.cfg.RotuloAmbiente != "" {
 		t.Simulador = "Simulador ligado: a produção também é simulada e os resumos aos clientes ficam na pasta emails-simulados, dentro da pasta de dados. O e-mail de teste sai de verdade, só para você."
 	}

@@ -28,7 +28,7 @@ import { Revisao } from '@/telas/notas/Revisao'
 import { PrimeirosPassos } from '@/telas/PrimeirosPassos'
 import { TelaCofre } from '@/telas/TelaCofre'
 
-import { EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'
+import { BrowserOpenURL, EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'
 
 // Evento do backend quando o assistente pede para abrir uma tela (aplicacao.EventoAbrir).
 const EVENTO_ABRIR = 'assistente:abrir'
@@ -91,9 +91,11 @@ export default function App() {
             (a.grave ? toast.error : toast.warning)(a.texto, {
               duration: 20_000,
               action:
-                a.tela === 'honorarios'
-                  ? { label: 'Abrir Honorários', onClick: () => navegar({ nome: 'honorarios' }) }
-                  : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
+                a.tela === 'atualizacao'
+                  ? { label: 'Baixar', onClick: () => a.url && BrowserOpenURL(a.url) }
+                  : a.tela === 'honorarios'
+                    ? { label: 'Abrir Honorários', onClick: () => navegar({ nome: 'honorarios' }) }
+                    : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
             }),
           ),
         )
