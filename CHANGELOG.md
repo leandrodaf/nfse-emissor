@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6.0 — 2026-12-04
+
+### Outros
+- Versão 1.6.0 (0978a7a)
+- Etapa 33: salão-parceiro — profissionais e cotas no cadastro, nota com profissional (lançamento e CSV), cotas na revisão e na discriminação da DPS (bff7fa7)
+- Etapa 32: ISS retido pelo tomador empresa (ME/EPP), com alíquota; pessoa física segue sem retenção; MEI sem retenção (638d3de)
+
+
 ## v1.5.0 — 2026-12-04
 
 ### Outros
