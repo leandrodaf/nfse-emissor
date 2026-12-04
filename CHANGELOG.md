@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.6.1 — 2026-12-04
+
+### Outros
+- Versão 1.6.1 (af3f16c)
+- Conferência visual: tabela do lançamento com a coluna de profissional sem sobrepor; PDF diz se o ISS foi retido (e7046f2)
+
+
 ## v1.6.0 — 2026-12-04
 
 ### Outros
