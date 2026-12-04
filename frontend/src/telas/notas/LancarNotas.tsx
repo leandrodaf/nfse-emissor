@@ -1,4 +1,4 @@
-import { ClipboardPaste, Download, FileUp, ListChecks, Trash2, TriangleAlert } from 'lucide-react'
+import { ClipboardPaste, Download, FileUp, ListChecks, Repeat, Trash2, TriangleAlert } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 
@@ -49,6 +49,15 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
     carregar()
   }
 
+  // Notas recorrentes do mês escolhido: só cria rascunhos (o backend decide o que é devido).
+  async function gerarRecorrentes() {
+    if (!escolhida) return
+    const r = await api.GerarRecorrentes(clienteID, escolhida.valor)
+    if (r.erro) return toast.error(r.erro)
+    ;(r.geradas > 0 ? toast.success : toast.info)(r.mensagem, { description: r.detalhes.join('\n') })
+    carregar()
+  }
+
   const escolhida = tela?.competencias.find((c) => c.valor === competencia) ?? tela?.competencias[0]
   const dataPadrao = escolhida?.dataPadrao ?? tela?.novaLinha.dataServico ?? ''
 
@@ -86,6 +95,11 @@ export function LancarNotas({ clienteID, aoRevisar, aoAbrirCadastro }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {escolhida?.recorrentes && (
+            <Button variant="outline" onClick={gerarRecorrentes}>
+              <Repeat /> {escolhida.recorrentes}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => api.ModeloCSV()}>
             <Download /> Modelo CSV
           </Button>

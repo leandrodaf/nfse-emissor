@@ -97,7 +97,9 @@ export default function App() {
                   ? { label: 'Baixar', onClick: () => a.url && BrowserOpenURL(a.url) }
                   : a.tela === 'honorarios'
                     ? { label: 'Abrir Honorários', onClick: () => navegar({ nome: 'honorarios' }) }
-                    : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
+                    : a.tela === 'lancar'
+                      ? { label: 'Lançar notas', onClick: () => navegar({ nome: 'lancar', id: a.clienteId }) }
+                      : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
             }),
           ),
         )

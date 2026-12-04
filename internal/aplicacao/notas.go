@@ -206,6 +206,8 @@ type NotaLinha struct {
 	Origem        string `json:"origem"`
 	Mensagem      string `json:"mensagem"`
 	Numerada      bool   `json:"numerada"`
+	// Recorrente: gerada de um modelo recorrente ("recorrente: Aluguel"); vazio = lançada à mão.
+	Recorrente string `json:"recorrente"`
 }
 
 // TelaLancamento traz o que a tela de lançamento precisa.
@@ -235,6 +237,8 @@ type OpcaoCompetencia struct {
 	Valor      string `json:"valor"` // AAAA-MM
 	Rotulo     string `json:"rotulo"`
 	DataPadrao string `json:"dataPadrao"` // dd/mm/aaaa
+	// Recorrentes: texto do botão "Gerar recorrentes de <mês>" (vazio = nenhum modelo no mês).
+	Recorrentes string `json:"recorrentes"`
 }
 
 // competencias: o mês atual e os dois anteriores.
@@ -275,6 +279,7 @@ func (a *App) Lancamento(clienteID int64) (*TelaLancamento, error) {
 		Rascunhos: make([]NotaLinha, 0, len(rascunhos)), NovaLinha: a.linhaNova(),
 		Ambiente: a.infoAmbiente(cli.Ambiente), Faixa: a.contadorFaixa(clienteID), Competencias: a.competencias(),
 	}
+	a.rotuloRecorrentes(ctx, clienteID, t.Competencias)
 	t.Profissionais = []Opcao{}
 	if cli.SalaoParceiro {
 		if profs, err := a.banco.Profissionais(ctx, clienteID); err == nil {
@@ -709,6 +714,7 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 		NomePorDocumento: hist.NomePorDocumento, Existentes: hist.Existentes, Lote: lote,
 		NotasEmProducao: emProducao, FaturadoNoAno: faturado,
 	}
+	recorrentes := a.recorrentesDasNotas(ctx, clienteID)
 	var itens []itemInterno
 	for _, r := range rascunhos {
 		v := revisao.Verificar(r.Nota, rc)
@@ -716,6 +722,7 @@ func (a *App) revisar(ctx context.Context, clienteID int64) ([]itemInterno, *cli
 		it := itemInterno{nota: r.Nota, situacao: situacao, perguntas: map[string]string{}}
 		it.tela = ItemRevisao{Nota: paraLinha(r, servicos), Situacao: string(situacao), Cor: corDe(situacao),
 			Bloqueios: []string{}, Perguntas: []PerguntaRevisao{}, Avisos: []string{}}
+		it.tela.Nota.Recorrente = recorrentes[r.ID]
 		if p := revisao.ProfissionalDaNota(r.Nota, profs); p != nil && cli.SalaoParceiro {
 			prof, sal := clientes.DividirCotas(r.Valor, p.Cota)
 			it.tela.Nota.Cotas = fmt.Sprintf("salão %s · %s %s", formato.Reais(int64(sal)), p.Nome, formato.Reais(int64(prof)))

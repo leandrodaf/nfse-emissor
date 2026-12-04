@@ -38,6 +38,7 @@ frontend/              React + TypeScript + Tailwind + shadcn/ui
 cmd/provadps/          prova técnica da etapa 1 (linha de comando)
 internal/aplicacao     o que a tela chama (via Wails): respostas prontas para exibir, erros por campo
 internal/notas         a nota lançada e as regras do rascunho
+internal/recorrencia   notas recorrentes: modelos por cliente, dia/vigência, marcadores e trava por (modelo, mês)
 internal/importacao    CSV e colagem do Excel (encoding, separador, valores e datas brasileiros)
 internal/revisao       verificações antes de emitir: bloqueia, pergunta, avisa
 internal/emissao       nota → DPS assinada e conferida (único caminho para gerar DPS)
@@ -360,4 +361,12 @@ Em desenvolvimento.
   na discriminação da DPS (regra da capital; a de Diadema está nos pontos em
   aberto). Revisão bloqueia profissional não cadastrado e avisa nota sem
   profissional.
+- Notas recorrentes: aba Recorrentes no cliente (tomador, serviço, valor, descrição
+  com {mes}, {ano} e {competencia}, dia 1–28 ou último, início/fim, pausar,
+  profissional do salão-parceiro); "Gerar recorrentes de <mês>" no Lançar notas
+  cria rascunhos que seguem a Revisão de sempre (nunca emite sozinho), uma vez
+  por modelo e mês: repetir não duplica e rascunho apagado não volta sem pedir.
+  Lembrete nos avisos do dia, opção "gerar sozinho no dia" (só rascunhos),
+  "recorrente: <modelo>" na revisão e no histórico, e ferramentas
+  listar_recorrentes e gerar_recorrentes no assistente.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

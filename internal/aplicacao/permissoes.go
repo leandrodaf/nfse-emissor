@@ -74,6 +74,7 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	"Envios":                 acesso.Ver,
 	"ModeloCSV":              acesso.Ver,
 	"BaixarLote":             acesso.Ver,
+	"Recorrentes":            acesso.Ver,
 	"SugerirDoCertificado":   acesso.Certificados,
 	"HonorarioDoCliente":     acesso.Honorarios,
 	"Honorarios":             acesso.Honorarios,
@@ -90,6 +91,9 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	"PreverImportacao":    acesso.Lancar,
 	"ConfirmarImportacao": acesso.Lancar,
 	"ResponderPergunta":   acesso.Lancar,
+	// Notas recorrentes: gerar só cria rascunhos.
+	"GerarRecorrentes":      acesso.Lancar,
+	"GerarRecorrenteDeNovo": acesso.Lancar,
 
 	// Emitir.
 	"Emitir":         acesso.Emitir,
@@ -109,6 +113,11 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	"RemoverServico":      acesso.Clientes,
 	"SalvarProfissional":  acesso.Clientes,
 	"RemoverProfissional": acesso.Clientes,
+	// Modelos de notas recorrentes.
+	"SalvarModeloRecorrente":  acesso.Clientes,
+	"PausarModeloRecorrente":  acesso.Clientes,
+	"RemoverModeloRecorrente": acesso.Clientes,
+	"DefinirGerarSozinho":     acesso.Clientes,
 
 	// Certificados e ambiente.
 	"ImportarCertificado": acesso.Certificados,

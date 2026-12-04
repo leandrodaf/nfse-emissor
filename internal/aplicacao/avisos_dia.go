@@ -55,6 +55,8 @@ func (a *App) AvisosDoDia() ([]AvisoDoDia, error) {
 				c.RazaoSocial, formato.Data(info.ValidoAte))})
 		}
 	}
+	// Notas recorrentes vencidas e não geradas (ou geradas sozinhas, sem emitir).
+	avisos = append(avisos, a.avisosRecorrentes(ctx, lista)...)
 	// Lembrete de fechamento (spec: "dia 1"): mês passado ainda aberto para
 	// clientes com plano. Avisa todo dia até ela fechar.
 	anterior := honorario.MesesAte(a.mesAtual(), 2)[1]
