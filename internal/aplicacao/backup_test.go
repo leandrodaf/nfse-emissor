@@ -16,6 +16,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/cert/icpbrasil"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
+	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
 
 var kdfLeve = backup.KDF{Memoria: 1024, Iteracoes: 1, Paralelo: 1}
@@ -127,6 +128,28 @@ func TestBackupERestauracao(t *testing.T) {
 	prox, err := novo.banco.ProximoNumero(context.Background(), cliID.CNPJ, cliID.Municipio, cliID.Serie)
 	if err != nil || prox != 4 {
 		t.Fatalf("próximo número depois da reconciliação: %d %v (as notas 2 e 3 foram emitidas depois da cópia)", prox, err)
+	}
+	// As notas 2 e 3 voltaram ao histórico, trazidas do governo, com valor,
+	// tomador e o XML da NFS-e (dá para ver o PDF).
+	h, err := novo.Historico(FiltroHistorico{ClienteID: id})
+	if err != nil || h.Quantidade != 3 {
+		t.Fatalf("histórico depois da reconciliação: %+v %v", h, err)
+	}
+	var trazidas int
+	for _, it := range h.Itens {
+		n, _ := novo.banco.BuscarNota(context.Background(), it.NotaID)
+		if n.Mensagem == store.MensagemTrazidaDoGoverno {
+			trazidas++
+			if n.DPSNumero < 2 || n.ChaveAcesso == "" || n.TomadorNome != "Maria Souza" {
+				t.Fatalf("nota trazida: %+v", n)
+			}
+			if _, _, err := novo.pdfDaNota(it.NotaID); err != nil {
+				t.Fatalf("PDF da nota trazida: %v", err)
+			}
+		}
+	}
+	if trazidas != 2 {
+		t.Fatalf("2 notas trazidas do governo: %d", trazidas)
 	}
 	// O certificado restaurado funciona (a chave do cofre veio no backup).
 	if _, err := novo.abrirCertificado(context.Background(), id); err != nil {

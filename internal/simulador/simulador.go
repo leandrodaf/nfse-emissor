@@ -57,6 +57,8 @@ type Governo struct {
 
 	Recebidos [][]byte          // XMLs recebidos em POST, em ordem
 	Emitidas  map[string]string // Id da DPS → chave
+	// NFSes: chave → XML da NFS-e gerada (para GET /nfse/{chave}).
+	NFSes map[string][]byte
 	Ordem     []string          // Ids na ordem em que foram emitidos
 
 	emCurso    int
@@ -73,7 +75,7 @@ var (
 
 // Novo sobe o governo falso em 127.0.0.1 (exige certificado de cliente).
 func Novo() *Governo {
-	g := &Governo{Emitidas: map[string]string{}, porCNPJ: map[string]int{}, CodigoRejeicao: "E0206",
+	g := &Governo{Emitidas: map[string]string{}, NFSes: map[string][]byte{}, porCNPJ: map[string]int{}, CodigoRejeicao: "E0206",
 		Eventos: map[string][]byte{}}
 	g.srv = httptest.NewUnstartedServer(http.HandlerFunc(g.servir))
 	g.srv.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
@@ -165,6 +167,16 @@ func (g *Governo) servir(w http.ResponseWriter, r *http.Request) {
 		g.post(w, r)
 	case strings.HasPrefix(r.URL.Path, "/SefinNacional/nfse/") && strings.Contains(r.URL.Path, "/eventos"):
 		g.eventos(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/SefinNacional/nfse/"):
+		chave := strings.TrimPrefix(r.URL.Path, "/SefinNacional/nfse/")
+		g.mu.Lock()
+		x, ok := g.NFSes[chave]
+		g.mu.Unlock()
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"chaveAcesso": chave, "nfseXmlGZipB64": comprimir(x)})
 	case strings.HasPrefix(r.URL.Path, "/SefinNacional/dps/"):
 		id := strings.TrimPrefix(r.URL.Path, "/SefinNacional/dps/")
 		g.mu.Lock()
@@ -322,6 +334,9 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "DPS ilegível: "+err.Error(), http.StatusBadRequest)
 			return
 		}
+		g.mu.Lock()
+		g.NFSes[chave] = nota
+		g.mu.Unlock()
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
 		_, _ = zw.Write(nota)

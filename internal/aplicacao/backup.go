@@ -12,9 +12,12 @@ import (
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/backup"
+	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/cofre"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/google"
+	"github.com/leandrodaf/nfse-emissor/internal/nfselida"
+	"github.com/leandrodaf/nfse-emissor/internal/sefin"
 	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
 
@@ -638,13 +641,26 @@ func (a *App) reconciliar(ctx context.Context) error {
 			return err
 		}
 		prox := inicio
+		trazidas := 0
+		var falhas []string
 		for prox-inicio < limiteReconciliar {
-			existe, err := api.DPSExiste(ctx, dps.ID(cli.Municipio, cli.CNPJ, cli.Serie, prox))
+			id := dps.ID(cli.Municipio, cli.CNPJ, cli.Serie, prox)
+			existe, err := api.DPSExiste(ctx, id)
 			if err != nil {
 				return err
 			}
 			if !existe {
 				break
+			}
+			// Traz a nota para o histórico (spec: "importa as notas que faltam").
+			ok, err := a.trazerDoGoverno(ctx, cli, api, id)
+			switch {
+			case errors.Is(err, sefin.ErrSemResposta):
+				return err // sem resposta: a reconciliação inteira tenta de novo depois
+			case err != nil:
+				falhas = append(falhas, fmt.Sprintf("nº %d: %v", prox, err))
+			case ok:
+				trazidas++
 			}
 			prox++
 		}
@@ -652,9 +668,12 @@ func (a *App) reconciliar(ctx context.Context) error {
 			if err := a.banco.AjustarProximoNumero(ctx, cli.CNPJ, cli.Municipio, cli.Serie, prox); err != nil {
 				return err
 			}
-			_ = a.banco.Auditar(ctx, "sistema", "Numeração conferida depois da restauração", cli.ID, 0,
-				fmt.Sprintf("%s emitidas depois da cópia (nº %d a %d) não estão no histórico deste computador",
-					plural(int(prox-inicio), "nota", "notas"), inicio, prox-1))
+			detalhe := fmt.Sprintf("%s emitidas depois da cópia (nº %d a %d); %d trazidas do governo para o histórico",
+				plural(int(prox-inicio), "nota", "notas"), inicio, prox-1, trazidas)
+			if len(falhas) > 0 {
+				detalhe += ". Não deu para trazer: " + strings.Join(falhas, "; ")
+			}
+			_ = a.banco.Auditar(ctx, "sistema", "Numeração conferida depois da restauração", cli.ID, 0, detalhe)
 		}
 	}
 	return a.banco.DefinirConfiguracao(ctx, cfgReconciliar, "nao")
@@ -694,4 +713,25 @@ func tamanho(n int64) string {
 	default:
 		return fmt.Sprintf("%d bytes", n)
 	}
+}
+
+// trazerDoGoverno baixa a NFS-e da DPS e grava a nota no histórico (se ainda
+// não estiver). Confere que a nota é mesmo desta DPS e deste cliente.
+func (a *App) trazerDoGoverno(ctx context.Context, cli *clientes.Cliente, api *sefin.Cliente, id string) (bool, error) {
+	chave, err := api.ConsultarDPS(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	xml, err := api.ConsultarNFSe(ctx, chave)
+	if err != nil {
+		return false, err
+	}
+	l, err := nfselida.Ler(xml)
+	if err != nil {
+		return false, err
+	}
+	if l.DPSID != id || l.CNPJ != cli.CNPJ {
+		return false, fmt.Errorf("a NFS-e devolvida não é da DPS %s", id)
+	}
+	return a.banco.ImportarNotaDoGoverno(ctx, cli.ID, l, chave, xml)
 }

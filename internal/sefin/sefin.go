@@ -464,3 +464,33 @@ func naoConectou(err error) bool {
 	op, ok := errors.AsType[*net.OpError](err)
 	return ok && op.Op == "dial"
 }
+
+// ConsultarNFSe baixa o XML da NFS-e pela chave de acesso (GET /nfse/{chave}).
+// Usado para trazer ao histórico as notas emitidas depois de um backup restaurado.
+func (c *Cliente) ConsultarNFSe(ctx context.Context, chave string) ([]byte, error) {
+	if !padraoChave.MatchString(chave) {
+		return nil, fmt.Errorf("chave de acesso inválida: %q", chave)
+	}
+	resp, dados, err := c.chamar(ctx, http.MethodGet, "/nfse/"+chave, nil)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case resp.StatusCode == http.StatusOK:
+		var r struct {
+			NFSeXMLGZipB64 string `json:"nfseXmlGZipB64"`
+		}
+		if err := json.Unmarshal(dados, &r); err != nil || r.NFSeXMLGZipB64 == "" {
+			return nil, fmt.Errorf("resposta da consulta de NFS-e sem o XML: %s", resumo(dados))
+		}
+		return descompactar(r.NFSeXMLGZipB64)
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, ErrDPSNaoEncontrada
+	case acessoNegado(resp.StatusCode):
+		return nil, fmt.Errorf("%w (HTTP %d: %s)", ErrAcessoNegado, resp.StatusCode, resumo(dados))
+	case resp.StatusCode >= 500:
+		return nil, erroServidor(resp.StatusCode, dados)
+	default:
+		return nil, rejeicao(resp.StatusCode, dados)
+	}
+}

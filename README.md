@@ -326,4 +326,8 @@ Em desenvolvimento.
 - Etapa 24: regras atualizáveis — cada código de rejeição do governo fica
   registrado (quantas vezes, quando, última DPS); Configurações → Rejeições do
   governo marca como "nova" a que o app ainda não explica (candidata a regra).
+- Etapa 25: restauração completa — a reconciliação, além de avançar a
+  numeração, traz do governo as notas emitidas depois da cópia (consulta a
+  NFS-e pela chave, confere que é da DPS e do cliente e grava no histórico com
+  o XML; PDF, honorários e exportações passam a contar com elas).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
