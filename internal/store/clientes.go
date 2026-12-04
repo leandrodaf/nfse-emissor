@@ -381,3 +381,36 @@ func (s *Store) FaturadoNoAno(ctx context.Context, clienteID int64, ano int, amb
 		clienteID, int(amb), fmt.Sprintf("%04d", ano)).Scan(&soma)
 	return dps.Centavos(soma), err
 }
+
+// SerieLivre: a próxima série que este CNPJ nunca usou no município (nem em
+// DPS nem na numeração), acima da atual. Usada para cada instalação numerar
+// numa série própria (números nunca colidem entre computadores).
+func (s *Store) SerieLivre(ctx context.Context, cnpj, municipio string, atual int) (int, error) {
+	var maior int
+	err := s.db.QueryRowContext(ctx, `SELECT max(m) FROM (
+		SELECT coalesce(max(serie), 0) AS m FROM dps WHERE cnpj = ? AND municipio = ?
+		UNION ALL SELECT coalesce(max(serie), 0) FROM series_dps WHERE cnpj = ? AND municipio = ?
+		UNION ALL SELECT ?)`, cnpj, municipio, cnpj, municipio, atual).Scan(&maior)
+	if err != nil {
+		return 0, err
+	}
+	if maior+1 > dps.SerieMaxima {
+		return 0, fmt.Errorf("não há série livre para o CNPJ %s", cnpj)
+	}
+	return maior + 1, nil
+}
+
+// DefinirSerie troca a série de DPS do cliente (só ela; o resto do cadastro não muda).
+func (s *Store) DefinirSerie(ctx context.Context, clienteID int64, serie int) error {
+	if serie < dps.SerieMinima || serie > dps.SerieMaxima {
+		return fmt.Errorf("série fora do intervalo: %d", serie)
+	}
+	r, err := s.db.ExecContext(ctx, `UPDATE clientes SET serie = ?, atualizado_em = ? WHERE id = ?`, serie, agoraTexto(s), clienteID)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return ErrClienteNaoEncontrado
+	}
+	return nil
+}
