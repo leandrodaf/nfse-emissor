@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 )
@@ -30,11 +31,66 @@ func TestReferenciasValidasNaProducaoRestrita(t *testing.T) {
 }
 
 func TestReferenciaValidaNaProducao(t *testing.T) {
-	// Exige a correção do padrão de série (^...$) aplicada ao pacote de produção.
-	for _, nome := range []string{"dps_mei_producao.xml", "dps_mei_ibscbs_producao.xml"} {
+	// Até 06/12/2026 (NT 004): exige a correção do padrão de série (^...$)
+	// aplicada ao pacote v1.01-20260209. A partir de 07/12/2026, NT 009.
+	for _, nome := range []string{"dps_mei_producao.xml", "dps_mei_ibscbs_producao.xml",
+		"dps_mei_ibscbs_producao_nt009.xml", "dps_meepp_ibscbs_producao_2027.xml"} {
 		if err := ValidarDPS(ambiente.Producao, lerReferencia(t, nome)); err != nil {
 			t.Fatalf("%s: %v", nome, err)
 		}
+	}
+}
+
+// Na produção, o esquema vem da hora da emissão (dhEmi): o XML da NT 009
+// emitido antes de 07/12/2026 não passa, e o da NT 004 depois também não.
+func TestProducaoEscolheEsquemaPeloDhEmi(t *testing.T) {
+	nt009 := string(lerReferencia(t, "dps_mei_ibscbs_producao_nt009.xml"))
+	cedo := strings.Replace(nt009, "<dhEmi>2026-12-07T10:30:00-03:00</dhEmi>", "<dhEmi>2026-12-06T23:59:00-03:00</dhEmi>", 1)
+	cedo = strings.Replace(cedo, "<dCompet>2026-12-07</dCompet>", "<dCompet>2026-12-06</dCompet>", 1)
+	if cedo == nt009 {
+		t.Fatal("referência mudou: ajuste o teste")
+	}
+	err := ValidarDPS(ambiente.Producao, []byte(cedo))
+	var ev *ErroValidacao
+	if !errors.As(err, &ev) || ev.Leiaute != ambiente.LeiauteNT004 {
+		t.Fatalf("NT 009 antes de 07/12 deveria cair no esquema da NT 004, veio %v", err)
+	}
+	nt004 := string(lerReferencia(t, "dps_mei_ibscbs_producao.xml"))
+	tarde := strings.Replace(nt004, "<dhEmi>2026-11-15T10:30:00-03:00</dhEmi>", "<dhEmi>2026-12-07T08:00:00-03:00</dhEmi>", 1)
+	err = ValidarDPS(ambiente.Producao, []byte(tarde))
+	if !errors.As(err, &ev) || ev.Leiaute != ambiente.LeiauteNT009 {
+		t.Fatalf("NT 004 depois de 07/12 deveria cair no esquema da NT 009, veio %v", err)
+	}
+	if !strings.Contains(err.Error(), "leiaute NT 009") {
+		t.Fatalf("a mensagem deve dizer o leiaute: %v", err)
+	}
+}
+
+// O formato do pacote PRODREST-20261020 (indDest dentro do IBSCBS) não vale
+// mais: no 20261124 o indDest é obrigatório em infDPS (NT 009, item 2.11).
+func TestIndDestFicouEmInfDPS(t *testing.T) {
+	novo := string(lerReferencia(t, "dps_meepp_ibscbs.xml"))
+	antigo := strings.Replace(novo, "</prest><indDest>0</indDest><serv>", "</prest><serv>", 1)
+	antigo = strings.Replace(antigo, "<IBSCBS><cIndOp>030101</cIndOp>", "<IBSCBS><cIndOp>030101</cIndOp><indDest>0</indDest>", 1)
+	if antigo == novo {
+		t.Fatal("referência mudou: ajuste o teste")
+	}
+	if err := ValidarDPS(ambiente.ProducaoRestrita, []byte(antigo)); err == nil {
+		t.Fatal("esquema da NT 009 aceitou o indDest dentro do IBSCBS")
+	}
+}
+
+func TestInstante(t *testing.T) {
+	brt := time.FixedZone("", -3*3600)
+	if got := instante([]byte("<x><dhEmi>2026-12-07T00:00:00-03:00</dhEmi></x>"), "dhEmi"); !got.Equal(time.Date(2026, 12, 7, 0, 0, 0, 0, brt)) {
+		t.Fatalf("dhEmi: %v", got)
+	}
+	if got := instante([]byte("<x><dhEvento>2026-12-06T21:00:00-03:00</dhEvento></x>"), "dhEvento"); !got.Equal(time.Date(2026, 12, 6, 21, 0, 0, 0, brt)) {
+		t.Fatalf("dhEvento: %v", got)
+	}
+	antes := time.Now()
+	if got := instante([]byte("<x><dhEmi>ontem</dhEmi></x>"), "dhEmi"); got.Before(antes) {
+		t.Fatalf("ilegível deveria valer agora: %v", got)
 	}
 }
 
@@ -48,7 +104,8 @@ func TestIBSCBSNaoSeMistura(t *testing.T) {
 	}
 }
 
-// O XML da produção restrita tem finNFSe, que o esquema de produção não conhece.
+// O XML da produção restrita (NT 009) tem finNFSe em infDPS, que o esquema
+// da NT 004 (produção até 06/12/2026) não conhece.
 func TestLeiautesNaoSeMisturam(t *testing.T) {
 	if err := ValidarDPS(ambiente.Producao, lerReferencia(t, "dps_mei.xml")); err == nil {
 		t.Fatal("XML da produção restrita não deveria passar no esquema de produção")

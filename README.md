@@ -70,12 +70,12 @@ internal/clientes      regras do cadastro: validação, selo do certificado, pen
 internal/cofre         senha mestra + chave no cofre de credenciais do sistema (porta CofreDoSistema); AES-GCM
 internal/edicao        edição da loja (-tags loja: Mac App Store e Microsoft Store) × de fora da loja
 internal/formato       valores, CNPJ e datas no jeito brasileiro
-internal/ambiente      produção restrita × produção (tpAmb, URLs da Sefin e do ADN, rótulo)
+internal/ambiente      produção restrita × produção (tpAmb, URLs da Sefin e do ADN, rótulo, leiaute pela data)
 internal/documento     CPF e CNPJ (inclusive alfanumérico)
 internal/cert          abre o .pfx e valida contra as regras da NFS-e; ACs ICP-Brasil embutidas
-internal/dps           monta o XML da DPS v1.01 (MEI e ME/EPP)
+internal/dps           monta o XML da DPS v1.01 (MEI e ME/EPP) no leiaute da NT 004 ou da NT 009
 internal/xmlsig        assinatura XMLDSig enveloped e verificação local
-internal/xsd           validação nos esquemas oficiais embutidos (libxml2 via cgo)
+internal/xsd           validação nos esquemas oficiais embutidos, um pacote por leiaute (libxml2 via cgo)
 internal/sefin         cliente mTLS da API Sefin Nacional
 internal/store         SQLite: numeração, DPS e histórico, com travas de idempotência
 ```
@@ -155,6 +155,24 @@ scripts/atualizar-tabelas-rtc.sh
 ```bash
 scripts/atualizar-danfse-rfb.sh
 ```
+
+**Leiaute (NT 009).** A produção restrita já roda as releases 1 e 2 da NT 009
+(esquemas de 24/11/2026); pelo cronograma da SE/CGNFS-e, a produção passa a elas em
+07/12/2026. A DPS sai no leiaute que o ambiente aceita na hora da emissão
+(`ambiente.Leiaute`): finNFSe e indDest em infDPS, cNBS antes da descrição, CST e
+cClassTrib direto em `IBSCBS/valores/trib`. Até 06/12/2026 a produção segue a NT 004.
+O gerador oficial do DANFSe ainda é o 1.0.0 (sem a NT 009); a fachada em
+`internal/danfse` adapta o CST/cClassTrib para ele. Detalhes e fontes em
+`internal/xsd/schemas/LEIAME.md`.
+
+**Simples Nacional.** Pelo Ato Conjunto RFB/CGIBS nº 7/2026, o IBS/CBS é obrigatório
+na NFS-e do Simples (MEI e ME/EPP) a partir da competência de 01/01/2027
+(01/03/2027 para os subitens 1.03, 1.05, 1.09 e 16.01). A revisão bloqueia a nota
+sem o grupo a partir dessas datas (para esses subitens, só avisa em janeiro e fevereiro). A release 4 da NT 009 (24/12/2026)
+pede da ME/EPP o regime de apuração do IBS/CBS (`regApIBSCBSSN`) e o código da
+atividade no Simples (`cAtvSN`); o esquema dela ainda não foi publicado, então o
+app não envia esses campos e a revisão avisa. O `pTotTribSN` segue como antes:
+obrigatório para ME/EPP, proibido para MEI (E0710).
 
 ## Login do Google (opcional)
 
@@ -398,4 +416,10 @@ Em desenvolvimento.
   Lembrete nos avisos do dia, opção "gerar sozinho no dia" (só rascunhos),
   "recorrente: <modelo>" na revisão e no histórico, e ferramentas
   listar_recorrentes e gerar_recorrentes no assistente.
+- NT 009 e IBS/CBS do Simples Nacional: esquemas da produção restrita de
+  24/11/2026; DPS no leiaute da NT 009 na produção restrita e, a partir de
+  07/12/2026 (data oficial), na produção, escolhido pela hora da emissão (XSD
+  idem); a revisão bloqueia nota do Simples sem IBS/CBS a partir da
+  competência obrigatória (01/01/2027; 01/03/2027 para 1.03, 1.05, 1.09 e
+  16.01) e avisa a ME/EPP da release 4 (campos do Simples ainda sem esquema).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.

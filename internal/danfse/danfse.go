@@ -118,13 +118,15 @@ func Municipio(codigoIBGE string) (nome, uf string, ok bool) {
 	return m.Nome, uf, true
 }
 
-// O gerador da RF lê o CST/cClassTrib da DPS em IBSCBS/valores/trib/gIBSCBS
-// (leiaute de produção v1.01-20260209). No pacote PRODREST-20261020 eles
-// ficam direto em IBSCBS/valores/trib. Só para o desenho, embrulhamos esse
-// formato no gIBSCBS; o XML guardado e enviado não muda.
+// O gerador da RF (versão 1.0.0, ainda sem a NT 009) lê o CST/cClassTrib da
+// DPS em IBSCBS/valores/trib/gIBSCBS (leiaute da NT 004). Na NT 009 (item
+// 2.16; produção restrita e, desde 07/12/2026, produção) eles ficam direto em
+// IBSCBS/valores/trib. Só para o desenho, embrulhamos esse formato no
+// gIBSCBS; o XML guardado e enviado não muda. O indDest, que a NT 009 levou
+// para infDPS, o gerador não usa.
 // O trib do ISSQN começa com <tribMun>; só o do IBS/CBS começa com <CST>.
-var reTribPRODREST = regexp.MustCompile(`(<trib>)\s*(<CST>[0-9]{3}</CST>\s*<cClassTrib>[0-9]{6}</cClassTrib>)`)
+var reTribNT009 = regexp.MustCompile(`(<trib>)\s*(<CST>[0-9]{3}</CST>\s*<cClassTrib>[0-9]{6}</cClassTrib>)`)
 
 func paraLeiauteDoGerador(x []byte) []byte {
-	return reTribPRODREST.ReplaceAll(x, []byte("$1<gIBSCBS>$2</gIBSCBS>"))
+	return reTribNT009.ReplaceAll(x, []byte("$1<gIBSCBS>$2</gIBSCBS>"))
 }

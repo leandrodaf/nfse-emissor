@@ -1,6 +1,10 @@
 // Package dps monta o XML da Declaração de Prestação de Serviço (DPS),
 // leiaute 1.01 do Sistema Nacional NFS-e.
 //
+// O formato segue o leiaute que a Sefin do ambiente aceita na hora da emissão
+// (ambiente.Leiaute): NT 004 na produção até a entrada da NT 009; NT 009 na
+// produção restrita e, depois dessa data, na produção.
+//
 // Escopo desta etapa: serviço prestado no país por prestador do Simples
 // Nacional (MEI ou ME/EPP), emitido pelo próprio prestador, sem retenção de
 // ISSQN e sem tributos federais destacados. As regras citadas (E0xxx) estão
@@ -364,26 +368,30 @@ func soDigitos(s string, tamanho int) bool {
 	return true
 }
 
-// leiaute guarda o que muda entre os pacotes de esquema de cada ambiente.
-// O governo publica a produção restrita antes; quando a produção adotar o
-// pacote novo, basta igualar as duas entradas (os testes de xsd avisam).
+// leiaute guarda o que muda entre os leiautes aceitos pela Sefin (ver
+// ambiente.Leiaute: a produção restrita roda a NT 009; a produção, a NT 004
+// até a data oficial de entrada da NT 009).
 type leiaute struct {
-	// finNFSe = 0 (NFS-e regular) é obrigatório em infDPS no pacote
-	// PRODREST-v1.01-20261020 e não existe no pacote de produção v1.01-20260209.
+	// finNFSe = 0 (NFS-e regular) é obrigatório em infDPS na NT 009 (item
+	// 2.2) e não existe em infDPS na NT 004 (lá fica dentro do grupo IBSCBS).
 	finNFSe string
-	// nbsAntesDaDescricao: no pacote PRODREST-20261020 o cNBS vem antes do
-	// xDescServ em TCCServ; no de produção, depois.
+	// nbsAntesDaDescricao: na NT 009 o cNBS vem antes do xDescServ em
+	// TCCServ; na NT 004, depois.
 	nbsAntesDaDescricao bool
-	// ibscbsPRODREST: no PRODREST-20261020 o grupo IBSCBS não tem finNFSe (foi
-	// para infDPS) e o CST/cClassTrib ficam direto em valores/trib; na
-	// produção v1.01-20260209 o grupo traz finNFSe e os códigos vão em
+	// ibscbsNT009: na NT 009 o CST/cClassTrib ficam direto em
+	// IBSCBS/valores/trib (item 2.16) e o grupo IBSCBS não tem finNFSe nem
+	// indDest; na NT 004 o grupo traz finNFSe e indDest, e os códigos vão em
 	// valores/trib/gIBSCBS.
-	ibscbsPRODREST bool
+	ibscbsNT009 bool
+	// indDestEmInfDPS: na NT 009 o indDest é obrigatório em infDPS, logo
+	// depois do tomador, haja ou não o grupo IBSCBS (item 2.11).
+	indDestEmInfDPS bool
 }
 
-func leiautePara(amb ambiente.Ambiente) leiaute {
-	if amb == ambiente.ProducaoRestrita {
-		return leiaute{finNFSe: "0", nbsAntesDaDescricao: true, ibscbsPRODREST: true}
+// leiautePara escolhe o leiaute pelo ambiente e pela hora da emissão (dhEmi).
+func leiautePara(amb ambiente.Ambiente, emissao time.Time) leiaute {
+	if amb.Leiaute(emissao) == ambiente.LeiauteNT009 {
+		return leiaute{finNFSe: "0", nbsAntesDaDescricao: true, ibscbsNT009: true, indDestEmInfDPS: true}
 	}
 	return leiaute{}
 }
@@ -410,17 +418,18 @@ type infDPSXML struct {
 	CLocEmi  string     `xml:"cLocEmi"`
 	Prest    prestXML   `xml:"prest"`
 	Toma     *tomaXML   `xml:"toma,omitempty"`
+	IndDest  string     `xml:"indDest,omitempty"`
 	Serv     servXML    `xml:"serv"`
 	Valores  valoresXML `xml:"valores"`
 	IBSCBS   *ibscbsXML `xml:"IBSCBS,omitempty"`
 }
 
 // ibscbsXML: ordem = TCRTCInfoIBSCBS. Os campos que só existem num dos
-// leiautes são omitempty (ver leiaute.ibscbsPRODREST).
+// leiautes são omitempty (ver leiaute.ibscbsNT009).
 type ibscbsXML struct {
 	FinNFSe string           `xml:"finNFSe,omitempty"`
 	CIndOp  string           `xml:"cIndOp"`
-	IndDest string           `xml:"indDest"`
+	IndDest string           `xml:"indDest,omitempty"`
 	Valores ibscbsValoresXML `xml:"valores"`
 }
 
@@ -428,7 +437,7 @@ type ibscbsValoresXML struct {
 	Trib ibscbsTribXML `xml:"trib"`
 }
 
-// ibscbsTribXML: PRODREST usa CST e cClassTrib direto; produção, o gIBSCBS.
+// ibscbsTribXML: a NT 009 usa CST e cClassTrib direto; a NT 004, o gIBSCBS.
 type ibscbsTribXML struct {
 	CST        string            `xml:"CST,omitempty"`
 	CClassTrib string            `xml:"cClassTrib,omitempty"`
@@ -514,6 +523,7 @@ type totTribXML struct {
 }
 
 func (d DPS) paraXML(id string) dpsXML {
+	l := leiautePara(d.Ambiente, d.Emissao)
 	inf := infDPSXML{
 		ID:       id,
 		TpAmb:    d.Ambiente.TpAmb(),
@@ -523,7 +533,7 @@ func (d DPS) paraXML(id string) dpsXML {
 		NDPS:     fmt.Sprintf("%d", d.Numero),
 		DCompet:  dia(d.Competencia).Format("2006-01-02"),
 		TpEmit:   "1", // o próprio prestador emite; por isso xNome do prestador não vai (E0121)
-		FinNFSe:  leiautePara(d.Ambiente).finNFSe,
+		FinNFSe:  l.finNFSe,
 		CLocEmi:  d.MunicipioEmissor,
 		Prest: prestXML{
 			CNPJ: d.Prestador.CNPJ,
@@ -553,7 +563,7 @@ func (d DPS) paraXML(id string) dpsXML {
 	}
 	if nbs := d.Servico.CodigoNBS; nbs != "" {
 		e := &elemento{XMLName: xml.Name{Local: "cNBS"}, Valor: nbs}
-		if leiautePara(d.Ambiente).nbsAntesDaDescricao {
+		if l.nbsAntesDaDescricao {
 			inf.Serv.CServ.NBSAntes = e
 		} else {
 			inf.Serv.CServ.NBSDepois = e
@@ -565,14 +575,18 @@ func (d DPS) paraXML(id string) dpsXML {
 	} else {
 		inf.Valores.Trib.TotTrib.IndTotTrib = "0"
 	}
+	// indDest = 0: o destinatário é o próprio tomador (o app não tem
+	// destinatário diferente do tomador).
+	if l.indDestEmInfDPS {
+		inf.IndDest = "0"
+	}
 	if g := d.IBSCBS; g != nil {
-		// indDest = 0: o destinatário é o próprio tomador (o app não tem
-		// destinatário diferente do tomador).
-		x := &ibscbsXML{CIndOp: g.CIndOp, IndDest: "0"}
-		if leiautePara(d.Ambiente).ibscbsPRODREST {
+		x := &ibscbsXML{CIndOp: g.CIndOp}
+		if l.ibscbsNT009 {
 			x.Valores.Trib.CST, x.Valores.Trib.CClassTrib = g.CST, g.CClassTrib
 		} else {
 			x.FinNFSe = "0" // NFS-e regular
+			x.IndDest = "0"
 			x.Valores.Trib.GIBSCBS = &ibscbsSitClasXML{CST: g.CST, CClassTrib: g.CClassTrib}
 		}
 		inf.IBSCBS = x

@@ -1,11 +1,13 @@
 // Package xsd valida DPS contra os esquemas XSD oficiais do Sistema Nacional
 // NFS-e, embutidos no binário.
 //
-// Cada ambiente tem o seu pacote de esquemas, porque o governo publica a
+// Cada leiaute aceito pela Sefin (ambiente.Leiaute, que depende do ambiente
+// e da data) tem o seu pacote de esquemas, porque o governo publica a
 // produção restrita antes da produção:
 //
-//   - schemas/producao: NFSe-ESQUEMAS_XSD-v1.01-20260209
-//   - schemas/producao-restrita: NFSe-ESQUEMAS_XSD-PRODREST-v1.01-20261020
+//   - schemas/nt004: NFSe-ESQUEMAS_XSD-v1.01-20260209 (produção até a NT 009)
+//   - schemas/nt009: esquemas-xsd-producao-restrita-20261124 (releases 1 e 2
+//     da NT 009; produção restrita e, a partir de 07/12/2026, produção)
 //
 // Fonte: gov.br/nfse → Biblioteca → Documentação técnica. Veja schemas/LEIAME.md.
 //
@@ -19,8 +21,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 )
@@ -31,12 +35,13 @@ var esquemas embed.FS
 // ErroValidacao lista as mensagens da libxml2.
 type ErroValidacao struct {
 	Ambiente  ambiente.Ambiente
+	Leiaute   ambiente.Leiaute
 	Mensagens []string
 }
 
 func (e *ErroValidacao) Error() string {
-	return fmt.Sprintf("XML não confere com o esquema XSD (%s): %s",
-		e.Ambiente.Rotulo(), strings.Join(e.Mensagens, "; "))
+	return fmt.Sprintf("XML não confere com o esquema XSD (%s, leiaute %s): %s",
+		e.Ambiente.Rotulo(), e.Leiaute, strings.Join(e.Mensagens, "; "))
 }
 
 type compilado struct {
@@ -45,53 +50,76 @@ type compilado struct {
 	err     error
 }
 
-var porAmbiente sync.Map // chaveEsquema → *compilado
+var porLeiaute sync.Map // chaveEsquema → *compilado
 
-// ValidarDPS confere o XML (assinado ou não) contra o esquema DPS_v1.01 do ambiente.
+// ValidarDPS confere o XML (assinado ou não) contra o esquema DPS_v1.01 do
+// leiaute que o ambiente aceita na hora da emissão. A hora vem do dhEmi do
+// próprio XML, o mesmo critério do montador (internal/dps).
 func ValidarDPS(amb ambiente.Ambiente, xml []byte) error {
-	return validar(amb, "DPS_v1.01.xsd", xml)
+	return validar(amb, instante(xml, "dhEmi"), "DPS_v1.01.xsd", xml)
 }
 
-// ValidarPedidoEvento confere um pedido de registro de evento (ex.: cancelamento).
+// ValidarPedidoEvento confere um pedido de registro de evento (ex.:
+// cancelamento), no leiaute do ambiente na hora do evento (dhEvento).
 func ValidarPedidoEvento(amb ambiente.Ambiente, xml []byte) error {
-	return validar(amb, "pedRegEvento_v1.01.xsd", xml)
+	return validar(amb, instante(xml, "dhEvento"), "pedRegEvento_v1.01.xsd", xml)
 }
 
-func validar(amb ambiente.Ambiente, arquivo string, xml []byte) error {
-	esq, err := esquema(amb, arquivo)
+func validar(amb ambiente.Ambiente, quando time.Time, arquivo string, xml []byte) error {
+	if !amb.Valido() {
+		return fmt.Errorf("sem esquemas XSD para o ambiente %v", amb)
+	}
+	l := amb.Leiaute(quando)
+	esq, err := esquema(l, arquivo)
 	if err != nil {
 		return err
 	}
 	if msgs := esq.validar(xml); len(msgs) > 0 {
-		return &ErroValidacao{Ambiente: amb, Mensagens: msgs}
+		return &ErroValidacao{Ambiente: amb, Leiaute: l, Mensagens: msgs}
 	}
 	return nil
 }
 
+var reInstante = map[string]*regexp.Regexp{
+	"dhEmi":    regexp.MustCompile(`<dhEmi>([^<]{1,40})</dhEmi>`),
+	"dhEvento": regexp.MustCompile(`<dhEvento>([^<]{1,40})</dhEvento>`),
+}
+
+// instante lê a data e hora do elemento (AAAA-MM-DDThh:mm:ss±hh:mm). Sem
+// ela, ou ilegível, vale agora: o esquema recusará o XML de qualquer jeito.
+func instante(xml []byte, elemento string) time.Time {
+	if m := reInstante[elemento].FindSubmatch(xml); m != nil {
+		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(m[1]))); err == nil {
+			return t
+		}
+	}
+	return time.Now()
+}
+
 type chaveEsquema struct {
-	amb     ambiente.Ambiente
+	leiaute ambiente.Leiaute
 	arquivo string
 }
 
-func esquema(amb ambiente.Ambiente, arquivo string) (*esquemaC, error) {
-	pasta, err := pastaDoAmbiente(amb)
+func esquema(l ambiente.Leiaute, arquivo string) (*esquemaC, error) {
+	pasta, err := pastaDoLeiaute(l)
 	if err != nil {
 		return nil, err
 	}
-	v, _ := porAmbiente.LoadOrStore(chaveEsquema{amb, arquivo}, &compilado{})
+	v, _ := porLeiaute.LoadOrStore(chaveEsquema{l, arquivo}, &compilado{})
 	c := v.(*compilado)
 	c.uma.Do(func() { c.esquema, c.err = compilarDoEmbed(pasta, arquivo) })
 	return c.esquema, c.err
 }
 
-func pastaDoAmbiente(amb ambiente.Ambiente) (string, error) {
-	switch amb {
-	case ambiente.Producao:
-		return "schemas/producao", nil
-	case ambiente.ProducaoRestrita:
-		return "schemas/producao-restrita", nil
+func pastaDoLeiaute(l ambiente.Leiaute) (string, error) {
+	switch l {
+	case ambiente.LeiauteNT004:
+		return "schemas/nt004", nil
+	case ambiente.LeiauteNT009:
+		return "schemas/nt009", nil
 	default:
-		return "", fmt.Errorf("sem esquemas XSD para o ambiente %v", amb)
+		return "", fmt.Errorf("sem esquemas XSD para o %v", l)
 	}
 }
 
@@ -126,12 +154,12 @@ type correcao struct {
 }
 
 var correcoes = map[string][]correcao{
-	"schemas/producao": {{
+	"schemas/nt004": {{
 		arquivo: "tiposSimples_v1.01.xsd",
 		de:      `<xs:pattern value="^0{0,4}\d{1,5}$"/>`,
 		para:    `<xs:pattern value="0{0,4}\d{1,5}"/>`,
 		motivo: "TSSerieDPS: em XSD, ^ e $ não são âncoras; a libxml2 os exige como caracteres " +
-			"e recusaria toda série. O pacote da produção restrita (20261020) já corrigiu.",
+			"e recusaria toda série. Os pacotes da produção restrita (desde 20261020) já corrigiram.",
 	}},
 }
 
