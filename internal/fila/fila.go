@@ -390,6 +390,11 @@ func (f *Fila) processar(ctx context.Context, n store.NotaComDPS) {
 		f.jaEmitida(ctx, n, reg, api)
 	case errors.As(err, &rej):
 		tentativa("rejeitada", err.Error())
+		for _, m := range rej.Mensagens {
+			if m.Codigo != "" {
+				_ = f.cfg.Banco.RegistrarRejeicao(ctx, m.Codigo, m.Descricao, reg.ID)
+			}
+		}
 		_ = f.cfg.Banco.MudarEstado(ctx, reg.ID, store.Enviando, store.Rejeitada, "")
 		msg := Explicar(rej)
 		if err := f.cfg.Banco.FinalizarNota(ctx, n.ID, notas.Rascunho, msg); err == nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/email"
+	"github.com/leandrodaf/nfse-emissor/internal/fila"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
 )
 
@@ -68,6 +69,17 @@ type TelaConfiguracoes struct {
 	EnviosSimultaneos int `json:"enviosSimultaneos"`
 	// Atualizacao: versão nova disponível (Nova vazio = em dia).
 	Atualizacao InfoAtualizacao `json:"atualizacao"`
+	// Rejeicoes que o governo já devolveu; as sem explicação são candidatas a regra.
+	Rejeicoes []LinhaRejeicao `json:"rejeicoes"`
+}
+
+// LinhaRejeicao: um código de rejeição já visto.
+type LinhaRejeicao struct {
+	Codigo        string `json:"codigo"`
+	Descricao     string `json:"descricao"`
+	Vezes         int    `json:"vezes"`
+	Ultima        string `json:"ultima"`
+	TemExplicacao bool   `json:"temExplicacao"`
 }
 
 // Configuracoes monta a tela.
@@ -80,6 +92,13 @@ func (a *App) Configuracoes() (*TelaConfiguracoes, error) {
 		Segurancas: []Opcao{{Valor: email.SSL, Rotulo: "SSL (porta 465)"}, {Valor: email.STARTTLS, Rotulo: "STARTTLS (porta 587)"}}}
 	t.EnviosSimultaneos = a.enviosSimultaneos(ctx)
 	t.Atualizacao = a.verificarAtualizacao(ctx)
+	t.Rejeicoes = []LinhaRejeicao{}
+	if l, err := a.banco.Rejeicoes(ctx); err == nil {
+		for _, r := range l {
+			t.Rejeicoes = append(t.Rejeicoes, LinhaRejeicao{Codigo: r.Codigo, Descricao: r.Descricao, Vezes: r.Vezes,
+				Ultima: dataHora(r.UltimaEm), TemExplicacao: fila.TemExplicacao(r.Codigo)})
+		}
+	}
 	if a.cfg.RotuloAmbiente != "" {
 		t.Simulador = "Simulador ligado: a produção também é simulada e os resumos aos clientes ficam na pasta emails-simulados, dentro da pasta de dados. O e-mail de teste sai de verdade, só para você."
 	}

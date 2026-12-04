@@ -1,4 +1,4 @@
-import { CheckCircle2, DatabaseBackup, ExternalLink, Fingerprint, KeyRound, ListOrdered, Mail, Send, Users, Wand2 } from 'lucide-react'
+import { CheckCircle2, DatabaseBackup, ExternalLink, Fingerprint, KeyRound, ListOrdered, Mail, OctagonAlert, Send, Users, Wand2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -123,6 +123,31 @@ export function Configuracoes() {
           <span className="text-muted-foreground text-sm">ao mesmo tempo</span>
         </CardContent>
       </Card>
+      {tela.rejeicoes.length > 0 && (
+        <Card id="secao-rejeicoes" className="scroll-mt-4">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <OctagonAlert className="size-4" /> Rejeições do governo
+            </CardTitle>
+            <CardDescription>
+              Os códigos que o governo já devolveu. Os marcados como "nova" o app ainda não explica: avise o suporte para virarem uma regra que
+              pega o erro antes de enviar.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-1.5 text-sm">
+            {tela.rejeicoes.map((r) => (
+              <div key={r.codigo} className="flex items-start gap-2">
+                <span className="w-14 shrink-0 font-mono tabular-nums">{r.codigo}</span>
+                <span className="flex-1">{r.descricao}</span>
+                <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+                  {r.vezes}× · {r.ultima}
+                </span>
+                {!r.temExplicacao && <Badge variant="secondary">nova</Badge>}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardContent className="flex items-center gap-4">
           <img src={icone} alt="" className="size-14" draggable={false} />

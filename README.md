@@ -323,4 +323,7 @@ Em desenvolvimento.
   vai para o cliente daquele CNPJ (linha sem CNPJ fica com o cliente aberto;
   CNPJ não cadastrado impede a importação); a prévia e o resultado mostram
   quantas notas e quanto foi para cada cliente.
+- Etapa 24: regras atualizáveis — cada código de rejeição do governo fica
+  registrado (quantas vezes, quando, última DPS); Configurações → Rejeições do
+  governo marca como "nova" a que o app ainda não explica (candidata a regra).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
