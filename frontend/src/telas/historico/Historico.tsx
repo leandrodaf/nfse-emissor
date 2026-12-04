@@ -1,8 +1,9 @@
-import { FileArchive, FileSpreadsheet, Search } from 'lucide-react'
+import { FileArchive, FileOutput, FileSpreadsheet, Search } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SeloCor } from '@/components/Cor'
+import { DialogExportarContabilidade } from '@/components/DialogExportarContabilidade'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,6 +28,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
     tomador: '',
   } as aplicacao.FiltroHistorico)
   const [tela, setTela] = useState<aplicacao.TelaHistorico | null>(null)
+  const [exportandoContabil, setExportandoContabil] = useState(false)
 
   const carregar = useCallback(() => {
     api
@@ -60,8 +62,12 @@ export function Historico({ navegar, clienteFixo }: Props) {
           <Button variant="outline" onClick={() => exportar('xmls')}>
             <FileArchive /> XMLs (zip)
           </Button>
+          <Button onClick={() => setExportandoContabil(true)}>
+            <FileOutput /> Exportar para a contabilidade
+          </Button>
         </div>
       </div>
+      {exportandoContabil && <DialogExportarContabilidade clienteFixo={clienteFixo} mesInicial={filtro.mes} fechar={() => setExportandoContabil(false)} />}
 
       <div className="flex flex-wrap items-center gap-2">
         {!clienteFixo && (
