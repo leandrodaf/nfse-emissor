@@ -658,7 +658,7 @@ func (a *App) reconciliar(ctx context.Context) error {
 	}
 	for i := range clis {
 		cli := &clis[i]
-		c, err := a.abrirCertificado(ctx, cli.ID)
+		c, err := a.certificadoParaGoverno(ctx, cli.ID)
 		if err != nil {
 			continue // sem certificado não emite; nada a conferir agora
 		}

@@ -146,6 +146,7 @@ func (a *App) AbrirCofre(senha string) Resultado {
 // Bloquear tranca o app de novo: a fila para (termina o envio em curso) e a
 // chave sai da memória.
 func (a *App) Bloquear() {
+	a.pararCaptador()
 	a.desligarGuardiao()
 	a.pararCarteiro()
 	a.pararFila()

@@ -11,6 +11,7 @@ export type Tela =
   | { nome: 'configuracoes' }
   | { nome: 'notas'; id: number }
   | { nome: 'nota'; id: number; notaId: number }
+  | { nome: 'recebidas'; id: number }
 
 export type Navegar = (tela: Tela) => void
 
@@ -21,6 +22,7 @@ export const abasDoCliente = [
   { nome: 'revisao', rotulo: 'Revisão' },
   { nome: 'resultado', rotulo: 'Resultado' },
   { nome: 'notas', rotulo: 'Notas emitidas' },
+  { nome: 'recebidas', rotulo: 'Recebidas' },
 ] as const
 
 export function clienteDa(tela: Tela): number | null {

@@ -32,6 +32,7 @@ func (a *App) aoMudarConexao(online bool) {
 	if online {
 		a.acordarFila()
 		a.acordarCarteiro()
+		a.acordarCaptador()
 	}
 }
 

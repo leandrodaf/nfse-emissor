@@ -28,9 +28,9 @@ import { LancarNotas } from '@/telas/notas/LancarNotas'
 import { ResultadoLote } from '@/telas/notas/ResultadoLote'
 import { Revisao } from '@/telas/notas/Revisao'
 import { PrimeirosPassos } from '@/telas/PrimeirosPassos'
+import { NotasRecebidas } from '@/telas/recebidas/NotasRecebidas'
 import { TelaCofre } from '@/telas/TelaCofre'
 import { TrocarSenha } from '@/telas/TrocarSenha'
-
 
 // Evento do backend quando o assistente pede para abrir uma tela (aplicacao.EventoAbrir).
 const EVENTO_ABRIR = 'assistente:abrir'
@@ -101,7 +101,9 @@ export default function App() {
                     ? { label: 'Abrir Honorários', onClick: () => navegar({ nome: 'honorarios' }) }
                     : a.tela === 'lancar'
                       ? { label: 'Lançar notas', onClick: () => navegar({ nome: 'lancar', id: a.clienteId }) }
-                      : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
+                      : a.tela === 'configuracoes'
+                        ? { label: 'Abrir Configurações', onClick: () => navegar({ nome: 'configuracoes' }) }
+                        : { label: 'Abrir cliente', onClick: () => navegar({ nome: 'cadastro', id: a.clienteId }) },
             }),
           ),
         )
@@ -287,6 +289,8 @@ function ConteudoDaTela({ tela, navegar, substituir }: { tela: Tela; navegar: (t
       return <Historico key={tela.id} navegar={navegar} clienteFixo={tela.id} />
     case 'nota':
       return <DetalheNota key={tela.notaId} notaID={tela.notaId} />
+    case 'recebidas':
+      return <NotasRecebidas key={tela.id} clienteID={tela.id} />
     case 'cadastro':
       return <CadastroCliente key={tela.id ?? 'novo'} id={tela.id} aoCriar={(id) => substituir({ nome: 'cadastro', id })} />
     case 'lancar': {

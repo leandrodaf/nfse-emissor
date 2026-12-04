@@ -174,8 +174,11 @@ func (a *App) ObterCliente(id int64) (*ClienteDetalhe, error) {
 		Servicos:   make([]ServicoForm, 0, len(servicos)),
 		Pendencias: orVazio(clientes.Pendencias(*c, servicos, certInfo, a.cfg.Agora())),
 	}
-	if certInfo != nil {
-		d.Certificado = resumoCertificado(certInfo, c.CNPJ, a.cfg.Agora())
+	// A aba Certificado mostra o do próprio cliente (o do escritório fica em Configurações).
+	if proprio, err := a.certificadoProprioInfo(ctx, id); err != nil {
+		return nil, err
+	} else if proprio != nil {
+		d.Certificado = resumoCertificado(proprio, c.CNPJ, a.cfg.Agora())
 	}
 	for _, s := range servicos {
 		d.Servicos = append(d.Servicos, paraServicoForm(s))
@@ -409,7 +412,22 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 	if err != nil {
 		return ResultadoConexao{Titulo: err.Error()}
 	}
-	c, err := a.abrirCertificado(ctx, clienteID)
+	ac, err := a.banco.AcessoGoverno(ctx, clienteID)
+	if err != nil {
+		return ResultadoConexao{Titulo: err.Error()}
+	}
+	// Procuração só para as notas recebidas e o cliente sem certificado: testa só a procuração.
+	if _, errProprio := a.banco.BuscarCertificado(ctx, clienteID); ac.ProcuracaoNaDistribuicao() && !ac.ProcuracaoNaEmissao() &&
+		errors.Is(errProprio, store.ErrSemCertificado) {
+		ok, detalhes := a.testarProcuracao(ctx, cli, ac)
+		defer a.conferirRelogio()
+		titulo := "Procuração OK com o Sistema Nacional (" + a.infoAmbiente(cli.Ambiente).Rotulo + ")"
+		if !ok {
+			titulo = "A procuração não funcionou (" + a.infoAmbiente(cli.Ambiente).Rotulo + ")"
+		}
+		return ResultadoConexao{OK: ok, Titulo: titulo, Detalhes: detalhes}
+	}
+	c, err := a.certificadoParaGoverno(ctx, clienteID)
 	if err != nil {
 		return ResultadoConexao{Titulo: "Não deu para usar o certificado", Detalhes: []string{err.Error()}}
 	}
@@ -426,7 +444,7 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 		return ResultadoConexao{Titulo: "A conexão com o governo falhou (" + a.infoAmbiente(cli.Ambiente).Rotulo + ")",
 			Detalhes: explicarFalhaConexao(err)}
 	}
-	return ResultadoConexao{
+	r := ResultadoConexao{
 		OK:     true,
 		Titulo: "Conexão OK com o Sistema Nacional (" + a.infoAmbiente(cli.Ambiente).Rotulo + ")",
 		Detalhes: append([]string{
@@ -435,6 +453,14 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 			"Aderente ao emissor nacional: " + conv.AderenteEmissorNacional.String(),
 		}, append(avisoEmissorNacional(cli, conv), avisoRelogio(sf)...)...),
 	}
+	if ac.ProcuracaoNaDistribuicao() {
+		ok, detalhes := a.testarProcuracao(ctx, cli, ac)
+		r.Detalhes = append(r.Detalhes, detalhes...)
+		if !ok {
+			r.OK, r.Titulo = false, "A conexão abriu, mas a procuração não funcionou ("+a.infoAmbiente(cli.Ambiente).Rotulo+")"
+		}
+	}
+	return r
 }
 
 // avisoEmissorNacional explica a regra E0039 quando o município não aderiu ao
@@ -484,7 +510,17 @@ func (a *App) abrirCertificado(ctx context.Context, clienteID int64) (*cert.Cert
 	return cert.Abrir(pfx, string(senha))
 }
 
+// certificadoInfo é o resumo do certificado que vale para emitir: o do
+// cliente ou, com emissão por procuração (em teste), o do escritório.
 func (a *App) certificadoInfo(ctx context.Context, clienteID int64) (*clientes.Certificado, error) {
+	if info, procuracao, err := a.certificadoEmissaoInfo(ctx, clienteID); err != nil || procuracao {
+		return info, err
+	}
+	return a.certificadoProprioInfo(ctx, clienteID)
+}
+
+// certificadoProprioInfo é o resumo do certificado do próprio cliente (nil se não há).
+func (a *App) certificadoProprioInfo(ctx context.Context, clienteID int64) (*clientes.Certificado, error) {
 	g, err := a.banco.BuscarCertificado(ctx, clienteID)
 	if errors.Is(err, store.ErrSemCertificado) {
 		return nil, nil
@@ -516,6 +552,9 @@ func lerPFX(b64 string) ([]byte, error) {
 func selo(info *clientes.Certificado, cnpj string, agora time.Time) Selo {
 	switch clientes.Situacao(info, cnpj, agora) {
 	case clientes.CertificadoOK:
+		if info.Procuracao {
+			return Selo{Cor: "verde", Texto: "procuração · válido até " + formato.Data(info.ValidoAte)}
+		}
 		return Selo{Cor: "verde", Texto: "válido até " + formato.Data(info.ValidoAte)}
 	case clientes.CertificadoVenceEmBreve:
 		dias := int(info.ValidoAte.Sub(agora).Hours() / 24)

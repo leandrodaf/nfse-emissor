@@ -66,6 +66,15 @@ type Governo struct {
 	porCNPJ    map[string]int
 	MaxPorCNPJ int
 	Consultas  int // HEAD + GET em /dps
+
+	// Distribuição de DF-e (ver distribuicao.go).
+	dfe               []dfeSimulado
+	ultimoNSU         int64
+	inventadas        map[string]bool
+	semInventar       bool
+	recusarProcuracao bool
+	falharDFe         int
+	consultasDFe      int
 }
 
 var (
@@ -76,7 +85,7 @@ var (
 // Novo sobe o governo falso em 127.0.0.1 (exige certificado de cliente).
 func Novo() *Governo {
 	g := &Governo{Emitidas: map[string]string{}, NFSes: map[string][]byte{}, porCNPJ: map[string]int{}, CodigoRejeicao: "E0206",
-		Eventos: map[string][]byte{}}
+		Eventos: map[string][]byte{}, inventadas: map[string]bool{}}
 	g.srv = httptest.NewUnstartedServer(http.HandlerFunc(g.servir))
 	g.srv.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
 	g.srv.StartTLS()
@@ -190,6 +199,8 @@ func (g *Governo) servir(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(map[string]string{"chaveAcesso": chave})
 		}
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/contribuintes/DFe/"):
+		g.distribuir(w, r)
 	case strings.HasSuffix(r.URL.Path, "/convenio"):
 		_, _ = w.Write([]byte(`{"parametrosConvenio":{"tipoConvenioDeserializationSetter":1,"aderenteAmbienteNacional":1,"aderenteEmissorNacional":1,"situacaoEmissaoPadraoContribuintesRFB":1,"aderenteMAN":0}}`))
 	default:
@@ -253,6 +264,7 @@ func (g *Governo) eventos(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"erros":[{"Codigo":"E0830","Descricao":"Evento já registrado para esta NFS-e"}]}`))
 	default:
 		g.Eventos[chave+tipo] = pedido
+		g.registrarDFe(chave, "EVENTO", tipo, eventoSimulado(chave, tipo), g.atoresDaChave(chave)...)
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]string{"dataHoraProcessamento": time.Now().Format(time.RFC3339),
 			"eventoXmlGZipB64": comprimir([]byte("<evento><chNFSe>" + chave + "</chNFSe><tpEvento>" + tipo + "</tpEvento></evento>"))})
@@ -322,6 +334,7 @@ func (g *Governo) post(w http.ResponseWriter, r *http.Request) {
 		if nota, err := nfseSimulada(xml, chave, razao, time.Now()); err == nil {
 			g.mu.Lock()
 			g.NFSes[chave] = nota
+			g.registrarDFe(chave, "NFSE", "", nota, atoresDaNota(nota)...)
 			g.mu.Unlock()
 		}
 	}

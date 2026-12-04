@@ -83,6 +83,15 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	"PlanoPadrao":            acesso.Honorarios,
 	"EscolherPastaBackup":    acesso.Configurar,
 	"Equipe":                 acesso.Equipe,
+	// Notas recebidas e procuração (consultas e "Buscar agora").
+	"CertificadoDoEscritorio": acesso.Ver,
+	"AcessoAoGoverno":         acesso.Ver,
+	"NotasRecebidas":          acesso.Ver,
+	"BuscarNotasRecebidas":    acesso.Ver,
+	"VerPDFRecebida":          acesso.Ver,
+	"SalvarPDFRecebida":       acesso.Ver,
+	"SalvarXMLRecebida":       acesso.Ver,
+	"ExportarRecebidas":       acesso.Ver,
 
 	// Exportação para a contabilidade (só lê).
 	"ExportacaoContabil":        acesso.Ver,
@@ -126,6 +135,10 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	// Certificados e ambiente.
 	"ImportarCertificado": acesso.Certificados,
 	"MudarAmbiente":       acesso.Certificados,
+	// Certificado do escritório e procuração.
+	"ImportarCertificadoEscritorio": acesso.Certificados,
+	"RemoverCertificadoEscritorio":  acesso.Certificados,
+	"SalvarAcessoAoGoverno":         acesso.Certificados,
 
 	// Honorários.
 	"SalvarPlano":          acesso.Honorarios,
