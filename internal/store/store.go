@@ -331,12 +331,48 @@ func (s *Store) Corrigir(ctx context.Context, id string, novoXML []byte) error {
 
 // RegistrarTentativa grava no histórico (só inclusão) o resultado de um envio.
 func (s *Store) RegistrarTentativa(ctx context.Context, id, resultado, detalhe string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO tentativas_dps (dps_id, quando, resultado, detalhe)
-		VALUES (?, ?, ?, ?)`, id, s.agora().UTC().Format(time.RFC3339Nano), resultado, detalhe)
+	return s.GravarTentativa(ctx, Tentativa{DPSID: id, Resultado: resultado, Detalhe: detalhe})
+}
+
+// Tentativa de envio de uma DPS ao governo (só inclusão).
+type Tentativa struct {
+	DPSID      string
+	Quando     time.Time
+	Resultado  string
+	Detalhe    string
+	XMLEnviado []byte // o XML exatamente como foi ao governo (nil em consultas)
+	Resposta   string // o que o governo respondeu (corpo ou o erro de transporte)
+}
+
+// GravarTentativa registra a tentativa com o XML enviado e a resposta.
+func (s *Store) GravarTentativa(ctx context.Context, t Tentativa) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO tentativas_dps (dps_id, quando, resultado, detalhe, xml_enviado, resposta)
+		VALUES (?, ?, ?, ?, ?, ?)`, t.DPSID, s.agora().UTC().Format(time.RFC3339Nano), t.Resultado, t.Detalhe, t.XMLEnviado, t.Resposta)
 	if err != nil {
 		return fmt.Errorf("registrar tentativa: %w", err)
 	}
 	return nil
+}
+
+// TentativasDaDPS devolve as tentativas na ordem em que aconteceram.
+func (s *Store) TentativasDaDPS(ctx context.Context, id string) ([]Tentativa, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT dps_id, quando, resultado, detalhe, xml_enviado, resposta
+		FROM tentativas_dps WHERE dps_id = ? ORDER BY id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var l []Tentativa
+	for rows.Next() {
+		var t Tentativa
+		var quando string
+		if err := rows.Scan(&t.DPSID, &quando, &t.Resultado, &t.Detalhe, &t.XMLEnviado, &t.Resposta); err != nil {
+			return nil, err
+		}
+		t.Quando, _ = time.Parse(time.RFC3339Nano, quando)
+		l = append(l, t)
+	}
+	return l, rows.Err()
 }
 
 func permitida(de, para Estado) bool {

@@ -17,6 +17,7 @@ package fila
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -25,6 +26,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cert"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/emissao"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 	"github.com/leandrodaf/nfse-emissor/internal/revisao"
@@ -82,9 +84,13 @@ type Fila struct {
 	mu          sync.Mutex
 	emAndamento map[int64]bool
 	pausada     bool
-	parar       context.CancelFunc
-	trabalhos   sync.WaitGroup
-	laco        sync.WaitGroup
+	// Governo fora do ar: a fila inteira espera até governoForaAte; cada
+	// queda seguida espera mais (as mesmas esperas das tentativas).
+	governoForaAte time.Time
+	nivelGoverno   int
+	parar          context.CancelFunc
+	trabalhos      sync.WaitGroup
+	laco           sync.WaitGroup
 }
 
 // Nova cria a fila (parada). Chame Iniciar.
@@ -185,13 +191,19 @@ func (f *Fila) Retomar(ctx context.Context) error {
 type Situacao struct {
 	Pausada     bool `json:"pausada"`
 	EmAndamento int  `json:"emAndamento"`
+	// GovernoForaAte: o governo não atende; a fila volta sozinha nessa hora.
+	GovernoForaAte time.Time `json:"governoForaAte"`
 }
 
 // Situacao atual.
 func (f *Fila) Situacao() Situacao {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return Situacao{Pausada: f.pausada, EmAndamento: len(f.emAndamento)}
+	s := Situacao{Pausada: f.pausada, EmAndamento: len(f.emAndamento)}
+	if f.cfg.Agora().Before(f.governoForaAte) {
+		s.GovernoForaAte = f.governoForaAte
+	}
+	return s
 }
 
 func (f *Fila) lacoPrincipal(ctx context.Context) {
@@ -220,6 +232,10 @@ func (f *Fila) distribuir(ctx context.Context) time.Duration {
 	if f.cfg.Conexao != nil && !f.cfg.Conexao.Online() {
 		f.mu.Unlock()
 		return f.cfg.Ocioso // a conexão voltando acorda a fila
+	}
+	if falta := f.governoForaAte.Sub(f.cfg.Agora()); falta > 0 {
+		f.mu.Unlock()
+		return min(falta+time.Millisecond, f.cfg.Ocioso) // governo fora do ar: ninguém sai
 	}
 	livres := f.cfg.MaxClientes - len(f.emAndamento)
 	ocupados := make([]int64, 0, len(f.emAndamento))
@@ -308,6 +324,7 @@ func (f *Fila) processar(ctx context.Context, n store.NotaComDPS) {
 		f.falhaDeComunicacao(ctx, n, reg, err)
 		return
 	}
+	f.governoVoltou()
 	if existe {
 		f.jaEmitida(ctx, n, reg, api)
 		return
@@ -329,10 +346,15 @@ func (f *Fila) processar(ctx context.Context, n store.NotaComDPS) {
 	}
 	f.notificar(n, "enviando", "Enviando ao governo…")
 	resp, err := api.Emitir(ctx, reg.XMLAssinado)
+	// Cada tentativa guarda o XML enviado e a resposta do governo (só inclusão).
+	tentativa := func(resultado, detalhe string) {
+		_ = f.cfg.Banco.GravarTentativa(ctx, store.Tentativa{DPSID: reg.ID, Resultado: resultado, Detalhe: detalhe,
+			XMLEnviado: reg.XMLAssinado, Resposta: respostaDoGoverno(resp, err)})
+	}
 	var rej *sefin.Rejeicao
 	switch {
 	case err == nil:
-		_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "emitida", resp.ChaveAcesso)
+		tentativa("emitida", resp.ChaveAcesso)
 		if err := f.cfg.Banco.RegistrarNFSe(ctx, reg.ID, store.Enviando, resp.ChaveAcesso, resp.NFSeXML); err != nil {
 			// Emitida no governo, mas não gravada aqui: fica incerta, e a próxima
 			// tentativa consulta e só registra (nunca reenvia uma nota que existe).
@@ -343,22 +365,22 @@ func (f *Fila) processar(ctx context.Context, n store.NotaComDPS) {
 		}
 		f.concluir(ctx, n, resp.ChaveAcesso)
 	case errors.As(err, &rej) && rej.Tem("E0014"):
-		_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "ja-emitida", err.Error())
+		tentativa("ja-emitida", err.Error())
 		reg.Estado = store.Enviando
 		f.jaEmitida(ctx, n, reg, api)
 	case errors.As(err, &rej):
-		_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "rejeitada", err.Error())
+		tentativa("rejeitada", err.Error())
 		_ = f.cfg.Banco.MudarEstado(ctx, reg.ID, store.Enviando, store.Rejeitada, "")
 		msg := Explicar(rej)
 		if err := f.cfg.Banco.FinalizarNota(ctx, n.ID, notas.Rascunho, msg); err == nil {
 			f.notificar(n, "rejeitada", msg)
 		}
 	case errors.Is(err, sefin.ErrAcessoNegado):
-		_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "acesso-negado", err.Error())
+		tentativa("acesso-negado", err.Error())
 		_ = f.cfg.Banco.MudarEstado(ctx, reg.ID, store.Enviando, store.Incerta, "")
 		f.atencao(ctx, n, "O governo recusou o certificado do cliente. Confira o certificado e tente de novo. ("+err.Error()+")")
 	default:
-		_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "incerta", err.Error())
+		tentativa("incerta", err.Error())
 		_ = f.cfg.Banco.MudarEstado(ctx, reg.ID, store.Enviando, store.Incerta, "")
 		reg.Estado = store.Incerta
 		f.falhaDeComunicacao(ctx, n, reg, err)
@@ -442,6 +464,14 @@ func (f *Fila) falhaDeComunicacao(ctx context.Context, n store.NotaComDPS, _ *st
 		f.agendar(ctx, n, f.cfg.Agora().Add(30*time.Second), 0, "Sem internet: a nota sai sozinha quando a conexão voltar.", false)
 		return
 	}
+	if errors.Is(err, sefin.ErrInacessivel) {
+		// Governo fora do ar (com internet): pausa a fila inteira, sem gastar
+		// tentativas, e retoma sozinha (spec).
+		volta := f.governoFora()
+		f.agendar(ctx, n, volta, 0, fmt.Sprintf("O governo está fora do ar: a fila inteira espera e volta sozinha às %s.",
+			volta.In(dps.FusoBrasilia).Format("15:04")), false)
+		return
+	}
 	if n.Tentativas >= len(f.cfg.Esperas) {
 		f.atencao(ctx, n, fmt.Sprintf("Sem resposta do governo depois de %d tentativas. A nota está guardada; "+
 			"ao voltar para a fila, o app confere antes de reenviar. (%v)", n.Tentativas, err))
@@ -491,4 +521,41 @@ func duracao(d time.Duration) string {
 	default:
 		return d.String()
 	}
+}
+
+// respostaDoGoverno: o que guardar da resposta na tentativa. Sucesso: o JSON
+// sem o XML compactado (a NFS-e já fica na DPS); rejeição: o corpo como veio;
+// falha de transporte: o erro.
+func respostaDoGoverno(resp *sefin.Emissao, err error) string {
+	if err != nil {
+		var rej *sefin.Rejeicao
+		if errors.As(err, &rej) && len(rej.Corpo) > 0 {
+			return fmt.Sprintf("HTTP %d %s", rej.Status, rej.Corpo)
+		}
+		return err.Error()
+	}
+	if resp == nil {
+		return ""
+	}
+	e := *resp
+	e.NFSeXMLGZipB64, e.NFSeXML = "", nil
+	b, _ := json.Marshal(e)
+	return string(b)
+}
+
+// governoFora pausa a fila inteira; cada queda seguida espera mais.
+func (f *Fila) governoFora() time.Time {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	espera := f.cfg.Esperas[min(f.nivelGoverno, len(f.cfg.Esperas)-1)]
+	f.nivelGoverno++
+	f.governoForaAte = f.cfg.Agora().Add(espera)
+	return f.governoForaAte
+}
+
+// governoVoltou: o governo respondeu; a fila segue normal.
+func (f *Fila) governoVoltou() {
+	f.mu.Lock()
+	f.nivelGoverno, f.governoForaAte = 0, time.Time{}
+	f.mu.Unlock()
 }

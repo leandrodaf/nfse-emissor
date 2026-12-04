@@ -299,4 +299,8 @@ Em desenvolvimento.
   relógio do computador comparado com o do governo a cada resposta (aviso
   acima de 1 minuto no topo e no "Testar conexão"); certificado perto de
   vencer ou vencido avisado ao abrir o app, uma vez por dia.
+- Etapa 18: cada tentativa de envio guarda o XML exatamente como foi e a
+  resposta do governo (a da rejeitada não se perde na correção); governo fora
+  do ar (a conexão nem abre, com internet) pausa a fila inteira sem gastar
+  tentativas, avisa "volta sozinha às HH:MM" e retoma sozinha.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
