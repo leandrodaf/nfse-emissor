@@ -168,6 +168,10 @@ func (s *servidorMCP) registrar(req *mcp.CallToolRequest, acao, detalhe string, 
 		if c == nil {
 			c = &AssistenteConectado{Nome: nome}
 			s.sessoes[id] = c
+			// Primeira ação desta conexão: o cartão do app ganha o selo "testado".
+			if p := req.Session.InitializeParams(); p != nil && p.ClientInfo != nil {
+				go s.app.marcarVisto(p.ClientInfo.Name)
+			}
 		}
 		c.Ferramentas++
 		s.ultimoUso[id] = time.Now()

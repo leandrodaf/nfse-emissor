@@ -6,11 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -182,15 +180,16 @@ type TelaAssistente struct {
 	// Como conectar (prontos para copiar).
 	ComandoClaudeCode string `json:"comandoClaudeCode"`
 	ConfigJSON        string `json:"configJson"`
-	// ClaudeDesktop: o app do Claude está instalado (dá para conectar com um clique).
-	ClaudeDesktop          bool   `json:"claudeDesktop"`
-	ClaudeDesktopConectado bool   `json:"claudeDesktopConectado"`
-	Conectados             []AssistenteConectado `json:"conectados"`
+	// Apps: assistentes que dá para conectar com um clique (os instalados primeiro).
+	Apps       []AppAssistente       `json:"apps"`
+	Conectados []AssistenteConectado `json:"conectados"`
 	Atividade              []AtividadeAssistente `json:"atividade"`
 	Niveis                 []Opcao               `json:"niveis"`
 	Emissoes               []Opcao               `json:"emissoes"`
 	// Exemplo de mensagem para colar no assistente.
 	Exemplo string `json:"exemplo"`
+	// Exemplos: primeiras mensagens para mandar ao assistente.
+	Exemplos []string `json:"exemplos"`
 }
 
 // AssistenteConectado é um assistente que falou com o app nesta sessão.
@@ -232,6 +231,11 @@ func (a *App) Assistente() (*TelaAssistente, error) {
 		},
 		Conectados: []AssistenteConectado{}, Atividade: []AtividadeAssistente{},
 		Exemplo: "Lança as notas dessa conversa no Notefy:\n\n[cole aqui a conversa do WhatsApp]",
+		Exemplos: []string{
+			"Me ajuda a deixar o Notefy pronto para usar.",
+			"Lança as notas dessa conversa no Notefy:\n\n[cole aqui a conversa do WhatsApp]",
+			"Quanto o Salão da Ana emitiu este mês?",
+		},
 	}
 	if c.teto > 0 {
 		t.Config.Teto = formato.Decimal(c.teto)
@@ -246,12 +250,7 @@ func (a *App) Assistente() (*TelaAssistente, error) {
 	exe, perfil := executavel(), a.cfg.Perfil
 	t.ComandoClaudeCode = comandoClaudeCode(nomeServidorMCP(perfil), exe, perfil)
 	t.ConfigJSON = configJSON(nomeServidorMCP(perfil), exe, perfil)
-	if arq := arquivoClaudeDesktop(); arq != "" {
-		if _, err := os.Stat(filepath.Dir(arq)); err == nil {
-			t.ClaudeDesktop = true
-			t.ClaudeDesktopConectado = claudeDesktopTem(arq, nomeServidorMCP(perfil))
-		}
-	}
+	t.Apps = a.appsAssistente()
 	return t, nil
 }
 
@@ -334,50 +333,6 @@ func (a *App) DesconectarAssistentes() Resultado {
 	return Resultado{OK: true}
 }
 
-// ConectarClaudeDesktop acrescenta o Notefy ao claude_desktop_config.json
-// (guarda uma cópia do arquivo antes). O Claude Desktop precisa ser reaberto.
-func (a *App) ConectarClaudeDesktop() Resultado {
-	if err := a.pronto(); err != nil {
-		return falha(err)
-	}
-	arq := arquivoClaudeDesktop()
-	if arq == "" {
-		return falha(errors.New("não encontrei o Claude Desktop neste computador"))
-	}
-	if err := os.MkdirAll(filepath.Dir(arq), 0o700); err != nil {
-		return falha(err)
-	}
-	cfg := map[string]any{}
-	if b, err := os.ReadFile(arq); err == nil && len(strings.TrimSpace(string(b))) > 0 {
-		if err := json.Unmarshal(b, &cfg); err != nil {
-			return falha(errors.New("o arquivo de configuração do Claude Desktop está com erro: não mexi nele"))
-		}
-		_ = os.WriteFile(arq+".antes-do-notefy", b, 0o600)
-	}
-	servidores, _ := cfg["mcpServers"].(map[string]any)
-	if servidores == nil {
-		servidores = map[string]any{}
-	}
-	servidores[nomeServidorMCP(a.cfg.Perfil)] = entradaMCP(executavel(), a.cfg.Perfil)
-	cfg["mcpServers"] = servidores
-	b, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return falha(err)
-	}
-	if err := os.WriteFile(arq, b, 0o600); err != nil {
-		return falha(err)
-	}
-	_ = a.banco.Auditar(a.ctx, usuarioDoSistema(), "Conectou o Claude Desktop ao assistente", 0, 0, arq)
-	return Resultado{OK: true}
-}
-
-// nivelAtinge diz se o nível tem ao menos o poder do mínimo.
-func nivelAtinge(nivel, minimo string) bool {
-	return slices.Index(niveisAssistente, nivel) >= slices.Index(niveisAssistente, minimo)
-}
-
-func podeEmitir(nivel string) bool { return nivelAtinge(nivel, NivelEmitir) }
-
 func nomeServidorMCP(perfil string) string {
 	if perfil == "" {
 		return "notefy"
@@ -415,40 +370,6 @@ func comandoClaudeCode(nome, exe, perfil string) string {
 		env = " -e NFSE_EMISSOR_PERFIL=" + perfil
 	}
 	return fmt.Sprintf("claude mcp add --scope user%s %s -- %q mcp", env, nome, exe)
-}
-
-// arquivoClaudeDesktop: onde o Claude Desktop guarda os servidores MCP.
-func arquivoClaudeDesktop() string {
-	switch runtime.GOOS {
-	case "darwin":
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		return filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
-	case "windows":
-		if d := os.Getenv("APPDATA"); d != "" {
-			return filepath.Join(d, "Claude", "claude_desktop_config.json")
-		}
-		return ""
-	default:
-		d, err := os.UserConfigDir()
-		if err != nil {
-			return ""
-		}
-		return filepath.Join(d, "Claude", "claude_desktop_config.json")
-	}
-}
-
-func claudeDesktopTem(arq, nome string) bool {
-	b, err := os.ReadFile(arq)
-	if err != nil {
-		return false
-	}
-	var cfg struct {
-		MCPServers map[string]json.RawMessage `json:"mcpServers"`
-	}
-	return json.Unmarshal(b, &cfg) == nil && cfg.MCPServers[nome] != nil
 }
 
 // ---------- Pedidos de emissão (confirmação no app) ----------
