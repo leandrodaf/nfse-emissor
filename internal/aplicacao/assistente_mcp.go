@@ -93,8 +93,8 @@ func novoServidorMCP(a *App) *servidorMCP {
 
 // Ferramentas por nível (o assistente só enxerga as do seu nível).
 var (
-	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas"}
-	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila"}
+	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes"}
+	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "gerar_recorrentes"}
 	ferramentasEmitir   = []string{"emitir_notas", "acompanhar_pedido"}
 )
 
@@ -108,9 +108,11 @@ func (s *servidorMCP) aplicarNivel(nivel string) {
 	}
 	s.srv.RemoveTools(slices.Concat(ferramentasConsulta, ferramentasGuia, ferramentasLancar, ferramentasEmitir, ferramentasConfigurar)...)
 	s.registrarConsulta()
+	s.registrarRecorrentesConsulta()
 	s.registrarGuia()
 	if nivelAtinge(nivel, NivelLancar) {
 		s.registrarLancamento()
+		s.registrarRecorrentesLancar()
 	}
 	if nivelAtinge(nivel, NivelEmitir) {
 		s.registrarEmissao()
@@ -476,6 +478,8 @@ type itemRevisaoIA struct {
 	Bloqueios []string     `json:"bloqueios"`
 	Perguntas []perguntaIA `json:"perguntas"`
 	Avisos    []string     `json:"avisos"`
+	// Recorrente: gerada de um modelo recorrente ("recorrente: Aluguel").
+	Recorrente string `json:"recorrente,omitempty"`
 }
 
 type revisaoIA struct {
@@ -505,7 +509,8 @@ func (s *servidorMCP) revisaoIA(clienteID int64, req *mcp.CallToolRequest) (*rev
 	for _, it := range itens {
 		x := itemRevisaoIA{NotaID: it.nota.ID, Data: it.tela.Nota.DataServico, Valor: it.tela.Nota.ValorExibicao,
 			Servico: it.tela.Nota.Servico, Tomador: it.tela.Nota.TomadorNome, Documento: it.tela.Nota.TomadorDoc,
-			Situacao: it.tela.Situacao, Bloqueios: it.tela.Bloqueios, Avisos: it.tela.Avisos, Perguntas: []perguntaIA{}}
+			Situacao: it.tela.Situacao, Bloqueios: it.tela.Bloqueios, Avisos: it.tela.Avisos, Perguntas: []perguntaIA{},
+			Recorrente: it.tela.Nota.Recorrente}
 		for _, p := range it.tela.Perguntas {
 			x.Perguntas = append(x.Perguntas, perguntaIA{Chave: p.Chave, Texto: p.Texto, Respondida: p.Respondida})
 			if !p.Respondida {

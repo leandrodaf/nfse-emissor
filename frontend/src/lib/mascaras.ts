@@ -108,6 +108,13 @@ export function mascaraData(v: string): string {
   return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`
 }
 
+// Mês mm/aaaa (competência, vigência).
+export function mascaraMesAno(v: string): string {
+  const d = soDigitos(v).slice(0, 6)
+  if (d.length <= 2) return d
+  return `${d.slice(0, 2)}/${d.slice(2)}`
+}
+
 // Telefone (00) 0000-0000 ou (00) 00000-0000.
 export function mascaraTelefone(v: string): string {
   const d = soDigitos(v).slice(0, 11)

@@ -13,6 +13,7 @@ import { AbaCertificado } from './AbaCertificado'
 import { AbaDados } from './AbaDados'
 import { AbaEmails } from './AbaEmails'
 import { AbaHonorario } from './AbaHonorario'
+import { AbaRecorrentes } from './AbaRecorrentes'
 import { AbaServicos } from './AbaServicos'
 import { AbaTributacao } from './AbaTributacao'
 
@@ -133,6 +134,9 @@ export function CadastroCliente({ id, aoCriar }: Props) {
           <TabsTrigger value="emails" disabled={!salvo}>
             E-mails
           </TabsTrigger>
+          <TabsTrigger value="recorrentes" disabled={!salvo}>
+            Recorrentes
+          </TabsTrigger>
         </TabsList>
         <div className="mt-4 rounded-lg border p-5">
           <TabsContent value="dados">
@@ -154,6 +158,9 @@ export function CadastroCliente({ id, aoCriar }: Props) {
               </TabsContent>
               <TabsContent value="emails">
                 <AbaEmails clienteID={id} />
+              </TabsContent>
+              <TabsContent value="recorrentes">
+                <AbaRecorrentes clienteID={id} />
               </TabsContent>
             </>
           )}

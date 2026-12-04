@@ -222,7 +222,11 @@ func (a *App) DetalheDaNota(notaID int64) (*DetalheNota, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.LinhaDoTempo = append(d.LinhaDoTempo, PassoLinhaDoTempo{Quando: formato.Data(n.CriadoEm), Texto: "Lançada (" + origemLancamento(n.Origem) + ")"})
+	origem := origemLancamento(n.Origem)
+	if rec := a.recorrentesDasNotas(a.ctx, n.ClienteID)[n.ID]; rec != "" {
+		origem = rec
+	}
+	d.LinhaDoTempo = append(d.LinhaDoTempo, PassoLinhaDoTempo{Quando: formato.Data(n.CriadoEm), Texto: "Lançada (" + origem + ")"})
 	for _, r := range registros {
 		d.LinhaDoTempo = append(d.LinhaDoTempo, PassoLinhaDoTempo{Quando: dataHora(r.Quando), Texto: r.Acao + " — " + r.Usuario, Detalhe: r.Detalhe})
 	}
