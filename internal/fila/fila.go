@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,8 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/emissao"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
+	"github.com/leandrodaf/nfse-emissor/internal/nfselida"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 	"github.com/leandrodaf/nfse-emissor/internal/revisao"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin"
@@ -468,6 +471,28 @@ func (f *Fila) jaEmitida(ctx context.Context, n store.NotaComDPS, reg *store.Reg
 		f.falhaDeComunicacao(ctx, n, reg, err)
 		return
 	}
+	// Antes de registrar, confere se a NFS-e do governo é mesmo ESTA nota: com
+	// o mesmo número usado por outro computador (mesma série), registrar
+	// colaria aqui a chave de uma nota diferente.
+	nfseXML, errNFSe := api.ConsultarNFSe(ctx, chave)
+	switch {
+	case errNFSe == nil:
+		if diferenca := diferencaDaNFSe(n, reg, nfseXML); diferenca != "" {
+			_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "numero-de-outra-nota", diferenca)
+			f.atencao(ctx, n, fmt.Sprintf("O número desta nota (nº %d) já foi usado no governo por OUTRA nota (%s). "+
+				"Pode ser outro computador emitindo com a mesma série. Nada foi registrado aqui; confira antes de seguir.",
+				reg.Numero, diferenca))
+			return
+		}
+	case errors.Is(errNFSe, sefin.ErrSemResposta):
+		f.falhaDeComunicacao(ctx, n, reg, errNFSe)
+		return
+	default:
+		// Não deu para baixar a NFS-e (ex.: o governo não devolve o XML): registra
+		// como antes, só pela chave, e deixa anotado que não conferiu o conteúdo.
+		nfseXML = nil
+		_ = f.cfg.Banco.RegistrarTentativa(ctx, reg.ID, "registrada-sem-conferir", errNFSe.Error())
+	}
 	de := reg.Estado
 	if de == store.Assinada {
 		if err := f.cfg.Banco.MudarEstado(ctx, reg.ID, store.Assinada, store.Enviando, ""); err != nil {
@@ -476,11 +501,41 @@ func (f *Fila) jaEmitida(ctx context.Context, n store.NotaComDPS, reg *store.Reg
 		}
 		de = store.Enviando
 	}
-	if err := f.cfg.Banco.MudarEstado(ctx, reg.ID, de, store.Emitida, chave); err != nil {
+	if err := f.cfg.Banco.RegistrarNFSe(ctx, reg.ID, de, chave, nfseXML); err != nil {
 		f.atencao(ctx, n, "A nota existe no governo, mas não deu para registrar: "+err.Error())
 		return
 	}
 	f.concluir(ctx, n, chave)
+}
+
+// diferencaDaNFSe compara a NFS-e do governo com a nota daqui: mesma DPS,
+// valor, data do serviço e tomador. Devolve "" se é a mesma nota.
+func diferencaDaNFSe(n store.NotaComDPS, reg *store.Registro, nfseXML []byte) string {
+	l, err := nfselida.Ler(nfseXML)
+	if err != nil {
+		return "" // não deu para ler: não acusa (a chave veio da consulta da própria DPS)
+	}
+	var d []string
+	if l.DPSID != reg.ID {
+		d = append(d, "outra DPS ("+l.DPSID+")")
+	}
+	if l.Valor != n.Valor {
+		d = append(d, "valor "+formato.Reais(int64(l.Valor))+" em vez de "+formato.Reais(int64(n.Valor)))
+	}
+	if !l.DataServico.Equal(n.DataServico) {
+		d = append(d, "data "+formato.Data(l.DataServico)+" em vez de "+formato.Data(n.DataServico))
+	}
+	if l.TomadorDoc != n.TomadorDoc {
+		d = append(d, "tomador "+vazioTraco(l.TomadorDoc)+" em vez de "+vazioTraco(n.TomadorDoc))
+	}
+	return strings.Join(d, "; ")
+}
+
+func vazioTraco(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return s
 }
 
 // falhaDeComunicacao: sem resposta ou erro do servidor. A DPS (se enviada) já

@@ -330,4 +330,8 @@ Em desenvolvimento.
   numeração, traz do governo as notas emitidas depois da cópia (consulta a
   NFS-e pela chave, confere que é da DPS e do cliente e grava no histórico com
   o XML; PDF, honorários e exportações passam a contar com elas).
+- Etapa 26: "já existe no governo" conferido antes de registrar — o app baixa a
+  NFS-e e compara DPS, valor, data e tomador; se o número foi usado por outra
+  nota (ex.: outro computador com a mesma série), vai para "atenção" sem
+  registrar nada; quando bate, registra já com o XML da NFS-e (PDF oficial).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
