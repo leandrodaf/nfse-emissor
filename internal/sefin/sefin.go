@@ -215,13 +215,15 @@ func Novo(certificado tls.Certificate, op Opcoes) (*Cliente, error) {
 	}
 	transporte := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
-		// Só HTTP/1.1: a Sefin de produção derruba o HTTP/2 com
-		// HTTP_1_1_REQUIRED (o certificado do cliente é pedido por rota).
+		// A Sefin de produção pede o certificado do cliente por rota, com
+		// renegociação TLS 1.2: o HTTP/2 cai com HTTP_1_1_REQUIRED e, sem
+		// aceitar a renegociação, a conexão cai com "no renegotiation".
 		TLSClientConfig: &tls.Config{
-			MinVersion:   tls.VersionTLS12,
-			Certificates: []tls.Certificate{certificado},
-			RootCAs:      op.RaizesServidor,
-			NextProtos:   []string{"http/1.1"},
+			MinVersion:    tls.VersionTLS12,
+			Certificates:  []tls.Certificate{certificado},
+			RootCAs:       op.RaizesServidor,
+			NextProtos:    []string{"http/1.1"},
+			Renegotiation: tls.RenegotiateOnceAsClient,
 		},
 		TLSHandshakeTimeout:   15 * time.Second,
 		ResponseHeaderTimeout: timeout,
