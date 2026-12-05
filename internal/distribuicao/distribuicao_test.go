@@ -238,3 +238,35 @@ func TestCapturaDoMesmoClienteNaoCruza(t *testing.T) {
 		t.Fatalf("capturas simultâneas do mesmo cliente: %d", maximo)
 	}
 }
+
+// Depois de uma busca que falhou, a rodada tenta de novo no intervalo curto
+// (não espera as 4 horas de uma busca que deu certo).
+func TestRodadaTentaDeNovoMaisCedoDepoisDoErro(t *testing.T) {
+	fonte := &fonteFalsa{erro: errors.New("recusada")}
+	repo := &repositorioFalso{docs: map[int64]Recebido{}}
+	var mu sync.Mutex
+	agora := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	relogio := func() time.Time { mu.Lock(); defer mu.Unlock(); return agora }
+	andar := func(d time.Duration) { mu.Lock(); agora = agora.Add(d); mu.Unlock() }
+	alvos := func(context.Context) ([]Alvo, error) {
+		return []Alvo{{ClienteID: 1, Ambiente: ambiente.Producao, Abrir: func(context.Context) (Fonte, error) { return fonte, nil }}}, nil
+	}
+	c := Novo(Config{Repositorio: repo, Alvos: alvos, Agora: relogio, GovernoFora: func(error) bool { return false }})
+	c.rodada(context.Background())
+	if fonte.chamadas != 1 || repo.estado.Erro == "" {
+		t.Fatalf("primeira busca falha: %d %q", fonte.chamadas, repo.estado.Erro)
+	}
+	andar(10 * time.Minute)
+	c.rodada(context.Background())
+	if fonte.chamadas != 1 {
+		t.Fatal("antes do intervalo de erro não tenta")
+	}
+	fonte.mu.Lock()
+	fonte.erro = nil
+	fonte.mu.Unlock()
+	andar(IntervaloAposErroPadrao)
+	c.rodada(context.Background())
+	if fonte.chamadas < 2 || repo.estado.Erro != "" {
+		t.Fatalf("depois do intervalo de erro tenta de novo e acerta: %d %q", fonte.chamadas, repo.estado.Erro)
+	}
+}
