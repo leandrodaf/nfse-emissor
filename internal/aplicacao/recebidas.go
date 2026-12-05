@@ -154,7 +154,9 @@ func (a *App) alvoRecebidas(ctx context.Context, cli *clientes.Cliente) (distrib
 		if err != nil {
 			return nil, err
 		}
-		return sf.Distribuicao(""), nil // o titular do certificado é o próprio cliente
+		// O titular do certificado é o próprio cliente, mas o ADN exige o
+		// cnpjConsulta mesmo assim (desde 03/11/2026).
+		return sf.Distribuicao(cli.CNPJ), nil
 	}
 	return alvo, true
 }

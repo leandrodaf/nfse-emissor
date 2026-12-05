@@ -111,7 +111,11 @@ func (g *Governo) distribuir(w http.ResponseWriter, r *http.Request) {
 	}
 	ator := documento.Limpar(r.URL.Query().Get("cnpjConsulta"))
 	if ator == "" {
-		ator = doCertificado
+		// Como o ADN desde 03/11/2026: sem cnpjConsulta, recusa sem dizer o motivo.
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"TipoConsulta": "InscricaoCertificado", "StatusProcessamento": "REJEICAO",
+			"LoteDFe": []any{}, "Alertas": []any{}, "Erros": []any{}, "TipoAmbiente": "PRODUCAO"})
+		return
 	}
 	lote := r.URL.Query().Get("lote") != "false"
 

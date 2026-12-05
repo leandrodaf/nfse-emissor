@@ -31,6 +31,12 @@ import (
 // documentação da comunidade, não do manual: um parâmetro desconhecido é
 // ignorado pelo servidor, então mandá-lo não atrapalha.
 
+// ErrSemCNPJConsulta: a consulta precisa dizer de quem são as notas.
+var ErrSemCNPJConsulta = errors.New("consulta de notas recebidas sem o CNPJ consultado (o ADN exige cnpjConsulta)")
+
+// ErrConsultaRecusada: o ADN recusou a consulta de notas recebidas sem dizer o motivo.
+var ErrConsultaRecusada = errors.New("o Ambiente Nacional (ADN) recusou a consulta de notas recebidas")
+
 // caminhoDistribuicao: o ADN publica as APIs dos contribuintes em /contribuintes.
 const caminhoDistribuicao = "/contribuintes/DFe/"
 
@@ -40,9 +46,11 @@ type FonteADN struct {
 	cnpjConsulta string
 }
 
-// Distribuicao devolve a fonte de DF-e do ator. cnpjConsulta vazio = o
-// titular do certificado; preenchido = o cliente representado (procuração ou
-// mesma raiz de CNPJ).
+// Distribuicao devolve a fonte de DF-e do ator: cnpjConsulta é o CNPJ (ou
+// CPF) consultado, o próprio titular do certificado ou o cliente
+// representado (procuração ou mesma raiz de CNPJ). Desde 03/11/2026 o ADN
+// recusa a consulta sem cnpjConsulta (HTTP 400, REJEICAO, TipoConsulta
+// InscricaoCertificado e nenhum erro), então ele é obrigatório.
 func (c *Cliente) Distribuicao(cnpjConsulta string) *FonteADN {
 	return &FonteADN{c: c, cnpjConsulta: documento.Limpar(cnpjConsulta)}
 }
@@ -109,11 +117,12 @@ func (f *FonteADN) dfe(ctx context.Context, nsu int64, lote bool) ([]distribuica
 	if nsu < 0 {
 		return nil, fmt.Errorf("NSU inválido: %d", nsu)
 	}
+	if f.cnpjConsulta == "" {
+		return nil, ErrSemCNPJConsulta
+	}
 	q := url.Values{}
 	q.Set("lote", strconv.FormatBool(lote))
-	if f.cnpjConsulta != "" {
-		q.Set("cnpjConsulta", f.cnpjConsulta)
-	}
+	q.Set("cnpjConsulta", f.cnpjConsulta)
 	endereco := f.c.baseADN + caminhoDistribuicao + strconv.FormatInt(nsu, 10) + "?" + q.Encode()
 	resp, dados, err := f.c.chamarURL(ctx, http.MethodGet, endereco, nil)
 	if err != nil {
@@ -133,6 +142,12 @@ func (f *FonteADN) dfe(ctx context.Context, nsu int64, lote bool) ([]distribuica
 		return nil, fmt.Errorf("%w (HTTP %d: %s)", ErrAcessoNegado, resp.StatusCode, resumo(dados))
 	case resp.StatusCode >= 500:
 		return nil, erroServidor(resp.StatusCode, dados)
+	}
+	if legivel && strings.EqualFold(r.StatusProcessamento, "REJEICAO") && len(r.Erros) == 0 {
+		// Recusa sem código: o ADN não diz o motivo. A causa conhecida é a
+		// falta do cnpjConsulta (já enviado); fica registrado como veio.
+		return nil, fmt.Errorf("%w (HTTP %d, %s, sem código de erro): %s", ErrConsultaRecusada, resp.StatusCode,
+			r.TipoConsulta, resumo(dados))
 	}
 	rej := rejeicao(resp.StatusCode, dados)
 	if rj, ok := errors.AsType[*Rejeicao](rej); ok {

@@ -97,7 +97,10 @@ type Mensagem struct {
 	Para    []string
 	Assunto string
 	Texto   string
-	Anexos  []Anexo
+	// HTML: a mesma mensagem formatada (opcional). Com ele, o e-mail leva as
+	// duas versões (multipart/alternative) e o programa mostra a melhor.
+	HTML   string
+	Anexos []Anexo
 	// Chave de idempotência (tipo + cliente + lote ou mês); vira o Message-ID.
 	Chave string
 }
@@ -136,19 +139,33 @@ func Montar(c Conta, m Mensagem, agora time.Time) ([]byte, error) {
 	mp := multipart.NewWriter(&b)
 	fmt.Fprintf(&b, "Content-Type: multipart/mixed; boundary=%q\r\n\r\n", mp.Boundary())
 
-	texto, err := mp.CreatePart(textproto.MIMEHeader{
-		"Content-Type":              {"text/plain; charset=utf-8"},
-		"Content-Transfer-Encoding": {"quoted-printable"},
-	})
-	if err != nil {
-		return nil, err
-	}
-	qp := quotedprintable.NewWriter(texto)
-	if _, err := qp.Write([]byte(strings.ReplaceAll(m.Texto, "\n", "\r\n"))); err != nil {
-		return nil, err
-	}
-	if err := qp.Close(); err != nil {
-		return nil, err
+	if m.HTML == "" {
+		if err := parteTexto(mp, "text/plain", m.Texto); err != nil {
+			return nil, err
+		}
+	} else {
+		// Texto e HTML como alternativas (o texto primeiro, o HTML por último:
+		// o programa de e-mail mostra a última que entende).
+		var corpo bytes.Buffer
+		alt := multipart.NewWriter(&corpo)
+		if err := parteTexto(alt, "text/plain", m.Texto); err != nil {
+			return nil, err
+		}
+		if err := parteTexto(alt, "text/html", m.HTML); err != nil {
+			return nil, err
+		}
+		if err := alt.Close(); err != nil {
+			return nil, err
+		}
+		w, err := mp.CreatePart(textproto.MIMEHeader{
+			"Content-Type": {fmt.Sprintf("multipart/alternative; boundary=%q", alt.Boundary())},
+		})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := w.Write(corpo.Bytes()); err != nil {
+			return nil, err
+		}
 	}
 	for _, a := range m.Anexos {
 		tipo := a.Tipo
@@ -175,6 +192,22 @@ func Montar(c Conta, m Mensagem, agora time.Time) ([]byte, error) {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// parteTexto escreve uma parte de texto (UTF-8, quoted-printable, CRLF).
+func parteTexto(mp *multipart.Writer, tipo, conteudo string) error {
+	w, err := mp.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {tipo + "; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	})
+	if err != nil {
+		return err
+	}
+	qp := quotedprintable.NewWriter(w)
+	if _, err := qp.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(conteudo, "\r\n", "\n"), "\n", "\r\n"))); err != nil {
+		return err
+	}
+	return qp.Close()
 }
 
 // Enviar entrega a mensagem pelo servidor SMTP da conta. tlsCfg nil usa as
