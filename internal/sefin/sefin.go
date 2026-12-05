@@ -215,16 +215,19 @@ func Novo(certificado tls.Certificate, op Opcoes) (*Cliente, error) {
 	}
 	transporte := &http.Transport{
 		Proxy: http.ProxyFromEnvironment,
+		// Só HTTP/1.1: a Sefin de produção derruba o HTTP/2 com
+		// HTTP_1_1_REQUIRED (o certificado do cliente é pedido por rota).
 		TLSClientConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{certificado},
 			RootCAs:      op.RaizesServidor,
+			NextProtos:   []string{"http/1.1"},
 		},
 		TLSHandshakeTimeout:   15 * time.Second,
 		ResponseHeaderTimeout: timeout,
 		IdleConnTimeout:       90 * time.Second,
 		MaxIdleConnsPerHost:   4,
-		ForceAttemptHTTP2:     true,
+		ForceAttemptHTTP2:     false,
 	}
 	return &Cliente{
 		base:      base,
