@@ -108,11 +108,12 @@ func TestDistribuicaoLoteVazioEProcuracao(t *testing.T) {
 	if q := (*pedidos)[len(*pedidos)-1].Query(); q.Get("lote") != "false" {
 		t.Fatalf("consulta de um NSU manda lote=false: %v", q)
 	}
-	// Sem cnpjConsulta: os documentos do titular do certificado.
-	if _, err := cli.Distribuicao("").Buscar(ctx, 8); err != nil {
-		t.Fatal(err)
+	// Sem cnpjConsulta o ADN recusa (desde 03/11/2026): nem chega a perguntar.
+	antes := len(*pedidos)
+	if _, err := cli.Distribuicao("").Buscar(ctx, 8); !errors.Is(err, sefin.ErrSemCNPJConsulta) {
+		t.Fatalf("sem cnpjConsulta: %v", err)
 	}
-	if q := (*pedidos)[len(*pedidos)-1].Query(); q.Has("cnpjConsulta") {
-		t.Fatalf("sem procuração não manda cnpjConsulta: %v", q)
+	if len(*pedidos) != antes {
+		t.Fatal("sem cnpjConsulta não deveria chamar o ADN")
 	}
 }
