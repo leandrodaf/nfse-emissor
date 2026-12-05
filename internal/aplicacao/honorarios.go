@@ -264,6 +264,8 @@ type TelaHonorarios struct {
 	Previa   bool   `json:"previa"`
 	// PadraoFrase: o plano padrão do escritório no mês ("" = sem padrão).
 	PadraoFrase string `json:"padraoFrase"`
+	// Regra: como as notas entram na conta (data de emissão).
+	Regra string `json:"regra"`
 }
 
 // Honorarios monta a Tela 6 do mês ("" = mês passado, que é o que se fecha).
@@ -283,12 +285,20 @@ func (a *App) Honorarios(mes string) (*TelaHonorarios, error) {
 	atual := a.mesAtual()
 	anterior := honorario.MesesAte(atual, 2)[1]
 	if mes == "" {
+		// Abre no mês anterior (o que se fecha agora). Sem nenhuma nota emitida
+		// nele, abre no mês em andamento, onde as notas estão contando.
 		mes = anterior
+		if n, err := a.banco.EmitidasNoMes(ctx, anterior); err == nil && n == 0 {
+			if f, err := a.banco.Fechamentos(ctx, 0, anterior); err == nil && len(f) == 0 {
+				mes = atual
+			}
+		}
 	}
 	if _, err := time.Parse("2006-01", mes); err != nil {
 		return nil, fmt.Errorf("mês inválido")
 	}
-	t := &TelaHonorarios{Mes: mes, MesRotulo: rotuloMes(mes), Linhas: []LinhaHonorario{}, Previa: mes >= atual}
+	t := &TelaHonorarios{Mes: mes, MesRotulo: rotuloMes(mes), Linhas: []LinhaHonorario{}, Previa: mes >= atual,
+		Regra: "As notas contam no mês em que foram emitidas, inclusive as retroativas (de competência anterior)."}
 	if padroes, err := a.banco.PlanosPadrao(ctx); err == nil {
 		if p := honorario.PlanoDoMes(padroes, mes); p != nil {
 			t.PadraoFrase = frasePlano(*p)

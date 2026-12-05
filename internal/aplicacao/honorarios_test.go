@@ -10,6 +10,7 @@ import (
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
+	"github.com/leandrodaf/nfse-emissor/internal/formato"
 )
 
 func TestHonorariosDoPlanoAoFechamento(t *testing.T) {
@@ -203,5 +204,27 @@ func TestPlanoPadraoESobrescrita(t *testing.T) {
 	}
 	if r := c.app.SalvarPlanoPadrao(PlanoForm{Vigencia: mes, ValorAte: "abc"}); r.OK || r.Erros["valorAte"] == "" {
 		t.Fatalf("padrão inválido: %+v", r)
+	}
+}
+
+// Sem nenhuma nota emitida no mês anterior, a tela abre no mês em andamento,
+// onde as notas (inclusive as retroativas) estão contando.
+func TestHonorariosAbreNoMesComNotas(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	id := c.clientePronto(t)
+	if err := c.app.banco.DefinirAmbiente(context.Background(), id, ambiente.Producao); err != nil {
+		t.Fatal(err)
+	}
+	c.emitir(t, id, "85,00")
+	// Retroativa: serviço do mês passado, emitida hoje. Conta no mês de hoje.
+	hoje := time.Now().In(dps.FusoBrasilia)
+	mesPassado := time.Date(hoje.Year(), hoje.Month(), 1, 12, 0, 0, 0, dps.FusoBrasilia).AddDate(0, 0, -1)
+	c.emitirEm(t, id, formato.Data(mesPassado), "50,00")
+	h, err := c.app.Honorarios("")
+	if err != nil || h.Mes != c.app.mesAtual() || !h.Previa || !strings.Contains(h.Regra, "emitidas") {
+		t.Fatalf("abre no mês em andamento: %+v %v", h, err)
+	}
+	if len(h.Linhas) != 1 || h.Linhas[0].Notas != 2 {
+		t.Fatalf("a retroativa conta no mês em que foi emitida: %+v", h.Linhas)
 	}
 }

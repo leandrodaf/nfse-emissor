@@ -107,6 +107,8 @@ export function Honorarios({ navegar }: { navegar: Navegar }) {
         </Button>
       </div>
 
+      {tela.regra && <p className="text-muted-foreground -mt-2 text-xs">{tela.regra}</p>}
+
       {tela.lembrete && (
         <Alert>
           <Info />
