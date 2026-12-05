@@ -2,6 +2,7 @@ package aplicacao
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,9 +13,24 @@ import (
 // (hoje no mês atual; o último dia nos meses passados). A revisão mostra a
 // competência do lote.
 func TestCompetenciaNoTopo(t *testing.T) {
-	agora := time.Date(2026, 12, 4, 10, 0, 0, 0, dps.FusoBrasilia)
-	c := novoCenarioEmissao(t, func(cfg *Config) { cfg.Agora = func() time.Time { return agora } })
+	// O certificado de teste vale desde "ontem" no relógio real: importa com o
+	// relógio real e só depois fixa a data (senão o teste quebra com o tempo).
+	var mu sync.Mutex
+	var agora time.Time
+	c := novoCenarioEmissao(t, func(cfg *Config) {
+		cfg.Agora = func() time.Time {
+			mu.Lock()
+			defer mu.Unlock()
+			if agora.IsZero() {
+				return time.Now()
+			}
+			return agora
+		}
+	})
 	id := c.clientePronto(t)
+	mu.Lock()
+	agora = time.Date(2026, 12, 4, 10, 0, 0, 0, dps.FusoBrasilia)
+	mu.Unlock()
 	tela, err := c.app.Lancamento(id)
 	if err != nil {
 		t.Fatal(err)
