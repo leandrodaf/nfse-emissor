@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.2 — 2026-12-05
+
+### Outros
+- Versão 1.8.2
+- Notas recebidas: depois de uma busca que falhou, a automática tenta de novo em 30 minutos (não espera as 4 horas); assistente ganha buscar_notas_recebidas
+
+
 ## v1.8.1 — 2026-12-05
 
 ### Outros

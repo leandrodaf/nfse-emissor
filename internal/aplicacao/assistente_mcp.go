@@ -94,7 +94,7 @@ func novoServidorMCP(a *App) *servidorMCP {
 
 // Ferramentas por nível (o assistente só enxerga as do seu nível).
 var (
-	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes", "emails_do_cliente"}
+	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes", "emails_do_cliente", "buscar_notas_recebidas"}
 	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "tentar_agora", "enviar_email", "gerar_recorrentes"}
 	ferramentasEmitir   = []string{"emitir_notas", "acompanhar_pedido"}
 )
@@ -468,6 +468,27 @@ func (s *servidorMCP) registrarConsulta() {
 			s.registrar(req, "Viu os e-mails do cliente", fmt.Sprintf("%d e-mail(s)", len(itens)), true)
 			return nil, map[string]any{"emails": itens,
 				"proximo_passo": "Mostre a prévia à contadora; com o ok dela, chame enviar_email com email_id e as palavras dela."}, nil
+		})
+
+	mcp.AddTool(s.srv, &mcp.Tool{Name: "buscar_notas_recebidas", Title: "Buscar notas recebidas agora", Annotations: leitura,
+		Description: "Busca agora, no Ambiente Nacional (ADN), as notas que o cliente recebeu (o botão \"Buscar agora\"). " +
+			"Também mostra como está a busca automática. Não emite nem muda nada no governo."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
+			if err := s.conferir(NivelConsultar, true); err != nil {
+				return nil, nil, err
+			}
+			r := a.BuscarNotasRecebidas(in.ClienteID)
+			out := map[string]any{"ok": r.OK}
+			if r.OK {
+				out["mensagem"] = r.Mensagem
+			} else {
+				out["erro"] = r.Erro
+			}
+			if cli, err := a.banco.BuscarCliente(a.ctx, in.ClienteID); err == nil {
+				out["busca_automatica"] = a.situacaoCaptura(a.ctx, cli).Texto
+			}
+			s.registrar(req, "Buscou notas recebidas", r.Mensagem+r.Erro, r.OK)
+			return nil, out, nil
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "historico_notas", Title: "Histórico de notas", Annotations: leitura,
