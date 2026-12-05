@@ -94,7 +94,7 @@ func novoServidorMCP(a *App) *servidorMCP {
 // Ferramentas por nível (o assistente só enxerga as do seu nível).
 var (
 	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes"}
-	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "gerar_recorrentes"}
+	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "tentar_agora", "gerar_recorrentes"}
 	ferramentasEmitir   = []string{"emitir_notas", "acompanhar_pedido"}
 )
 
@@ -830,6 +830,22 @@ func (s *servidorMCP) registrarLancamento() {
 			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Fila retomada pelo assistente de IA", 0, 0, "")
 			s.registrar(req, "Retomou a fila", "", true)
 			return nil, map[string]any{"ok": true}, nil
+		})
+
+	mcp.AddTool(s.srv, &mcp.Tool{Name: "tentar_agora", Title: "Tentar agora", Annotations: escrita,
+		Description: "Antecipa para agora as notas que esperam nova tentativa de envio (cliente_id 0 = todos). " +
+			"Não duplica: a nota que está sendo enviada termina antes e o reenvio usa a mesma DPS, conferida no governo."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
+			if err := s.conferir(NivelLancar, true); err != nil {
+				return nil, nil, err
+			}
+			r := a.TentarAgora(in.ClienteID)
+			if !r.OK {
+				return nil, nil, errors.New(r.Erro)
+			}
+			s.registrar(req, "Pediu nova tentativa agora", fmt.Sprintf("%d nota(s)", r.Antecipadas), true)
+			return nil, map[string]any{"ok": true, "antecipadas": r.Antecipadas,
+				"proximo_passo": "Use andamento_envio em alguns segundos para ver o resultado."}, nil
 		})
 }
 

@@ -396,6 +396,34 @@ func (s *Store) Agendar(ctx context.Context, notaID int64, quando time.Time, con
 	return err
 }
 
+// AnteciparFila põe para agora a próxima tentativa das notas que estão na fila
+// esperando nova tentativa (clienteID 0 = todos os clientes, ignorando os de
+// ignorarClientes). Não mexe em notas que já estão prontas para sair, não
+// conta tentativa e não muda a DPS: o reenvio segue as mesmas regras de
+// sempre (mesmo Id, consulta antes de reenviar), então não duplica nota.
+func (s *Store) AnteciparFila(ctx context.Context, clienteID int64, agora time.Time, ignorarClientes []int64) (int, error) {
+	q := `UPDATE notas SET proxima_tentativa = ?, mensagem = ?, versao = versao + 1, atualizado_em = ?
+		WHERE estado = 'na_fila' AND proxima_tentativa IS NOT NULL AND proxima_tentativa > ?`
+	quando := agora.UTC().Format(time.RFC3339Nano)
+	args := []any{quando, "Nova tentativa pedida agora.", agoraTexto(s), quando}
+	if clienteID != 0 {
+		q += " AND cliente_id = ?"
+		args = append(args, clienteID)
+	}
+	if len(ignorarClientes) > 0 {
+		q += " AND cliente_id NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(ignorarClientes)), ",") + ")"
+		for _, c := range ignorarClientes {
+			args = append(args, c)
+		}
+	}
+	res, err := s.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
 // ConsultasNegativas da nota (quantas vezes o governo disse que a DPS incerta não virou nota).
 func (s *Store) ConsultasNegativas(ctx context.Context, notaID int64) (int, error) {
 	var n int

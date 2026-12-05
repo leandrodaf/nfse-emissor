@@ -114,6 +114,7 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	"TirarDaFila":    acesso.Emitir,
 	"PausarFila":     acesso.Emitir,
 	"RetomarFila":    acesso.Emitir,
+	"TentarAgora":    acesso.Emitir,
 	"DecidirPedido":  acesso.Emitir,
 
 	// Cancelar.

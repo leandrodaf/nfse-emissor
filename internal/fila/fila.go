@@ -216,6 +216,27 @@ func (f *Fila) Retomar(ctx context.Context) error {
 	return nil
 }
 
+// TentarAgora antecipa para já as notas que esperam nova tentativa
+// (clienteID 0 = todos) e acorda a fila. Clientes com nota sendo enviada
+// neste momento ficam de fora (a nota em andamento termina antes). Também
+// esquece a espera de "governo fora do ar". Não duplica: cada cliente envia
+// uma nota por vez e o reenvio usa a mesma DPS, conferida no governo antes.
+func (f *Fila) TentarAgora(ctx context.Context, clienteID int64) (int, error) {
+	f.mu.Lock()
+	ocupados := make([]int64, 0, len(f.emAndamento))
+	for c := range f.emAndamento {
+		ocupados = append(ocupados, c)
+	}
+	f.governoForaAte = time.Time{}
+	f.mu.Unlock()
+	n, err := f.cfg.Banco.AnteciparFila(ctx, clienteID, f.cfg.Agora(), ocupados)
+	if err != nil {
+		return 0, err
+	}
+	f.Acordar()
+	return n, nil
+}
+
 // Situacao da fila para a tela.
 type Situacao struct {
 	Pausada     bool `json:"pausada"`

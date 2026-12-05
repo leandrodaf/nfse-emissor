@@ -170,6 +170,32 @@ func (a *App) RetomarFila() Resultado {
 	return a.comFila(func(f *fila.Fila) error { return f.Retomar(a.ctx) })
 }
 
+// TentarAgora antecipa as notas que esperam nova tentativa (clienteID 0 =
+// todos os clientes). Devolve quantas foram antecipadas.
+func (a *App) TentarAgora(clienteID int64) ResultadoTentarAgora {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return ResultadoTentarAgora{Erro: err.Error()}
+	}
+	var n int
+	r := a.comFila(func(f *fila.Fila) error {
+		var err error
+		n, err = f.TentarAgora(a.ctx, clienteID)
+		return err
+	})
+	if !r.OK {
+		return ResultadoTentarAgora{Erro: r.Erro}
+	}
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), fmt.Sprintf("Nova tentativa pedida agora (%d nota(s))", n), clienteID, 0, "")
+	return ResultadoTentarAgora{OK: true, Antecipadas: n}
+}
+
+// ResultadoTentarAgora do botão "Tentar agora".
+type ResultadoTentarAgora struct {
+	OK          bool   `json:"ok"`
+	Erro        string `json:"erro,omitempty"`
+	Antecipadas int    `json:"antecipadas"`
+}
+
 func (a *App) comFila(fn func(*fila.Fila) error) Resultado {
 	if err := a.pronto(); err != nil {
 		return falha(err)
