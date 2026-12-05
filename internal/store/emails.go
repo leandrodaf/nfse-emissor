@@ -116,6 +116,7 @@ type Email struct {
 	Para             string
 	Assunto          string
 	Corpo            string
+	CorpoHTML        string // vazio = só texto
 	Anexos           bool
 	XMLs             bool
 	Tentativas       int
@@ -125,14 +126,31 @@ type Email struct {
 	EnviadoEm        time.Time
 }
 
+// RefazerPrevia troca assunto e corpos de um e-mail que ainda é prévia (não
+// saiu). Para e-mails de versões antigas, sem HTML.
+func (s *Store) RefazerPrevia(ctx context.Context, id int64, assunto, corpo, html string) error {
+	r, err := s.db.ExecContext(ctx, `UPDATE emails SET assunto = ?, corpo = ?, corpo_html = ?, atualizado_em = ?
+		WHERE id = ? AND estado = 'previa'`, assunto, corpo, html, agoraTexto(s), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return ErrEmailNaoEPrevia
+	}
+	return nil
+}
+
+// ErrEmailNaoEPrevia: o e-mail já saiu da prévia (enviado, na fila ou descartado).
+var ErrEmailNaoEPrevia = errors.New("o e-mail não está mais em prévia")
+
 // CriarEmail grava um resumo preparado. A chave é única (ErrEmailJaExiste).
 func (s *Store) CriarEmail(ctx context.Context, e *Email) error {
 	agora := agoraTexto(s)
 	r, err := s.db.ExecContext(ctx, `INSERT INTO emails (chave, cliente_id, tipo, referencia, estado, teste, para, assunto, corpo,
-		anexos, xmls, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		corpo_html, anexos, xmls, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (chave) DO NOTHING`,
 		e.Chave, e.ClienteID, e.Tipo, e.Referencia, string(e.Estado), boolInt(e.Teste), e.Para, e.Assunto, e.Corpo,
-		boolInt(e.Anexos), boolInt(e.XMLs), agora, agora)
+		e.CorpoHTML, boolInt(e.Anexos), boolInt(e.XMLs), agora, agora)
 	if err != nil {
 		return err
 	}
@@ -151,7 +169,7 @@ func (s *Store) ExisteEmail(ctx context.Context, chave string) (bool, error) {
 }
 
 const colunasEmail = `id, chave, cliente_id, tipo, referencia, estado, teste, para, assunto, corpo, anexos, xmls, tentativas,
-	coalesce(proxima_tentativa, ''), mensagem, criado_em, coalesce(enviado_em, '')`
+	coalesce(proxima_tentativa, ''), mensagem, criado_em, coalesce(enviado_em, ''), corpo_html`
 
 func lerEmail(sc interface{ Scan(...any) error }) (*Email, error) {
 	var (
@@ -160,7 +178,7 @@ func lerEmail(sc interface{ Scan(...any) error }) (*Email, error) {
 		teste, anexos, xmls      int
 	)
 	if err := sc.Scan(&e.ID, &e.Chave, &e.ClienteID, &e.Tipo, &e.Referencia, &estado, &teste, &e.Para, &e.Assunto, &e.Corpo,
-		&anexos, &xmls, &e.Tentativas, &prox, &e.Mensagem, &cri, &envio); err != nil {
+		&anexos, &xmls, &e.Tentativas, &prox, &e.Mensagem, &cri, &envio, &e.CorpoHTML); err != nil {
 		return nil, err
 	}
 	e.Estado = EstadoEmail(estado)

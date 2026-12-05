@@ -51,7 +51,7 @@ func Padrao(tipo string) Modelo {
 		return Modelo{
 			Assunto: "Notas emitidas — {cliente} — {mes} ({quantidade}, {total})",
 			Corpo: "Olá,\n\n" +
-				"Estas são as notas emitidas para {cliente} em {mes}: {quantidade}, total {total}.\n\n" +
+				"Estas são as notas emitidas para {cliente}, competência {mes}: {quantidade}, total {total}.\n\n" +
 				"{tabela}\n{pendencias}\n" +
 				"Qualquer dúvida, é só responder este e-mail.\n\n{escritorio}\n",
 		}

@@ -123,3 +123,23 @@ func TestEnderecos(t *testing.T) {
 		t.Fatal("deveria recusar")
 	}
 }
+
+// Com HTML, o e-mail leva texto e HTML como alternativas, e os anexos à parte.
+func TestMontarComHTML(t *testing.T) {
+	m := email.Mensagem{Para: []string{"dono@salao.com"}, Assunto: "Notas", Texto: "Olá, texto.", HTML: "<p>Olá, <b>HTML</b>.</p>",
+		Anexos: []email.Anexo{{Nome: "nota.pdf", Tipo: "application/pdf", Dados: []byte("%PDF")}}, Chave: "lote:1:x"}
+	bruto, err := email.Montar(email.Conta{Remetente: "escritorio@x.com", Nome: "Escritório"}, m, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(bruto)
+	for _, quer := range []string{"multipart/mixed", "multipart/alternative", "text/plain; charset=utf-8", "text/html; charset=utf-8",
+		"application/pdf"} {
+		if !strings.Contains(s, quer) {
+			t.Fatalf("faltou %q:\n%s", quer, s)
+		}
+	}
+	if strings.Index(s, "text/plain") > strings.Index(s, "text/html") {
+		t.Fatal("o texto vem antes do HTML (o programa mostra a última alternativa que entende)")
+	}
+}
