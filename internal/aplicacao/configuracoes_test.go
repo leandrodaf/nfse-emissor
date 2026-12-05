@@ -190,3 +190,25 @@ func TestEmailDeTesteSaiDeVerdadeNoSimulador(t *testing.T) {
 		t.Fatalf("teste: %+v reais=%d simulados=%d", r, reais, simulados)
 	}
 }
+
+// Com a produção restrita do município fora do ar, um teste de conexão OK em
+// produção vale no lugar da nota de teste (por 24 horas).
+func TestProducaoComTesteDeConexao(t *testing.T) {
+	c := novoCenarioEmissao(t)
+	id := c.clientePronto(t)
+
+	if r := c.app.MudarAmbiente(id, true); r.OK || !strings.Contains(r.Erro, "teste de conexão em produção") {
+		t.Fatalf("sem nota e sem teste não passa: %+v", r)
+	}
+	c.app.marcarProducaoTestada(id)
+	tela, _ := c.app.Configuracoes()
+	if l := tela.Clientes[0]; !l.PodeMudar {
+		t.Fatalf("com teste de conexão em produção: %+v", l)
+	}
+	if outro := id + 1000; c.app.producaoTestadaRecente(outro) {
+		t.Fatal("o teste vale só para o cliente testado")
+	}
+	if r := c.app.MudarAmbiente(id, true); !r.OK {
+		t.Fatalf("passar para produção: %+v", r)
+	}
+}

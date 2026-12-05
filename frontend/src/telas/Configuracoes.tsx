@@ -245,7 +245,7 @@ function SecaoAmbiente({ clientes, aoMudar }: { clientes: aplicacao.AmbienteClie
         <CardTitle className="flex items-center gap-2 text-base">
           <Users className="size-4" /> Ambiente por cliente
         </CardTitle>
-        <CardDescription>Testes (produção restrita) é o padrão. Passar para produção exige uma nota de teste emitida com sucesso.</CardDescription>
+        <CardDescription>Testes (produção restrita) é o padrão. Passar para produção exige uma nota de teste emitida com sucesso (ou, com a produção restrita do município fora do ar, um teste de conexão OK em produção).</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
         {clientes.length === 0 && <p className="text-muted-foreground text-sm">Nenhum cliente cadastrado.</p>}

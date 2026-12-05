@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.8.0 — 2026-12-05
+
+### Outros
+- Versão 1.8.0
+- Fila: "Tentar agora" (tela e assistente) sem corrida nem duplicidade, e hora da última e da próxima tentativa no resultado (9af741c, c6efe42)
+- sefin: só HTTP/1.1 e com a renegociação TLS da Sefin de produção, que pede o certificado do cliente na rota /dps (d0b6955, 44ea2b1)
+- Produção: testar_conexao com ambiente=producao sem trocar o ambiente do cliente; teste OK em produção vale no lugar da nota de teste para liberar a produção (c56797b, f6b6484)
+- Teste TestCompetenciaNoTopo independente da data real (ca108da)
+
+
 ## v1.7.0 — 2026-12-04
 
 ### Outros
