@@ -236,7 +236,7 @@ func (s *servidorMCP) guia() (map[string]any, error) {
 			passos = append(passos, c.RazaoSocial+": "+p+" → "+comoResolver(p))
 		}
 		if c.Pronto && cli.Ambiente != ambiente.Producao {
-			passos = append(passos, c.RazaoSocial+": pronto em TESTES. Depois de uma nota de teste emitida com sucesso, pode ir para produção → mudar_ambiente (a contadora confirma no Notefy)")
+			passos = append(passos, c.RazaoSocial+": pronto em TESTES. Depois de uma nota de teste emitida com sucesso (ou, com a produção restrita do município fora do ar, de testar_conexao ambiente=producao OK), pode ir para produção → mudar_ambiente (a contadora confirma no Notefy)")
 		}
 		cls = append(cls, g)
 	}

@@ -478,7 +478,32 @@ func (a *App) testarConexaoEm(clienteID int64, amb ambiente.Ambiente) ResultadoC
 			r.OK, r.Titulo = false, "A conexão abriu, mas a procuração não funcionou ("+a.infoAmbiente(cli.Ambiente).Rotulo+")"
 		}
 	}
+	if r.OK && cli.Ambiente == ambiente.Producao {
+		a.marcarProducaoTestada(cli.ID)
+	}
 	return r
+}
+
+// validadeTesteProducao: por quanto tempo um teste de conexão OK em produção
+// vale no lugar da nota de teste para passar o cliente para produção.
+const validadeTesteProducao = 24 * time.Hour
+
+func (a *App) marcarProducaoTestada(clienteID int64) {
+	a.producaoTestadaMu.Lock()
+	defer a.producaoTestadaMu.Unlock()
+	if a.producaoTestada == nil {
+		a.producaoTestada = map[int64]time.Time{}
+	}
+	a.producaoTestada[clienteID] = a.cfg.Agora()
+}
+
+// producaoTestadaRecente diz se houve teste de conexão OK em produção para o
+// cliente dentro da validade.
+func (a *App) producaoTestadaRecente(clienteID int64) bool {
+	a.producaoTestadaMu.Lock()
+	defer a.producaoTestadaMu.Unlock()
+	quando, ok := a.producaoTestada[clienteID]
+	return ok && a.cfg.Agora().Sub(quando) < validadeTesteProducao
 }
 
 // avisoEmissorNacional explica a regra E0039 quando o município não aderiu ao
