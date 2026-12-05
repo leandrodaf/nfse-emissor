@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.1 — 2026-12-05
+
+### Outros
+- Versão 1.8.1
+- E-mails: resumo em HTML com tabela e total, competência certa no {mes}, "Consumidor não identificado" e envio pelo assistente (emails_do_cliente, enviar_email)
+- Notas recebidas: sempre manda o cnpjConsulta ao ADN (a busca automática falhava com REJEICAO sem código desde 03/11/2026)
+
+
 ## v1.8.0 — 2026-12-05
 
 ### Outros
