@@ -360,6 +360,11 @@ type entradaModelo struct {
 	Corpo   string `json:"corpo" jsonschema:"texto com campos como {cliente}, {mes}, {total}"`
 }
 
+type entradaTestarConexao struct {
+	ClienteID int64  `json:"cliente_id" jsonschema:"id do cliente (prestador), de listar_clientes"`
+	Ambiente  string `json:"ambiente,omitempty" jsonschema:"vazio = o ambiente atual do cliente · producao · testes. Só consulta, não troca o ambiente do cliente nem emite"`
+}
+
 type entradaAmbiente struct {
 	ClienteID int64 `json:"cliente_id"`
 	Producao  bool  `json:"producao" jsonschema:"true = passar para produção; false = voltar para testes"`
@@ -564,12 +569,22 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "testar_conexao", Title: "Testar conexão com o governo", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: bool_(true)},
-		Description: "Conecta no ambiente do cliente com o certificado dele e consulta o convênio do município. Não emite nada. Use depois que a contadora importar o certificado."},
-		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
+		Description: "Conecta no ambiente do cliente com o certificado dele e consulta o convênio do município. Não emite nada. Use depois que a contadora importar o certificado. Com ambiente=producao testa a produção sem trocar o ambiente do cliente (útil quando a produção restrita do município está fora do ar)."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaTestarConexao) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
 			}
-			r := a.TestarConexao(in.ClienteID)
+			var r ResultadoConexao
+			switch strings.TrimSpace(strings.ToLower(in.Ambiente)) {
+			case "":
+				r = a.TestarConexao(in.ClienteID)
+			case "producao", "produção":
+				r = a.testarConexaoEm(in.ClienteID, ambiente.Producao)
+			case "testes", "producao_restrita", "produção restrita":
+				r = a.testarConexaoEm(in.ClienteID, ambiente.ProducaoRestrita)
+			default:
+				return nil, nil, errors.New("ambiente: use producao ou testes (ou deixe vazio para o ambiente do cliente)")
+			}
 			s.registrar(req, "Testou a conexão", r.Titulo, r.OK)
 			return nil, r, nil
 		})
