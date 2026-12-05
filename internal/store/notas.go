@@ -150,6 +150,10 @@ type NotaComDPS struct {
 	DPSNumero   int64
 	ChaveAcesso string
 	Tentativas  int
+	// UltimaTentativa: quando a nota foi tentada pela última vez (zero = nunca).
+	UltimaTentativa time.Time
+	// ProximaTentativa: quando a fila tenta de novo (zero = assim que puder).
+	ProximaTentativa time.Time
 }
 
 // colunasNota: as colunas que lerNota lê, nesta ordem (consulta com "notas n
@@ -159,7 +163,8 @@ const colunasNota = `n.id, n.cliente_id, n.data_servico, n.valor, n.servico_id, 
 	n.tomador_nome, n.tomador_email, n.profissional_cnpj, n.origem, coalesce(n.importacao_id, 0), n.linha, n.alertas, n.estado,
 	coalesce(n.dps_id, ''), n.mensagem, n.criado_em, n.tentativas,
 	coalesce(n.substitui_nota_id, 0), n.subst_motivo, n.subst_justificativa, n.subst_origem,
-	coalesce(d.estado, ''), coalesce(d.numero, 0), coalesce(d.chave_acesso, '')`
+	coalesce(d.estado, ''), coalesce(d.numero, 0), coalesce(d.chave_acesso, ''),
+	coalesce(n.ultima_tentativa, ''), coalesce(n.proxima_tentativa, '')`
 
 // lerNota lê as colunasNota e, depois delas, as colunas extras da consulta.
 func lerNota(row interface{ Scan(...any) error }, extras ...any) (*NotaComDPS, error) {
@@ -168,12 +173,13 @@ func lerNota(row interface{ Scan(...any) error }, extras ...any) (*NotaComDPS, e
 		data, alertas, criadoEm string
 		valor                   int64
 		estado, dpsEstado       string
+		ultima, proxima         string
 	)
 	destinos := append([]any{&r.ID, &r.ClienteID, &data, &valor, &r.ServicoID, &r.Descricao, &r.TomadorDoc,
 		&r.TomadorNome, &r.TomadorEmail, &r.ProfissionalCNPJ, &r.Origem, &r.ImportacaoID, &r.Linha, &alertas, &estado,
 		&r.DPSID, &r.Mensagem, &criadoEm, &r.Tentativas,
 		&r.SubstituiNotaID, &r.SubstMotivo, &r.SubstJustificativa, &r.SubstOrigem,
-		&dpsEstado, &r.DPSNumero, &r.ChaveAcesso}, extras...)
+		&dpsEstado, &r.DPSNumero, &r.ChaveAcesso, &ultima, &proxima}, extras...)
 	if err := row.Scan(destinos...); err != nil {
 		return nil, err
 	}
@@ -182,6 +188,12 @@ func lerNota(row interface{ Scan(...any) error }, extras ...any) (*NotaComDPS, e
 	r.Estado = notas.Estado(estado)
 	r.DPSEstado = Estado(dpsEstado)
 	r.CriadoEm, _ = time.Parse(time.RFC3339Nano, criadoEm)
+	if ultima != "" {
+		r.UltimaTentativa, _ = time.Parse(time.RFC3339Nano, ultima)
+	}
+	if proxima != "" {
+		r.ProximaTentativa, _ = time.Parse(time.RFC3339Nano, proxima)
+	}
 	_ = json.Unmarshal([]byte(alertas), &r.AlertasImportacao)
 	return &r, nil
 }
@@ -389,10 +401,11 @@ func (s *Store) Agendar(ctx context.Context, notaID int64, quando time.Time, con
 	if contarTentativa {
 		soma = 1
 	}
+	agora := agoraTexto(s)
 	_, err := s.db.ExecContext(ctx, `UPDATE notas SET proxima_tentativa = ?, tentativas = tentativas + ?,
-		consultas_negativas = ?, mensagem = ?, versao = versao + 1, atualizado_em = ?
+		consultas_negativas = ?, mensagem = ?, ultima_tentativa = ?, versao = versao + 1, atualizado_em = ?
 		WHERE id = ? AND estado = 'na_fila'`, quando.UTC().Format(time.RFC3339Nano), soma, consultasNegativas, mensagem,
-		agoraTexto(s), notaID)
+		agora, agora, notaID)
 	return err
 }
 
@@ -445,8 +458,9 @@ func (s *Store) FinalizarNota(ctx context.Context, notaID int64, estado notas.Es
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE notas SET estado = ?, mensagem = ?, proxima_tentativa = NULL,
-		emitida_em = coalesce(?, emitida_em), versao = versao + 1, atualizado_em = ? WHERE id = ? AND estado = 'na_fila'`,
-		string(estado), mensagem, emitidaEm, agora, notaID)
+		ultima_tentativa = ?, emitida_em = coalesce(?, emitida_em), versao = versao + 1, atualizado_em = ?
+		WHERE id = ? AND estado = 'na_fila'`,
+		string(estado), mensagem, agora, emitidaEm, agora, notaID)
 	if err != nil {
 		return err
 	}

@@ -417,8 +417,18 @@ func (s *servidorMCP) registrarConsulta() {
 			fila, _ := a.SituacaoDaFila()
 			itens := make([]map[string]any, 0, len(t.Itens))
 			for _, it := range t.Itens {
-				itens = append(itens, map[string]any{"nota_id": it.Nota.ID, "data": it.Nota.DataServico, "tomador": it.Nota.TomadorNome,
-					"valor": it.Nota.ValorExibicao, "estado": it.Estado, "numero": it.Numero, "mensagem": it.Nota.Mensagem})
+				item := map[string]any{"nota_id": it.Nota.ID, "data": it.Nota.DataServico, "tomador": it.Nota.TomadorNome,
+					"valor": it.Nota.ValorExibicao, "estado": it.Estado, "numero": it.Numero, "mensagem": it.Nota.Mensagem}
+				if it.UltimaTentativa != "" {
+					item["ultima_tentativa"] = it.UltimaTentativa
+				}
+				if it.ProximaTentativa != "" {
+					item["proxima_tentativa"] = it.ProximaTentativa
+				}
+				if it.ChaveAcesso != "" {
+					item["chave_acesso"] = it.ChaveAcesso
+				}
+				itens = append(itens, item)
 			}
 			s.registrar(req, "Viu o andamento", t.Resumo, true)
 			return nil, map[string]any{"cliente": t.RazaoSocial, "resumo": t.Resumo, "fila": fila.Texto, "notas": itens}, nil

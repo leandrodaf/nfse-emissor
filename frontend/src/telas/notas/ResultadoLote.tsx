@@ -1,4 +1,4 @@
-import { Download, FilePlus2, RotateCcw, Send, Undo2 } from 'lucide-react'
+import { Download, FilePlus2, RefreshCw, RotateCcw, Send, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -40,6 +40,13 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
   async function tirarDaFila(id: number) {
     const r = await api.TirarDaFila(clienteID, [id])
     if (!r.ok || r.erro) toast.error(r.erro ?? 'Não foi possível')
+    carregar()
+  }
+
+  async function tentarAgora() {
+    const r = await api.TentarAgora(clienteID)
+    if (!r.ok) toast.error(r.erro ?? 'Não foi possível')
+    else toast.success(r.antecipadas > 0 ? 'Tentando agora' : 'Nada esperando nova tentativa')
     carregar()
   }
 
@@ -87,13 +94,14 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
               <TableHead className="text-right">Nº DPS</TableHead>
               <TableHead>Situação</TableHead>
               <TableHead>Detalhe</TableHead>
+              <TableHead>Última tentativa</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {tela.itens.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
+                <TableCell colSpan={8} className="text-muted-foreground py-8 text-center">
                   Nenhuma nota enviada nas últimas 24 horas.
                 </TableCell>
               </TableRow>
@@ -112,6 +120,10 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
                   <SeloCor cor={it.cor}>{it.estado}</SeloCor>
                 </TableCell>
                 <TableCell className="max-w-96 text-xs whitespace-normal">{it.nota.mensagem}</TableCell>
+                <TableCell className="text-xs whitespace-nowrap tabular-nums">
+                  {it.ultimaTentativa || '—'}
+                  {it.proximaTentativa && <div className="text-muted-foreground">próxima {it.proximaTentativa}</div>}
+                </TableCell>
                 <TableCell className="text-right">
                   {it.podeEnviarTomador && (
                     <Button
@@ -123,6 +135,11 @@ export function ResultadoLote({ clienteID, aoLancar, aoAbrirNota }: Props) {
                       }}
                     >
                       <Send /> Enviar ao tomador
+                    </Button>
+                  )}
+                  {it.podeTentarAgora && (
+                    <Button size="sm" variant="outline" onClick={tentarAgora}>
+                      <RefreshCw /> Tentar agora
                     </Button>
                   )}
                   {it.podeVoltar && (
