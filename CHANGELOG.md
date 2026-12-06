@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.10.0 — 2026-12-06
+
+### Outros
+- Versão 1.10.0 (1503c7b)
+- Histórico das etapas: página para o cliente (etapa 39) (f917b2c)
+- Página para o cliente: HTML autocontido com as notas do ano, totais por mês, uso do limite, DAS e link de consulta de cada nota no portal nacional (CPF mascarado); botão nas Notas emitidas e anexo opcional no fechamento (migração 0023) (2d5f4cf)
+- Testes: conferência recusa DPS de outro certificado; textos, competência e lembrete das recorrentes (e095da7)
+- Teste do histórico espera o registro da emissão na linha do tempo (a fila grava logo depois de marcar emitida; falhava às vezes no macOS) (9dc77df)
+- Testes: ciclo do captador de notas recebidas (iniciar, acordar, parar), rodada sem internet ou sem alvos e rótulos (694bd51)
+
+
 ## v1.9.0 — 2026-12-06
 
 ### Outros
