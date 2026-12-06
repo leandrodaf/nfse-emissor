@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 )
 
@@ -265,6 +266,10 @@ type FiltroHistorico struct {
 	Situacao string
 	// Tomador: parte do nome ou do CPF/CNPJ.
 	Tomador string
+	// Ano da competência (data do serviço); 0 = todos.
+	Ano int
+	// Ambiente da DPS; 0 = todos.
+	Ambiente ambiente.Ambiente
 }
 
 // ItemHistorico é uma nota emitida com o andamento do cancelamento.
@@ -305,6 +310,14 @@ func (s *Store) ListarHistorico(ctx context.Context, f FiltroHistorico) ([]ItemH
 		cond = append(cond, "coalesce(e.estado, '') = 'registrado'")
 	case "emitida":
 		cond = append(cond, "coalesce(e.estado, '') <> 'registrado'")
+	}
+	if f.Ano != 0 {
+		cond = append(cond, "substr(n.data_servico, 1, 4) = ?")
+		args = append(args, fmt.Sprintf("%04d", f.Ano))
+	}
+	if f.Ambiente != 0 {
+		cond = append(cond, "d.ambiente = ?")
+		args = append(args, int(f.Ambiente))
 	}
 	if t := strings.TrimSpace(f.Tomador); t != "" {
 		cond = append(cond, "(n.tomador_nome LIKE ? OR n.tomador_doc LIKE ?)")

@@ -1,9 +1,10 @@
-import { Calculator, FileArchive, FileOutput, FileSpreadsheet, Search } from 'lucide-react'
+import { Calculator, FileArchive, FileOutput, FileSpreadsheet, Globe, Search } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
 import { SeloCor } from '@/components/Cor'
 import { DialogExportarContabilidade } from '@/components/DialogExportarContabilidade'
+import { DialogPaginaCliente } from '@/components/DialogPaginaCliente'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -33,6 +34,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
   const chaveDAS = filtro.clienteId && filtro.mes ? `${filtro.clienteId}:${filtro.mes}` : ''
   const dasVisivel = das && das.chave === chaveDAS ? das.dados : null
   const [exportandoContabil, setExportandoContabil] = useState(false)
+  const [paginaCliente, setPaginaCliente] = useState(false)
 
   const carregar = useCallback(() => {
     api
@@ -67,7 +69,12 @@ export function Historico({ navegar, clienteFixo }: Props) {
           <h1 className="text-xl font-semibold">{clienteFixo ? 'Notas emitidas' : 'Histórico'}</h1>
           <p className="text-muted-foreground text-sm">Todas as notas emitidas. Clique numa nota para ver, baixar o PDF, substituir ou cancelar.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {filtro.clienteId !== 0 && (
+            <Button variant="outline" onClick={() => setPaginaCliente(true)} title="Arquivo com as notas do ano para mandar ao dono da empresa">
+              <Globe /> Página para o cliente
+            </Button>
+          )}
           <Button variant="outline" onClick={() => exportar('planilha')}>
             <FileSpreadsheet /> Planilha
           </Button>
@@ -80,6 +87,7 @@ export function Historico({ navegar, clienteFixo }: Props) {
         </div>
       </div>
       {exportandoContabil && <DialogExportarContabilidade clienteFixo={clienteFixo} mesInicial={filtro.mes} fechar={() => setExportandoContabil(false)} />}
+      {paginaCliente && filtro.clienteId !== 0 && <DialogPaginaCliente clienteId={filtro.clienteId} fechar={() => setPaginaCliente(false)} />}
 
       <div className="flex flex-wrap items-center gap-2">
         {!clienteFixo && (

@@ -204,7 +204,8 @@ func (a *App) criarResumo(ctx context.Context, cli *clientes.Cliente, p *store.P
 		return 0, err
 	}
 	e := &store.Email{Chave: chave, ClienteID: cli.ID, Tipo: tipo, Referencia: ref, Estado: store.EmailPrevia, Teste: c.teste,
-		Para: p.Destinos, Assunto: c.assunto, Corpo: c.texto, CorpoHTML: c.html, Anexos: p.Anexos, XMLs: p.XMLs && tipo != resumo.Fechamento}
+		Para: p.Destinos, Assunto: c.assunto, Corpo: c.texto, CorpoHTML: c.html, Anexos: p.Anexos, XMLs: p.XMLs && tipo != resumo.Fechamento,
+		PaginaCliente: p.PaginaCliente && tipo == resumo.Fechamento}
 	if p.Automatico && !c.teste {
 		e.Estado = store.EmailNaFila
 	}
@@ -483,10 +484,20 @@ func (a *App) anexosDoEmail(ctx context.Context, e *store.Email) ([]email.Anexo,
 				doMes = append(doMes, it)
 			}
 		}
-		return []email.Anexo{
+		anexos := []email.Anexo{
 			{Nome: "demonstrativo-" + e.Referencia + ".pdf", Tipo: "application/pdf", Dados: pdf},
 			{Nome: "notas-" + e.Referencia + ".csv", Tipo: "text/csv", Dados: a.planilhaDe(ctx, doMes)},
-		}, nil
+		}
+		if e.PaginaCliente {
+			pag, err := a.anexoPaginaCliente(ctx, e.ClienteID, e.Referencia)
+			if err != nil {
+				return nil, err
+			}
+			if pag != nil {
+				anexos = append(anexos, *pag)
+			}
+		}
+		return anexos, nil
 	default:
 		var lista []store.NotaComDPS
 		var err error
@@ -588,7 +599,11 @@ func nomesAnexos(e *store.Email) []string {
 	}
 	switch e.Tipo {
 	case resumo.Fechamento:
-		return []string{"Demonstrativo do honorário (PDF)", "Planilha das notas do mês (CSV)"}
+		l := []string{"Demonstrativo do honorário (PDF)", "Planilha das notas do mês (CSV)"}
+		if e.PaginaCliente {
+			l = append(l, "Página do cliente com as notas do ano (HTML)")
+		}
+		return l
 	default:
 		s := "ZIP com os PDFs das notas e a planilha"
 		if e.XMLs {
@@ -692,6 +707,8 @@ type PreferenciasForm struct {
 	XMLs       bool   `json:"xmls"`
 	Automatico bool   `json:"automatico"`
 	Pix        string `json:"pix"`
+	// PaginaCliente: anexa ao fechamento a página do cliente (notas do ano).
+	PaginaCliente bool `json:"paginaCliente"`
 }
 
 // LinhaEmail é um e-mail na lista.
@@ -732,7 +749,8 @@ func (a *App) EmailsDoCliente(clienteID int64) (*TelaEmailsCliente, error) {
 		return nil, err
 	}
 	t := &TelaEmailsCliente{
-		Form: PreferenciasForm{Destinos: p.Destinos, Quando: p.Quando, Anexos: p.Anexos, XMLs: p.XMLs, Automatico: p.Automatico, Pix: p.Pix},
+		Form: PreferenciasForm{Destinos: p.Destinos, Quando: p.Quando, Anexos: p.Anexos, XMLs: p.XMLs, Automatico: p.Automatico, Pix: p.Pix,
+			PaginaCliente: p.PaginaCliente},
 		Quandos: []Opcao{{Valor: resumo.Lote, Rotulo: "A cada lote emitido"}, {Valor: resumo.Diario, Rotulo: "Uma vez por dia"},
 			{Valor: resumo.Fechamento, Rotulo: "Só no fechamento do mês"}},
 		ContaConfigurada: conta.Configurada(),
@@ -767,7 +785,7 @@ func (a *App) SalvarPreferenciasEmail(clienteID int64, f PreferenciasForm) Resul
 		return errosCampo(erros)
 	}
 	p := store.PreferenciasEmail{ClienteID: clienteID, Destinos: strings.Join(destinos, ", "), Quando: f.Quando,
-		Anexos: f.Anexos, XMLs: f.XMLs, Automatico: f.Automatico, Pix: strings.TrimSpace(f.Pix)}
+		Anexos: f.Anexos, XMLs: f.XMLs, Automatico: f.Automatico, Pix: strings.TrimSpace(f.Pix), PaginaCliente: f.PaginaCliente}
 	if err := a.banco.SalvarPreferenciasEmail(a.ctx, p); err != nil {
 		return falha(err)
 	}

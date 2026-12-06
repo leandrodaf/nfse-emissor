@@ -38,7 +38,10 @@ type PreferenciasEmail struct {
 	XMLs       bool
 	Automatico bool
 	Pix        string
-	AtivoDesde time.Time
+	// PaginaCliente: anexar a página do cliente (HTML com as notas do ano)
+	// ao e-mail de fechamento.
+	PaginaCliente bool
+	AtivoDesde    time.Time
 	// Salvas: false quando o cliente nunca configurou (valores padrão).
 	Salvas bool
 }
@@ -48,31 +51,32 @@ type PreferenciasEmail struct {
 func (s *Store) SalvarPreferenciasEmail(ctx context.Context, p PreferenciasEmail) error {
 	agora := agoraTexto(s)
 	_, err := s.db.ExecContext(ctx, `INSERT INTO preferencias_email
-		(cliente_id, destinos, quando, anexos, xmls, automatico, pix, ativo_desde, atualizado_em)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(cliente_id, destinos, quando, anexos, xmls, automatico, pix, pagina_cliente, ativo_desde, atualizado_em)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (cliente_id) DO UPDATE SET
 			ativo_desde = CASE WHEN preferencias_email.destinos = '' AND excluded.destinos <> '' THEN excluded.ativo_desde
 			                   ELSE preferencias_email.ativo_desde END,
 			destinos = excluded.destinos, quando = excluded.quando, anexos = excluded.anexos, xmls = excluded.xmls,
-			automatico = excluded.automatico, pix = excluded.pix, atualizado_em = excluded.atualizado_em`,
-		p.ClienteID, p.Destinos, p.Quando, boolInt(p.Anexos), boolInt(p.XMLs), boolInt(p.Automatico), p.Pix, agora, agora)
+			automatico = excluded.automatico, pix = excluded.pix, pagina_cliente = excluded.pagina_cliente,
+			atualizado_em = excluded.atualizado_em`,
+		p.ClienteID, p.Destinos, p.Quando, boolInt(p.Anexos), boolInt(p.XMLs), boolInt(p.Automatico), p.Pix, boolInt(p.PaginaCliente), agora, agora)
 	return err
 }
 
 // PreferenciasDoCliente devolve as preferências (padrão se nunca salvou).
 func (s *Store) PreferenciasDoCliente(ctx context.Context, clienteID int64) (*PreferenciasEmail, error) {
 	p := &PreferenciasEmail{ClienteID: clienteID, Quando: "lote", Anexos: true}
-	var anexos, xmls, auto int
+	var anexos, xmls, auto, pagina int
 	var desde string
-	err := s.db.QueryRowContext(ctx, `SELECT destinos, quando, anexos, xmls, automatico, pix, ativo_desde
-		FROM preferencias_email WHERE cliente_id = ?`, clienteID).Scan(&p.Destinos, &p.Quando, &anexos, &xmls, &auto, &p.Pix, &desde)
+	err := s.db.QueryRowContext(ctx, `SELECT destinos, quando, anexos, xmls, automatico, pix, pagina_cliente, ativo_desde
+		FROM preferencias_email WHERE cliente_id = ?`, clienteID).Scan(&p.Destinos, &p.Quando, &anexos, &xmls, &auto, &p.Pix, &pagina, &desde)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	p.Anexos, p.XMLs, p.Automatico, p.Salvas = anexos == 1, xmls == 1, auto == 1, true
+	p.Anexos, p.XMLs, p.Automatico, p.PaginaCliente, p.Salvas = anexos == 1, xmls == 1, auto == 1, pagina == 1, true
 	p.AtivoDesde, _ = time.Parse(time.RFC3339Nano, desde)
 	return p, nil
 }
@@ -119,6 +123,7 @@ type Email struct {
 	CorpoHTML        string // vazio = só texto
 	Anexos           bool
 	XMLs             bool
+	PaginaCliente    bool // fechamento: anexa a página do cliente
 	Tentativas       int
 	ProximaTentativa time.Time
 	Mensagem         string
@@ -147,10 +152,10 @@ var ErrEmailNaoEPrevia = errors.New("o e-mail não está mais em prévia")
 func (s *Store) CriarEmail(ctx context.Context, e *Email) error {
 	agora := agoraTexto(s)
 	r, err := s.db.ExecContext(ctx, `INSERT INTO emails (chave, cliente_id, tipo, referencia, estado, teste, para, assunto, corpo,
-		corpo_html, anexos, xmls, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		corpo_html, anexos, xmls, pagina_cliente, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (chave) DO NOTHING`,
 		e.Chave, e.ClienteID, e.Tipo, e.Referencia, string(e.Estado), boolInt(e.Teste), e.Para, e.Assunto, e.Corpo,
-		e.CorpoHTML, boolInt(e.Anexos), boolInt(e.XMLs), agora, agora)
+		e.CorpoHTML, boolInt(e.Anexos), boolInt(e.XMLs), boolInt(e.PaginaCliente), agora, agora)
 	if err != nil {
 		return err
 	}
@@ -169,20 +174,20 @@ func (s *Store) ExisteEmail(ctx context.Context, chave string) (bool, error) {
 }
 
 const colunasEmail = `id, chave, cliente_id, tipo, referencia, estado, teste, para, assunto, corpo, anexos, xmls, tentativas,
-	coalesce(proxima_tentativa, ''), mensagem, criado_em, coalesce(enviado_em, ''), corpo_html`
+	coalesce(proxima_tentativa, ''), mensagem, criado_em, coalesce(enviado_em, ''), corpo_html, pagina_cliente`
 
 func lerEmail(sc interface{ Scan(...any) error }) (*Email, error) {
 	var (
 		e                        Email
 		estado, prox, cri, envio string
-		teste, anexos, xmls      int
+		teste, anexos, xmls, pag int
 	)
 	if err := sc.Scan(&e.ID, &e.Chave, &e.ClienteID, &e.Tipo, &e.Referencia, &estado, &teste, &e.Para, &e.Assunto, &e.Corpo,
-		&anexos, &xmls, &e.Tentativas, &prox, &e.Mensagem, &cri, &envio, &e.CorpoHTML); err != nil {
+		&anexos, &xmls, &e.Tentativas, &prox, &e.Mensagem, &cri, &envio, &e.CorpoHTML, &pag); err != nil {
 		return nil, err
 	}
 	e.Estado = EstadoEmail(estado)
-	e.Teste, e.Anexos, e.XMLs = teste == 1, anexos == 1, xmls == 1
+	e.Teste, e.Anexos, e.XMLs, e.PaginaCliente = teste == 1, anexos == 1, xmls == 1, pag == 1
 	e.ProximaTentativa, _ = time.Parse(time.RFC3339Nano, prox)
 	e.CriadoEm, _ = time.Parse(time.RFC3339Nano, cri)
 	e.EnviadoEm, _ = time.Parse(time.RFC3339Nano, envio)
