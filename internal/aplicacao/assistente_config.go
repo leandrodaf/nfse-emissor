@@ -77,25 +77,25 @@ type clienteGuia struct {
 }
 
 type entradaAbrir struct {
-	Destino   string `json:"destino" jsonschema:"certificado | cadastro | tributacao | servicos | honorario | emails_cliente | lancar | revisao | resultado (estes pedem cliente_id) · email | backup | google | senha_mestra | ambiente | assistente | honorarios | clientes"`
+	Destino   string `json:"destino" jsonschema:"com cliente_id: certificado|cadastro|tributacao|servicos|honorario|emails_cliente|lancar|revisao|resultado · sem: email|backup|google|senha_mestra|ambiente|assistente|honorarios|clientes"`
 	ClienteID int64  `json:"cliente_id,omitempty"`
-	Motivo    string `json:"motivo" jsonschema:"o que a contadora deve fazer lá, em uma frase (aparece no Notefy)"`
+	Motivo    string `json:"motivo" jsonschema:"o que ela deve fazer lá, numa frase (aparece no Notefy)"`
 }
 
 type entradaSimular struct {
 	Plano planoIA `json:"plano"`
-	Notas int     `json:"notas" jsonschema:"quantas notas no mês"`
+	Notas int     `json:"notas" jsonschema:"notas no mês"`
 }
 
 type planoIA struct {
-	Vigencia         string `json:"vigencia,omitempty" jsonschema:"mês em que começa a valer, AAAA-MM"`
-	ValorAte         string `json:"valor_por_nota,omitempty" jsonschema:"R$ por nota na primeira faixa (ou em todas, sem limite)"`
-	Limite           string `json:"limite_faixa,omitempty" jsonschema:"até quantas notas vale a primeira faixa; 0 = uma faixa só"`
+	Vigencia         string `json:"vigencia,omitempty" jsonschema:"início, AAAA-MM"`
+	ValorAte         string `json:"valor_por_nota,omitempty" jsonschema:"R$ por nota na 1ª faixa (ou em todas)"`
+	Limite           string `json:"limite_faixa,omitempty" jsonschema:"notas da 1ª faixa; 0 = faixa única"`
 	ValorAcima       string `json:"valor_acima,omitempty" jsonschema:"R$ por nota acima do limite"`
-	Mensalidade      string `json:"mensalidade,omitempty" jsonschema:"valor fixo por mês"`
-	Minimo           string `json:"minimo,omitempty" jsonschema:"valor mínimo do mês"`
+	Mensalidade      string `json:"mensalidade,omitempty" jsonschema:"fixo por mês"`
+	Minimo           string `json:"minimo,omitempty" jsonschema:"mínimo do mês"`
 	CanceladasContam bool   `json:"canceladas_contam,omitempty"`
-	UsaPadrao        bool   `json:"usa_padrao_do_escritorio,omitempty" jsonschema:"o cliente segue o plano padrão do escritório"`
+	UsaPadrao        bool   `json:"usa_padrao_do_escritorio,omitempty"`
 }
 
 func (p planoIA) form() PlanoForm {
@@ -108,7 +108,7 @@ func (s *servidorMCP) registrarGuia() {
 	leitura := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: bool_(false)}
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "guia_configuracao", Title: "O que falta configurar", Annotations: leitura,
-		Description: "Lista o que falta para o escritório e cada cliente estarem prontos (conta de e-mail, backup, certificado, serviços, honorário, resumos por e-mail) e o próximo passo de cada um. Use para conduzir a configuração."},
+		Description: "O que falta configurar no escritório e em cada cliente, com o próximo passo. Conduza a contadora um passo de cada vez."},
 		func(_ context.Context, req *mcp.CallToolRequest, _ semEntrada) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConsultar, false); err != nil {
 				return nil, nil, err
@@ -122,7 +122,7 @@ func (s *servidorMCP) registrarGuia() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "ver_cliente", Title: "Ver cadastro do cliente", Annotations: leitura,
-		Description: "Cadastro completo do cliente: dados, tributação, certificado, serviços (com códigos fiscais), plano de honorário e preferências de e-mail."},
+		Description: "Cadastro completo do cliente: dados, tributação, certificado, serviços, honorário e e-mails."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConsultar, false); err != nil {
 				return nil, nil, err
@@ -136,7 +136,7 @@ func (s *servidorMCP) registrarGuia() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "abrir_no_notefy", Title: "Abrir uma tela no Notefy", Annotations: &mcp.ToolAnnotations{OpenWorldHint: bool_(false), IdempotentHint: true},
-		Description: "Traz o Notefy para a frente já na tela certa, com um aviso do que fazer. Use para tudo que pede senha ou arquivo (importar certificado, conta de e-mail, backup, Google) e quando a contadora quiser ver algo no app."},
+		Description: "Abre o Notefy na tela certa com um aviso do que fazer. Use para tudo que pede senha ou arquivo (certificado, e-mail, backup, Google) ou quando a contadora quiser ver algo no app."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaAbrir) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConsultar, false); err != nil {
 				return nil, nil, err
@@ -161,7 +161,7 @@ func (s *servidorMCP) registrarGuia() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "simular_plano", Title: "Simular honorário", Annotations: leitura,
-		Description: "Calcula quanto um plano de honorário cobraria num mês com N notas, sem gravar nada."},
+		Description: "Calcula o honorário de um plano num mês com N notas, sem gravar."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaSimular) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConsultar, false); err != nil {
 				return nil, nil, err
@@ -305,30 +305,30 @@ func nomeCampoConfig(k string) string {
 // ---------- Configuração (nível configurar) ----------
 
 type entradaCliente2 struct {
-	ClienteID            int64   `json:"cliente_id,omitempty" jsonschema:"0 ou vazio = cliente novo"`
+	ClienteID            int64   `json:"cliente_id,omitempty" jsonschema:"0 = cliente novo"`
 	CNPJ                 *string `json:"cnpj,omitempty"`
 	RazaoSocial          *string `json:"razao_social,omitempty"`
 	InscricaoMunicipal   *string `json:"inscricao_municipal,omitempty"`
-	Email                *string `json:"email,omitempty" jsonschema:"e-mail do dono da empresa"`
+	Email                *string `json:"email,omitempty" jsonschema:"do dono da empresa"`
 	Telefone             *string `json:"telefone,omitempty"`
-	Municipio            *string `json:"municipio,omitempty" jsonschema:"código IBGE do município (7 dígitos); vazio = o padrão do app"`
+	Municipio            *string `json:"municipio,omitempty" jsonschema:"código IBGE (7 dígitos); vazio = padrão do app"`
 	Regime               *string `json:"regime,omitempty" jsonschema:"mei | meepp"`
 	Apuracao             *string `json:"apuracao,omitempty" jsonschema:"só ME/EPP: 1 tudo pelo Simples · 2 federais pelo Simples, ISS por fora · 3 federais e ISS por fora"`
-	PercentualTributosSN *string `json:"percentual_tributos_sn,omitempty" jsonschema:"só ME/EPP: % aproximado dos tributos do Simples"`
+	PercentualTributosSN *string `json:"percentual_tributos_sn,omitempty" jsonschema:"só ME/EPP: % aproximado"`
 	Serie                *string `json:"serie,omitempty"`
-	ProximoNumero        *string `json:"proximo_numero,omitempty" jsonschema:"próximo número da DPS (só se ela já emitia em outro sistema)"`
+	ProximoNumero        *string `json:"proximo_numero,omitempty" jsonschema:"próximo nº da DPS (só se já emitia em outro sistema)"`
 }
 
 type entradaServico struct {
 	ClienteID                int64   `json:"cliente_id"`
-	ServicoID                int64   `json:"servico_id,omitempty" jsonschema:"0 = serviço novo"`
-	Apelido                  *string `json:"apelido,omitempty" jsonschema:"nome curto usado no dia a dia (ex.: Corte)"`
-	CodigoTributacaoNacional *string `json:"codigo_tributacao_nacional,omitempty" jsonschema:"6 dígitos (cTribNac)"`
+	ServicoID                int64   `json:"servico_id,omitempty" jsonschema:"0 = novo"`
+	Apelido                  *string `json:"apelido,omitempty" jsonschema:"nome curto (ex.: Corte)"`
+	CodigoTributacaoNacional *string `json:"codigo_tributacao_nacional,omitempty" jsonschema:"6 dígitos"`
 	CodigoNBS                *string `json:"codigo_nbs,omitempty" jsonschema:"9 dígitos"`
-	Descricao                *string `json:"descricao,omitempty" jsonschema:"descrição padrão que vai na nota"`
+	Descricao                *string `json:"descricao,omitempty" jsonschema:"padrão da nota"`
 	ValorPadrao              *string `json:"valor_padrao,omitempty" jsonschema:"R$, ex.: 85,00"`
-	Padrao                   *bool   `json:"padrao,omitempty" jsonschema:"serviço usado quando a nota não diz qual"`
-	CIndOp                   *string `json:"c_ind_op,omitempty" jsonschema:"IBS/CBS: indicador de operação (os três juntos ou nenhum)"`
+	Padrao                   *bool   `json:"padrao,omitempty" jsonschema:"usado quando a nota não diz qual"`
+	CIndOp                   *string `json:"c_ind_op,omitempty" jsonschema:"IBS/CBS: com cst e c_class_trib, os três ou nenhum"`
 	CST                      *string `json:"cst,omitempty"`
 	CClassTrib               *string `json:"c_class_trib,omitempty"`
 }
@@ -340,34 +340,34 @@ type entradaRemoverServico struct {
 }
 
 type entradaPlano struct {
-	ClienteID int64   `json:"cliente_id" jsonschema:"0 = plano padrão do escritório"`
+	ClienteID int64   `json:"cliente_id" jsonschema:"0 = padrão do escritório"`
 	Plano     planoIA `json:"plano"`
 }
 
 type entradaPreferencias struct {
 	ClienteID  int64   `json:"cliente_id"`
-	Destinos   *string `json:"destinos,omitempty" jsonschema:"e-mails do dono da empresa, separados por vírgula"`
-	Quando     *string `json:"quando,omitempty" jsonschema:"lote (a cada lote) | diario (uma vez por dia) | fechamento (só no fechamento do mês)"`
+	Destinos   *string `json:"destinos,omitempty" jsonschema:"e-mails separados por vírgula"`
+	Quando     *string `json:"quando,omitempty" jsonschema:"lote | diario | fechamento (do mês)"`
 	Anexos     *bool   `json:"anexos_pdf,omitempty"`
 	XMLs       *bool   `json:"xmls,omitempty"`
-	Automatico *bool   `json:"automatico,omitempty" jsonschema:"envia sem a contadora conferir antes"`
-	Pix        *string `json:"pix,omitempty" jsonschema:"chave Pix do escritório para o honorário"`
+	Automatico *bool   `json:"automatico,omitempty" jsonschema:"envia sem a contadora conferir"`
+	Pix        *string `json:"pix,omitempty" jsonschema:"chave Pix do escritório"`
 }
 
 type entradaModelo struct {
 	Tipo    string `json:"tipo" jsonschema:"lote | diario | fechamento"`
-	Assunto string `json:"assunto" jsonschema:"vazio junto com corpo vazio = volta ao modelo de fábrica"`
-	Corpo   string `json:"corpo" jsonschema:"texto com campos como {cliente}, {mes}, {total}"`
+	Assunto string `json:"assunto" jsonschema:"assunto e corpo vazios = modelo de fábrica"`
+	Corpo   string `json:"corpo" jsonschema:"com campos como {cliente}, {mes}, {total}"`
 }
 
 type entradaTestarConexao struct {
-	ClienteID int64  `json:"cliente_id" jsonschema:"id do cliente (prestador), de listar_clientes"`
-	Ambiente  string `json:"ambiente,omitempty" jsonschema:"vazio = o ambiente atual do cliente · producao · testes. Só consulta, não troca o ambiente do cliente nem emite"`
+	ClienteID int64  `json:"cliente_id" jsonschema:"de listar_clientes"`
+	Ambiente  string `json:"ambiente,omitempty" jsonschema:"vazio = o atual · producao · testes (não troca nem emite)"`
 }
 
 type entradaAmbiente struct {
 	ClienteID int64 `json:"cliente_id"`
-	Producao  bool  `json:"producao" jsonschema:"true = passar para produção; false = voltar para testes"`
+	Producao  bool  `json:"producao" jsonschema:"true = produção; false = testes"`
 }
 
 func set(dst *string, v *string) {
@@ -381,7 +381,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 	escrita := &mcp.ToolAnnotations{OpenWorldHint: bool_(false), DestructiveHint: bool_(false), IdempotentHint: true}
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "salvar_cliente", Title: "Cadastrar ou editar cliente", Annotations: escrita,
-		Description: "Cria um cliente (prestador) ou altera só os campos informados. Mostre antes à contadora o que vai gravar. Certificado não entra aqui: use abrir_no_notefy destino=certificado."},
+		Description: "Cria um cliente (prestador) ou altera só os campos informados. Mostre antes o que vai gravar. Certificado: abrir_no_notefy destino=certificado."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente2) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
@@ -424,7 +424,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "salvar_servico", Title: "Cadastrar ou editar serviço", Annotations: escrita,
-		Description: "Cria um serviço do cliente ou altera só os campos informados. Códigos fiscais: sugira, explique de onde tirou e só salve depois do ok da contadora."},
+		Description: "Cria um serviço do cliente ou altera só os campos informados. Códigos fiscais: sugira, diga a fonte e só salve com o ok da contadora."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaServico) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
@@ -469,7 +469,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "remover_servico", Title: "Remover serviço", Annotations: &mcp.ToolAnnotations{OpenWorldHint: bool_(false), DestructiveHint: bool_(true)},
-		Description: "Apaga um serviço do cadastro do cliente (as notas já emitidas não mudam). Peça antes a concordância da contadora."},
+		Description: "Apaga um serviço do cliente (notas emitidas não mudam). Peça antes o ok da contadora."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaRemoverServico) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
@@ -486,7 +486,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "salvar_plano_honorario", Title: "Salvar plano de honorário", Annotations: escrita,
-		Description: "Grava o plano de honorário de um cliente (ou o padrão do escritório com cliente_id=0) a partir de uma vigência AAAA-MM. Simule antes com simular_plano e mostre o resultado."},
+		Description: "Grava o plano de honorário do cliente (cliente_id=0: padrão do escritório) a partir da vigência. Antes, simule com simular_plano e mostre."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaPlano) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
@@ -511,7 +511,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "salvar_preferencias_email", Title: "Resumos por e-mail do cliente", Annotations: escrita,
-		Description: "Configura para quem e quando o Notefy manda o resumo das notas e do honorário ao dono da empresa (só os campos informados mudam)."},
+		Description: "Para quem e quando sai o resumo de notas e honorário ao dono da empresa (só os campos informados mudam)."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaPreferencias) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
@@ -549,7 +549,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "salvar_modelo_email", Title: "Modelo de e-mail", Annotations: escrita,
-		Description: "Muda o texto de um tipo de e-mail ao dono da empresa (lote, diario, fechamento). Campos entre chaves são preenchidos pelo Notefy; o app recusa campos desconhecidos."},
+		Description: "Muda o texto de um tipo de e-mail ao dono da empresa. Campos entre chaves são preenchidos pelo Notefy; desconhecidos são recusados."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaModelo) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
@@ -569,7 +569,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "testar_conexao", Title: "Testar conexão com o governo", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: bool_(true)},
-		Description: "Conecta no ambiente do cliente com o certificado dele e consulta o convênio do município. Não emite nada. Use depois que a contadora importar o certificado. Com ambiente=producao testa a produção sem trocar o ambiente do cliente (útil quando a produção restrita do município está fora do ar)."},
+		Description: "Testa a conexão com o governo usando o certificado do cliente (não emite). Use depois de importar o certificado. ambiente=producao testa a produção sem trocar o cliente (útil com a produção restrita fora do ar)."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaTestarConexao) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err
@@ -590,7 +590,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "mudar_ambiente", Title: "Trocar ambiente (testes ↔ produção)", Annotations: &mcp.ToolAnnotations{OpenWorldHint: bool_(false), DestructiveHint: bool_(true)},
-		Description: "Pede para passar o cliente para PRODUÇÃO (notas com valor fiscal) ou voltar para testes. Sempre abre uma janela de confirmação no Notefy; a contadora decide lá."},
+		Description: "Pede para passar o cliente para PRODUÇÃO (notas valem de verdade) ou voltar para testes. A contadora sempre decide numa janela do Notefy."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in entradaAmbiente) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConfigurar, true); err != nil {
 				return nil, nil, err

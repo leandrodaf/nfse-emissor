@@ -1,4 +1,4 @@
-// Package documento valida e normaliza CPF e CNPJ.
+// Package documento valida, normaliza e mascara CPF e CNPJ (e mascara e-mail).
 //
 // O CNPJ já aceita o formato alfanumérico (IN RFB 2.229/2024), que o esquema
 // XSD da produção restrita (v1.01-20261020) passou a aceitar: 12 posições
