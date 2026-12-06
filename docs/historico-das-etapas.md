@@ -179,4 +179,12 @@ Em desenvolvimento.
   "Substituída" (PDF com a marca SUBSTITUÍDA) e sai do faturamento, do limite
   anual e dos honorários. Uma substituta por nota; não substitui nota
   cancelada nem com cancelamento em andamento.
+- Estimativa do DAS: MEI pelo valor fixo do ano (5% do salário mínimo mais
+  R$ 5,00 de ISS) e ME/EPP pela alíquota efetiva dos Anexos III ou V, com o
+  RBT12 das notas de produção emitidas pelo app (sem canceladas nem
+  substituídas; início de atividade proporcional). Anexo do Simples no cadastro
+  do cliente, cartão "DAS estimado" no Histórico (cliente e mês filtrados) com
+  o cálculo passo a passo, campo {das} no e-mail de fechamento e ferramenta
+  estimativa_das no assistente. Sempre marcada como estimativa (o valor
+  oficial é o do PGDAS-D/PGMEI).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
