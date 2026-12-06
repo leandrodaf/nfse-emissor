@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.9.0 — 2026-12-06
+
+### Outros
+- Versão 1.9.0 (2e0f468)
+- Histórico das etapas: MCP enxuto e seguro (etapa 38) (482f5c1)
+- MCP enxuto e seguro: instruções 46% menores sem perder regras, descrições curtas, listas com limite, campos vazios omitidos, sem cópia duplicada da resposta, CPF e e-mail mascarados nos relatórios e orçamento de tamanho medido em teste (63b3d75)
+- Histórico das etapas: estimativa do DAS (etapa 37) (e252aba)
+- Migração do anexo do Simples renumerada para 0022 (a 0020 e a 0021 já estão na main) (ac1c344)
+- Estimativa do DAS: MEI (valor fixo do ano) e Simples (Anexos III e V, RBT12 das notas de produção), no Histórico, no e-mail de fechamento ({das}) e no assistente; anexo do Simples no cadastro (migração 0020) (99e25d7)
+- Governo falso: LimparRoteiro e DefinirRoteiroEventos com trava; os testes não mexem mais no roteiro sem o mutex (corrida com a fila) (9090c5c)
+- Teste: TestCompetenciaNoTopo calcula as datas a partir de hoje (a data fixa quebrou quando o certificado de teste passou a começar depois dela) (1b11195)
+
+
 ## v1.8.2 — 2026-12-05
 
 ### Outros
