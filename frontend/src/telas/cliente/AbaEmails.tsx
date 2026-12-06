@@ -98,6 +98,10 @@ export function AbaEmails({ clienteID }: { clienteID: number }) {
           <label className="flex items-center gap-2">
             <Checkbox checked={form.xmls} disabled={!form.anexos} onCheckedChange={(v) => mudar('xmls', v === true)} /> Incluir os XMLs
           </label>
+          <label className="flex items-center gap-2" title="Arquivo com as notas do ano, para o dono abrir no celular">
+            <Checkbox checked={form.paginaCliente} disabled={!form.anexos} onCheckedChange={(v) => mudar('paginaCliente', v === true)} /> Página do
+            cliente no fechamento
+          </label>
           <label className="flex items-center gap-2">
             <Checkbox checked={form.automatico} onCheckedChange={(v) => mudar('automatico', v === true)} /> Enviar sem conferir a prévia
           </label>

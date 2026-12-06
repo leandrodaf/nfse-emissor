@@ -97,6 +97,9 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	// Exportação para a contabilidade (só lê).
 	"ExportacaoContabil":        acesso.Ver,
 	"ExportarParaContabilidade": acesso.Ver,
+	// Página do cliente (HTML com as notas do ano; só lê).
+	"OpcoesPaginaDoCliente": acesso.Ver,
+	"PaginaDoCliente":       acesso.Ver,
 
 	// Lançar.
 	"SalvarNota":          acesso.Lancar,

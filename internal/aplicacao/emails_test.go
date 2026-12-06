@@ -194,8 +194,11 @@ func TestResumosParaODono(t *testing.T) {
 	}
 
 	// Fechamento do mês: e-mail com o honorário e a chave Pix.
-	if r := c.app.SalvarPreferenciasEmail(id, PreferenciasForm{Destinos: "dono@salao.com", Quando: "fechamento", Anexos: true, Automatico: false, Pix: "11.222.333/0001-81"}); !r.OK {
+	if r := c.app.SalvarPreferenciasEmail(id, PreferenciasForm{Destinos: "dono@salao.com", Quando: "fechamento", Anexos: true, Automatico: false, Pix: "11.222.333/0001-81", PaginaCliente: true}); !r.OK {
 		t.Fatal(r)
+	}
+	if te, _ := c.app.EmailsDoCliente(id); !te.Form.PaginaCliente {
+		t.Fatalf("preferência da página do cliente: %+v", te.Form)
 	}
 	mes := time.Now().In(dps.FusoBrasilia).Format("2006-01")
 	if r := c.app.SalvarPlano(id, PlanoForm{Vigencia: mes, ValorAte: "5,00", Limite: "30", ValorAcima: "3,00", CanceladasContam: true}); !r.OK {
@@ -208,7 +211,7 @@ func TestResumosParaODono(t *testing.T) {
 	l = esperarEmails(t, c, id, func(l []LinhaEmail) bool { return l[0].Tipo == "Fechamento do mês" })
 	d, _ = c.app.VerEmail(l[0].ID)
 	if d.Estado != "previa" || !strings.HasPrefix(d.Assunto, "Fechamento ") || !strings.Contains(d.Corpo, "Honorário: R$ 10,00") ||
-		!strings.Contains(d.Corpo, "Chave Pix para pagamento: 11.222.333/0001-81") || len(d.Anexos) != 2 ||
+		!strings.Contains(d.Corpo, "Chave Pix para pagamento: 11.222.333/0001-81") || len(d.Anexos) != 3 ||
 		!strings.Contains(d.Corpo, "DAS do MEI: R$ ") {
 		t.Fatalf("fechamento: %+v", d)
 	}
@@ -217,8 +220,13 @@ func TestResumosParaODono(t *testing.T) {
 	}
 	esperarEmails(t, c, id, func(l []LinhaEmail) bool { return l[0].Estado == "enviado" })
 	ultima := cx.mensagens()[len(cx.mensagens())-1]
-	if len(ultima.Anexos) != 2 || !bytes.HasPrefix(ultima.Anexos[0].Dados, []byte("%PDF-")) {
+	if len(ultima.Anexos) != 3 || !bytes.HasPrefix(ultima.Anexos[0].Dados, []byte("%PDF-")) {
 		t.Fatalf("anexos do fechamento: %+v", ultima.Anexos)
+	}
+	// A página do cliente vai junto (pedida nas preferências), com o ano do fechamento.
+	if pag := ultima.Anexos[2]; pag.Tipo != "text/html" || !strings.HasSuffix(pag.Nome, mes[:4]+".html") ||
+		!strings.Contains(string(pag.Dados), "Notas fiscais de serviço de "+mes[:4]) || !strings.Contains(string(pag.Dados), "Escritório da Ana") {
+		t.Fatalf("página do cliente no fechamento: %s %s", pag.Nome, pag.Tipo)
 	}
 	_ = errors.New
 }

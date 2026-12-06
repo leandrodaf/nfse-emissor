@@ -345,13 +345,14 @@ type entradaPlano struct {
 }
 
 type entradaPreferencias struct {
-	ClienteID  int64   `json:"cliente_id"`
-	Destinos   *string `json:"destinos,omitempty" jsonschema:"e-mails separados por vírgula"`
-	Quando     *string `json:"quando,omitempty" jsonschema:"lote | diario | fechamento (do mês)"`
-	Anexos     *bool   `json:"anexos_pdf,omitempty"`
-	XMLs       *bool   `json:"xmls,omitempty"`
-	Automatico *bool   `json:"automatico,omitempty" jsonschema:"envia sem a contadora conferir"`
-	Pix        *string `json:"pix,omitempty" jsonschema:"chave Pix do escritório"`
+	ClienteID     int64   `json:"cliente_id"`
+	Destinos      *string `json:"destinos,omitempty" jsonschema:"e-mails separados por vírgula"`
+	Quando        *string `json:"quando,omitempty" jsonschema:"lote | diario | fechamento (do mês)"`
+	Anexos        *bool   `json:"anexos_pdf,omitempty"`
+	XMLs          *bool   `json:"xmls,omitempty"`
+	Automatico    *bool   `json:"automatico,omitempty" jsonschema:"envia sem a contadora conferir"`
+	Pix           *string `json:"pix,omitempty" jsonschema:"chave Pix do escritório"`
+	PaginaCliente *bool   `json:"pagina_cliente,omitempty" jsonschema:"anexa ao fechamento a página do cliente (HTML com as notas do ano)"`
 }
 
 type entradaModelo struct {
@@ -527,7 +528,7 @@ func (s *servidorMCP) registrarConfiguracao() {
 			set(&f.Destinos, in.Destinos)
 			set(&f.Quando, in.Quando)
 			set(&f.Pix, in.Pix)
-			for dst, v := range map[*bool]*bool{&f.Anexos: in.Anexos, &f.XMLs: in.XMLs, &f.Automatico: in.Automatico} {
+			for dst, v := range map[*bool]*bool{&f.Anexos: in.Anexos, &f.XMLs: in.XMLs, &f.Automatico: in.Automatico, &f.PaginaCliente: in.PaginaCliente} {
 				if v != nil {
 					*dst = *v
 				}

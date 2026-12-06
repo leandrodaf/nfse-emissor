@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>{{.Empresa}} · {{.Titulo}}</title>
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:#f4f5f7;color:#1f2933;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.pagina{max-width:760px;margin:0 auto;padding:16px}
+.teste{background:#fff4e5;color:#8a4b00;border:1px solid #f5c98b;border-radius:8px;padding:10px 14px;margin-bottom:12px;font-weight:700;text-align:center;letter-spacing:.02em}
+header{padding:4px 2px 12px}
+h1{font-size:22px;line-height:1.25;margin:0;color:#111827;overflow-wrap:anywhere}
+h2{font-size:17px;margin:0 0 10px;color:#111827}
+.sub{color:#52606d;font-size:14px;margin-top:2px}
+.cnpj{white-space:nowrap}
+.cartao{background:#fff;border:1px solid #e4e7eb;border-radius:10px;padding:16px;margin-bottom:12px}
+.total{font-size:28px;font-weight:700;color:#0b6e4f;font-variant-numeric:tabular-nums;line-height:1.2}
+.rotulo{font-size:13px;color:#52606d}
+.fora{margin-top:6px;font-size:14px;color:#7b8794}
+.limite{margin-top:14px}
+.barra{height:12px;background:#e4e7eb;border-radius:6px;overflow:hidden;margin:6px 0 4px}
+.barra span{display:block;height:100%;background:#0b6e4f;border-radius:6px}
+.alerta .barra span{background:#c27c0e}
+.acima .barra span{background:#b42318}
+.das{margin-top:14px;padding:10px 12px;background:#f0f7f4;border-radius:8px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;font-weight:600;color:#52606d;text-transform:uppercase;letter-spacing:.03em;padding:6px 8px;border-bottom:2px solid #e4e7eb}
+td{padding:8px;border-bottom:1px solid #eef0f3}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vazio td{color:#9aa5b1}
+ol.notas{list-style:none;margin:0;padding:0}
+ol.notas li{padding:12px 0;border-bottom:1px solid #eef0f3}
+ol.notas li:last-child{border-bottom:0}
+.linha{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.quem{font-weight:600;overflow-wrap:anywhere}
+.valor{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cancelada .valor,.substituida .valor{text-decoration:line-through;color:#7b8794}
+.detalhe{font-size:13px;color:#52606d;margin-top:2px}
+.selo{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:4px}
+.valida .selo{background:#e3f4ec;color:#0b6e4f}
+.cancelada .selo{background:#fde8e8;color:#b42318}
+.substituida .selo{background:#eceff3;color:#52606d}
+.obs{font-size:13px;color:#7b8794;margin-top:2px}
+a{color:#0b5cad}
+.conferir{display:inline-block;margin-top:6px;font-size:14px;padding:6px 0}
+.chave{display:none;font-size:11px;color:#52606d;word-break:break-all;font-family:ui-monospace,Menlo,Consolas,monospace}
+ol.passos{margin:0 0 10px;padding-left:22px}
+ol.passos li{margin-bottom:6px}
+.aviso{font-size:13px;color:#52606d;padding:4px 2px 24px}
+@media (max-width:480px){.pagina{padding:12px}h1{font-size:20px}.total{font-size:24px}.cartao{padding:14px}}
+@media print{
+  body{background:#fff;font-size:12px}
+  .pagina{max-width:none;padding:0}
+  .cartao{border:0;border-bottom:1px solid #ccc;border-radius:0;padding:10px 0;break-inside:avoid}
+  ol.notas li{break-inside:avoid}
+  .conferir{display:none}
+  .chave{display:block}
+  .teste{border:2px solid #000;color:#000;background:#fff}
+  a{color:#000;text-decoration:none}
+}
+</style>
+</head>
+<body>
+<div class="pagina">
+{{if .Teste}}<div class="teste">SEM VALOR FISCAL — teste</div>{{end}}
+<header>
+<h1>{{.Empresa}}</h1>
+<div class="sub">{{.Titulo}}{{if .CNPJ}} · CNPJ <span class="cnpj">{{.CNPJ}}</span>{{end}}</div>
+<div class="sub">Atualizada em {{.GeradaEm}}{{if .Escritorio}} · Preparada por {{.Escritorio}}{{end}}</div>
+</header>
+
+<section class="cartao" id="resumo">
+<h2>Resumo de {{.Ano}}</h2>
+<div class="rotulo">Total emitido no ano</div>
+<div class="total">{{.Total}}</div>
+<div class="rotulo">{{.Quantidade}}</div>
+{{if .ForaDoTotal}}<div class="fora">{{.ForaDoTotal}}</div>{{end}}
+{{if .ComLimite}}<div class="limite{{if .AcimaLimite}} acima{{else if .Alerta}} alerta{{end}}">
+<div class="rotulo">Uso do limite anual de {{.Limite}}</div>
+<div class="barra" role="img" aria-label="{{.Percentual}}% do limite"><span style="width:{{.Largura}}%"></span></div>
+<div class="rotulo">{{if .AcimaLimite}}Passou do limite: {{.Percentual}}% usado{{else}}{{.Percentual}}% usado{{end}}</div>
+</div>{{end}}
+{{if .DAS}}<div class="das">{{.DAS}}</div>{{end}}
+</section>
+
+<section class="cartao" id="meses">
+<h2>Mês a mês</h2>
+{{if .Meses}}<table>
+<thead><tr><th>Mês do serviço</th><th class="num">Notas</th><th class="num">Total</th></tr></thead>
+<tbody>
+{{range .Meses}}<tr{{if eq .Quantidade 0}} class="vazio"{{end}}><td>{{.Nome}}</td><td class="num">{{.Quantidade}}</td><td class="num">{{.Total}}</td></tr>
+{{end}}</tbody>
+<tfoot><tr><td><strong>Total</strong></td><td class="num"></td><td class="num"><strong>{{.Total}}</strong></td></tr></tfoot>
+</table>
+<p class="rotulo">Canceladas e substituídas não entram nos totais.</p>
+{{else}}<p class="rotulo">Nenhuma nota neste ano.</p>{{end}}
+</section>
+
+<section class="cartao" id="notas">
+<h2>Notas emitidas</h2>
+{{if .Notas}}<ol class="notas">
+{{range .Notas}}<li class="{{.Classe}}">
+<div class="linha"><span class="quem">{{.Tomador}}</span><span class="valor">{{.Valor}}</span></div>
+<div class="detalhe">Nº {{.Numero}} · serviço em {{.DataServico}} · emitida em {{.EmitidaEm}} <span class="selo">{{.Situacao}}</span></div>
+{{if .Observacao}}<div class="obs">{{.Observacao}}</div>{{end}}
+{{if .Link}}<a class="conferir" href="{{.Link}}" target="_blank" rel="noopener noreferrer">Conferir no portal nacional</a>
+<div class="chave">Chave de acesso: {{.Chave}}</div>{{end}}
+</li>
+{{end}}</ol>
+{{else}}<p class="rotulo">Nenhuma nota neste ano.</p>{{end}}
+</section>
+
+<section class="cartao" id="portal">
+<h2>Como ver suas notas no portal oficial</h2>
+<ol class="passos">
+<li>Abra <a href="{{.Portal}}" target="_blank" rel="noopener noreferrer">www.nfse.gov.br</a> e entre no Emissor Nacional com a conta gov.br da empresa.</li>
+<li>Abra a lista de notas emitidas e escolha o período.</li>
+<li>Toque numa nota para ver os detalhes ou baixar o PDF e o XML.</li>
+</ol>
+<p class="rotulo">É o acesso oficial e sempre atualizado: lá estão todas as notas da empresa, inclusive as emitidas depois desta página.</p>
+</section>
+
+<p class="aviso">Página gerada pelo escritório em {{.GeradaEm}}; notas emitidas depois disso não aparecem.</p>
+</div>
+</body>
+</html>
