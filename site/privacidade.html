@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Política de privacidade · Notefy</title>
+  <meta name="description" content="Como o Notefy trata os seus dados: tudo fica no seu computador; o Google é usado só para enviar e-mails e guardar o backup cifrado." />
+  <link rel="canonical" href="https://leandrodaf.github.io/nfse-emissor/privacidade.html" />
+  <link rel="icon" type="image/png" href="img/favicon.png" />
+  <link rel="stylesheet" href="estilo.css" />
+  <style>
+    .texto { max-width: 72ch; margin: 0 auto; padding: 48px 20px 64px; line-height: 1.65; }
+    .texto h1 { margin-bottom: 8px; }
+    .texto h2 { margin-top: 36px; }
+    .texto ul { padding-left: 1.2em; }
+    .texto li { margin: 6px 0; }
+    .texto .data { opacity: .75; }
+  </style>
+</head>
+<body>
+  <main class="texto">
+    <p><a href="./">← Notefy</a></p>
+    <h1>Política de privacidade</h1>
+    <p class="data">Vale a partir de 6 de dezembro de 2026.</p>
+
+    <p>O Notefy é um aplicativo de computador, de código aberto, para emitir NFS-e pelo Sistema Nacional. Esta página explica, em português claro, quais dados ele usa, onde eles ficam e o que ele faz com a sua conta Google, quando você a conecta.</p>
+
+    <h2>1. Onde os dados ficam</h2>
+    <ul>
+      <li>Tudo o que você cadastra (clientes, serviços, notas, honorários, e-mails preparados) fica <strong>no seu computador</strong>, num banco de dados local. O Notefy não tem servidor e não recebe nenhuma cópia desses dados.</li>
+      <li>Os certificados digitais e as senhas ficam cifrados (AES-256) num cofre protegido pela sua senha mestra.</li>
+      <li>O Notefy não usa cookies, rastreamento, propaganda nem coleta de estatísticas de uso.</li>
+    </ul>
+
+    <h2>2. Para onde os dados vão</h2>
+    <ul>
+      <li><strong>Sistema Nacional da NFS-e (governo):</strong> ao emitir, cancelar ou consultar notas, o app envia ao governo o que a nota exige (prestador, tomador, serviço e valores), assinado com o certificado do cliente.</li>
+      <li><strong>Google, se você conectar a sua conta:</strong> veja o item 3.</li>
+      <li><strong>GitHub:</strong> o app consulta a página pública de versões para avisar quando sai uma versão nova. Nenhum dado seu é enviado.</li>
+      <li>Nada é vendido nem repassado a terceiros.</li>
+    </ul>
+
+    <h2>3. O que o Notefy faz com a sua conta Google</h2>
+    <p>Conectar o Google é opcional. Quando você conecta, o app pede só estas permissões:</p>
+    <ul>
+      <li><strong>Seu endereço de e-mail</strong> (<code>openid</code>, <code>email</code>): para mostrar qual conta está conectada.</li>
+      <li><strong>Enviar e-mails em seu nome</strong> (<code>gmail.send</code>): para mandar as notas e os resumos que <em>você</em> preparou no app aos seus clientes. O app não lê, não apaga e não lista os e-mails da sua caixa.</li>
+      <li><strong>Arquivos criados pelo próprio app no Google Drive</strong> (<code>drive.file</code>): para guardar a cópia de segurança. O app só enxerga os arquivos que ele mesmo criou; o resto do seu Drive fica fora do alcance dele. A cópia vai cifrada (AES-GCM, com chave derivada da sua senha de backup por Argon2id): nem o Google nem ninguém sem essa senha consegue abri-la.</li>
+    </ul>
+    <p>A autorização (token) fica cifrada no cofre do seu computador. Você pode desconectar a qualquer momento em Configurações do Notefy ou em <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+    <p><strong>Uso limitado:</strong> o uso e a transferência, para qualquer outro aplicativo, das informações recebidas das APIs do Google seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado. Os dados do Google são usados só para as funções acima, não são usados para propaganda, não são vendidos e não são lidos por pessoas, exceto quando você pedir ajuda e mostrar algo por conta própria, ou quando a lei exigir.</p>
+
+    <h2>4. Assistente de IA (opcional)</h2>
+    <p>Se você ligar o assistente, um app de IA instalado no seu computador (como o Claude) pode consultar e lançar notas pelo Notefy, só no nível que você liberar. A conexão é local, protegida por uma chave, e cada emissão precisa da sua confirmação. O que o app de IA faz com o que você conversa com ele segue a política de privacidade dele.</p>
+
+    <h2>5. Por quanto tempo</h2>
+    <p>Os dados ficam no seu computador enquanto você quiser. Apagar o app e a pasta de dados apaga tudo. As cópias de segurança no seu Drive ficam lá até você apagá-las.</p>
+
+    <h2>6. Seus direitos (LGPD)</h2>
+    <p>Como os dados ficam com você, é você quem os controla: corrige os cadastros e exporta notas, planilhas e XMLs pelo próprio app, e apaga tudo removendo o app e a pasta de dados dele. As notas fiscais já emitidas continuam registradas no Sistema Nacional da NFS-e, como a lei exige. Dúvidas sobre esta política: abra um chamado em <a href="https://github.com/leandrodaf/nfse-emissor/issues/new/choose">github.com/leandrodaf/nfse-emissor</a>.</p>
+
+    <h2>7. Mudanças</h2>
+    <p>Se esta política mudar, a nova versão aparece nesta página com a data atualizada, e o histórico fica no <a href="https://github.com/leandrodaf/nfse-emissor/commits/main/site/privacidade.html">código do projeto</a>.</p>
+  </main>
+</body>
+</html>
