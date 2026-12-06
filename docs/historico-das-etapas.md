@@ -187,4 +187,10 @@ Em desenvolvimento.
   o cálculo passo a passo, campo {das} no e-mail de fechamento e ferramenta
   estimativa_das no assistente. Sempre marcada como estimativa (o valor
   oficial é o do PGDAS-D/PGMEI).
+- MCP enxuto e seguro: instruções do assistente 46% menores (mesmas regras;
+  orientações de uma tarefa só foram para a descrição da ferramenta ou para o
+  prompt), descrições e esquemas curtos, listas com limite e "mais: N", campos
+  vazios omitidos, resposta sem a cópia estruturada duplicada do go-sdk, CPF
+  do tomador e e-mail mascarados nos relatórios, e um teste de orçamento que
+  falha se as instruções ou a lista de ferramentas crescerem além do teto.
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
