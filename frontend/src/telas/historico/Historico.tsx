@@ -1,4 +1,4 @@
-import { FileArchive, FileOutput, FileSpreadsheet, Search } from 'lucide-react'
+import { Calculator, FileArchive, FileOutput, FileSpreadsheet, Search } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -28,6 +28,10 @@ export function Historico({ navegar, clienteFixo }: Props) {
     tomador: '',
   } as aplicacao.FiltroHistorico)
   const [tela, setTela] = useState<aplicacao.TelaHistorico | null>(null)
+  // Estimativa do DAS guardada com o filtro (cliente e mês) a que pertence.
+  const [das, setDas] = useState<{ chave: string; dados: aplicacao.DASEstimado | null } | null>(null)
+  const chaveDAS = filtro.clienteId && filtro.mes ? `${filtro.clienteId}:${filtro.mes}` : ''
+  const dasVisivel = das && das.chave === chaveDAS ? das.dados : null
   const [exportandoContabil, setExportandoContabil] = useState(false)
 
   const carregar = useCallback(() => {
@@ -35,6 +39,14 @@ export function Historico({ navegar, clienteFixo }: Props) {
       .Historico(filtro)
       .then(setTela)
       .catch((e) => toast.error(String(e)))
+    // Estimativa do DAS: só com um cliente e um mês escolhidos.
+    if (filtro.clienteId && filtro.mes) {
+      const chave = `${filtro.clienteId}:${filtro.mes}`
+      api
+        .EstimativaDAS(filtro.clienteId, filtro.mes)
+        .then((dados) => setDas({ chave, dados }))
+        .catch(() => setDas({ chave, dados: null }))
+    }
   }, [filtro])
   useEffect(carregar, [carregar])
   useEventosDaFila(carregar)
@@ -80,6 +92,8 @@ export function Historico({ navegar, clienteFixo }: Props) {
           <Input className="w-64 pl-8" placeholder="Tomador (nome ou CPF/CNPJ)" value={filtro.tomador} onChange={(e) => mudar('tomador', e.target.value)} />
         </div>
       </div>
+
+      {dasVisivel && <CartaoDAS das={dasVisivel} />}
 
       <div className="rounded-lg border">
         <Table>
@@ -136,6 +150,49 @@ export function Historico({ navegar, clienteFixo }: Props) {
           )}
         </Table>
       </div>
+    </div>
+  )
+}
+
+// Cartão discreto com a estimativa do DAS do mês e o "como foi calculado".
+function CartaoDAS({ das }: { das: aplicacao.DASEstimado }) {
+  return (
+    <div className="bg-muted/30 grid gap-1 rounded-lg border px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <Calculator className="text-muted-foreground size-4 self-center" />
+        <span className="font-medium">
+          {das.titulo}: {das.estimado ? <span className="tabular-nums">{das.valor}</span> : 'não estimado'}
+        </span>
+        {das.aliquotaEfetiva && <span className="text-muted-foreground text-xs">alíquota efetiva {das.aliquotaEfetiva}</span>}
+        <span className="text-muted-foreground text-xs">· estimativa, confira no portal do Simples</span>
+      </div>
+      <details className="group">
+        <summary className="text-muted-foreground cursor-pointer text-xs select-none">Como foi calculado</summary>
+        <div className="mt-2 grid gap-2 text-xs">
+          {das.regime !== 'MEI' && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+              <dt className="text-muted-foreground">Receita do mês</dt>
+              <dd className="tabular-nums">{das.receitaMes}</dd>
+              <dt className="text-muted-foreground">RBT12</dt>
+              <dd className="tabular-nums">{das.rbt12}</dd>
+              <dt className="text-muted-foreground">Anexo</dt>
+              <dd>{das.anexo}</dd>
+              {das.faixa && (
+                <>
+                  <dt className="text-muted-foreground">Faixa</dt>
+                  <dd>{das.faixa}</dd>
+                </>
+              )}
+            </dl>
+          )}
+          <ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
+            {das.observacoes.map((o, i) => (
+              <li key={i}>{o}</li>
+            ))}
+          </ul>
+          <p className="text-amber-700 dark:text-amber-400">{das.aviso}</p>
+        </div>
+      </details>
     </div>
   )
 }

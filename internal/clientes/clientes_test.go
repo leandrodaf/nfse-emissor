@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/das"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 )
 
@@ -148,5 +149,25 @@ func TestNormalizarServicoIBSCBS(t *testing.T) {
 				t.Fatalf("esperava %q em %s: %v", c.trecho, c.campo, erros)
 			}
 		})
+	}
+}
+
+// Anexo do Simples: III por padrão; V só para ME/EPP; MEI volta ao padrão.
+func TestNormalizarAnexoSimples(t *testing.T) {
+	me := Cliente{CNPJ: "11.222.333/0001-81", RazaoSocial: "Salão da Ana", Regime: dps.MEEPP, Apuracao: dps.ApuracaoTudoPeloSN}
+	if erros := me.Normalizar(); erros != nil || me.AnexoSimples != das.AnexoIII {
+		t.Fatalf("padrão: %q %v", me.AnexoSimples, erros)
+	}
+	me.AnexoSimples = das.AnexoV
+	if erros := me.Normalizar(); erros != nil || me.AnexoSimples != das.AnexoV {
+		t.Fatalf("anexo V: %q %v", me.AnexoSimples, erros)
+	}
+	me.AnexoSimples = "IV"
+	if erros := me.Normalizar(); erros["anexoSimples"] == "" {
+		t.Fatalf("anexo inválido: %v", erros)
+	}
+	mei := Cliente{CNPJ: "11.222.333/0001-81", RazaoSocial: "Salão da Ana", Regime: dps.MEI, AnexoSimples: das.AnexoV}
+	if erros := mei.Normalizar(); erros != nil || mei.AnexoSimples != das.AnexoIII {
+		t.Fatalf("MEI: %q %v", mei.AnexoSimples, erros)
 	}
 }

@@ -37,6 +37,17 @@ export function AbaTributacao({ form, erros, opcoes, mudar, mudarBool }: Props) 
           erro={erros.apuracao}
         />
       )}
+      {campos.has('anexoSimples') && (
+        <Seletor
+          id="anexoSimples"
+          rotulo="Anexo do Simples (para estimar o DAS)"
+          valor={form.anexoSimples}
+          opcoes={opcoes.anexos}
+          aoMudar={(v) => mudar('anexoSimples', v)}
+          erro={erros.anexoSimples}
+          dica={opcoes.dicaAnexo}
+        />
+      )}
       {campos.has('percentualTributosSN') && (
         <Campo
           id="percentualTributosSN"
@@ -152,6 +163,7 @@ function Seletor({
   opcoes,
   aoMudar,
   erro,
+  dica,
 }: {
   id: string
   rotulo: string
@@ -159,6 +171,7 @@ function Seletor({
   opcoes: aplicacao.Opcao[]
   aoMudar: (v: string) => void
   erro?: string
+  dica?: string
 }) {
   return (
     <div className="grid gap-1.5">
@@ -175,7 +188,7 @@ function Seletor({
           ))}
         </SelectContent>
       </Select>
-      {erro && <p className="text-destructive text-xs">{erro}</p>}
+      {erro ? <p className="text-destructive text-xs">{erro}</p> : dica && <p className="text-muted-foreground text-xs">{dica}</p>}
     </div>
   )
 }

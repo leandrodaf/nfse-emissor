@@ -33,7 +33,8 @@ func Padrao(tipo string) Modelo {
 			Corpo: "Olá,\n\n" +
 				"Segue o fechamento de {mes} de {cliente}.\n\n" +
 				"Faturamento do mês: {total} ({quantidade}; {canceladas})\n" +
-				"Acumulado do ano: {acumulado}\n\n" +
+				"Acumulado do ano: {acumulado}\n" +
+				"{das}\n\n" +
 				"Honorário do escritório: {honorario}\n{demonstrativo}\n" +
 				"{pix}\n" +
 				"O demonstrativo e a planilha das notas vão em anexo.\n\n" +
@@ -60,11 +61,14 @@ func Padrao(tipo string) Modelo {
 
 // Campos que cada tipo aceita (para conferir o modelo editado). {quantidade}
 // e {canceladas} já vêm com a palavra no singular ou plural ("1 nota", "30 notas").
+// {das} (fechamento) é a estimativa do DAS do mês, já com o aviso de que é
+// estimativa ("DAS estimado: R$ 600,00 (alíquota efetiva 6,00%) — estimativa,
+// confira no PGDAS-D"; para MEI, "DAS do MEI: R$ 86,05").
 func Campos(tipo string) []string {
 	comuns := []string{"cliente", "mes", "quantidade", "total", "escritorio"}
 	switch tipo {
 	case Fechamento:
-		return append(comuns, "canceladas", "acumulado", "honorario", "demonstrativo", "pix")
+		return append(comuns, "canceladas", "acumulado", "das", "honorario", "demonstrativo", "pix")
 	case Diario:
 		return append(comuns, "dia", "tabela", "pendencias")
 	default:

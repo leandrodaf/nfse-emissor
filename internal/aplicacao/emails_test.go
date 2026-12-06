@@ -185,7 +185,7 @@ func TestResumosParaODono(t *testing.T) {
 	if r := c.app.SalvarModeloEmail("fechamento", "Fechamento {mes}", "Total {total} {tabela}"); r.OK || !strings.Contains(r.Erros["corpo"], "{tabela}") {
 		t.Fatalf("campo desconhecido: %+v", r)
 	}
-	if r := c.app.SalvarModeloEmail("fechamento", "Fechamento {mes} — {cliente}", "Honorário: {honorario}\n{demonstrativo}\n{pix}"); !r.OK {
+	if r := c.app.SalvarModeloEmail("fechamento", "Fechamento {mes} — {cliente}", "Honorário: {honorario}\n{das}\n{demonstrativo}\n{pix}"); !r.OK {
 		t.Fatal(r)
 	}
 	ms, _ := c.app.ModelosEmail()
@@ -208,7 +208,8 @@ func TestResumosParaODono(t *testing.T) {
 	l = esperarEmails(t, c, id, func(l []LinhaEmail) bool { return l[0].Tipo == "Fechamento do mês" })
 	d, _ = c.app.VerEmail(l[0].ID)
 	if d.Estado != "previa" || !strings.HasPrefix(d.Assunto, "Fechamento ") || !strings.Contains(d.Corpo, "Honorário: R$ 10,00") ||
-		!strings.Contains(d.Corpo, "Chave Pix para pagamento: 11.222.333/0001-81") || len(d.Anexos) != 2 {
+		!strings.Contains(d.Corpo, "Chave Pix para pagamento: 11.222.333/0001-81") || len(d.Anexos) != 2 ||
+		!strings.Contains(d.Corpo, "DAS do MEI: R$ ") {
 		t.Fatalf("fechamento: %+v", d)
 	}
 	if r := c.app.EnviarEmail(d.ID); !r.OK {

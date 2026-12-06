@@ -75,6 +75,7 @@ var permissaoDoMetodo = map[string]acesso.Permissao{
 	"ModeloCSV":              acesso.Ver,
 	"BaixarLote":             acesso.Ver,
 	"Recorrentes":            acesso.Ver,
+	"EstimativaDAS":          acesso.Ver,
 	"SugerirDoCertificado":   acesso.Certificados,
 	"HonorarioDoCliente":     acesso.Honorarios,
 	"Honorarios":             acesso.Honorarios,

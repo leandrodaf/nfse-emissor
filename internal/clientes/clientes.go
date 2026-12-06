@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
+	"github.com/leandrodaf/nfse-emissor/internal/das"
 	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/rtc"
@@ -50,6 +51,8 @@ type Cliente struct {
 	AliquotaISS dps.Percentual
 	// SalaoParceiro: o cliente é salão-parceiro (as notas dividem o valor em cotas).
 	SalaoParceiro bool
+	// AnexoSimples (III ou V) só vale para ME/EPP: é a tabela da estimativa do DAS.
+	AnexoSimples das.Anexo
 }
 
 // Limites anuais de faturamento do Simples Nacional.
@@ -157,11 +160,17 @@ func (c *Cliente) Normalizar() ErrosCampo {
 		erros["municipio"] = "código IBGE do município tem 7 dígitos"
 	}
 
+	if c.AnexoSimples == "" || c.Regime != dps.MEEPP {
+		c.AnexoSimples = das.AnexoIII
+	}
 	switch c.Regime {
 	case dps.MEI:
 		c.Apuracao = 0
 		c.PercentualTributosSN = nil
 	case dps.MEEPP:
+		if !c.AnexoSimples.Valido() {
+			erros["anexoSimples"] = "escolha o Anexo III ou o Anexo V"
+		}
 		switch c.Apuracao {
 		case dps.ApuracaoTudoPeloSN, dps.ApuracaoISSForaDoSN, dps.ApuracaoTudoForaDoSN:
 		default:

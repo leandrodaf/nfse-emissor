@@ -13,6 +13,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cert"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/das"
 	"github.com/leandrodaf/nfse-emissor/internal/documento"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
@@ -131,6 +132,8 @@ type ClienteForm struct {
 	AliquotaISS string `json:"aliquotaISS"`
 	// SalaoParceiro: o cliente é salão-parceiro (profissionais na aba Tributação).
 	SalaoParceiro bool `json:"salaoParceiro"`
+	// AnexoSimples: "III" ou "V" (só ME/EPP), para a estimativa do DAS.
+	AnexoSimples string `json:"anexoSimples"`
 }
 
 // ClienteDetalhe é tudo o que o cadastro em abas precisa.
@@ -144,7 +147,8 @@ type ClienteDetalhe struct {
 
 // NovoCliente devolve o formulário em branco com os padrões (Diadema, série 1, MEI).
 func (a *App) NovoCliente() ClienteForm {
-	return ClienteForm{Municipio: clientes.MunicipioPadrao, Regime: "mei", Apuracao: "1", Serie: "1", ProximoNumero: "1"}
+	return ClienteForm{Municipio: clientes.MunicipioPadrao, Regime: "mei", Apuracao: "1", Serie: "1", ProximoNumero: "1",
+		AnexoSimples: string(das.AnexoIII)}
 }
 
 // ObterCliente devolve o cadastro completo para as abas.
@@ -627,7 +631,7 @@ func paraForm(c *clientes.Cliente, proximo int64) ClienteForm {
 	f := ClienteForm{
 		ID: c.ID, CNPJ: formato.CNPJ(c.CNPJ), RazaoSocial: c.RazaoSocial, InscricaoMunicipal: c.InscricaoMunicipal,
 		Email: c.Email, Telefone: c.Telefone, Municipio: c.Municipio, Regime: "mei", Apuracao: "1",
-		Serie: strconv.Itoa(c.Serie), ProximoNumero: strconv.FormatInt(proximo, 10),
+		Serie: strconv.Itoa(c.Serie), ProximoNumero: strconv.FormatInt(proximo, 10), AnexoSimples: string(das.AnexoIII),
 	}
 	if c.LimiteAnual > 0 {
 		f.LimiteAnual = formato.Reais(int64(c.LimiteAnual))[len("R$ "):]
@@ -642,6 +646,9 @@ func paraForm(c *clientes.Cliente, proximo int64) ClienteForm {
 	if c.Regime == dps.MEEPP {
 		f.Regime = "meepp"
 		f.Apuracao = strconv.Itoa(int(c.Apuracao))
+		if c.AnexoSimples != "" {
+			f.AnexoSimples = string(c.AnexoSimples)
+		}
 		if c.PercentualTributosSN != nil {
 			f.PercentualTributosSN = formato.Decimal(int64(*c.PercentualTributosSN))
 		}
@@ -664,6 +671,7 @@ func doForm(f ClienteForm) (*clientes.Cliente, map[string]string) {
 		if n, err := strconv.Atoi(f.Apuracao); err == nil {
 			c.Apuracao = dps.RegimeApuracao(n)
 		}
+		c.AnexoSimples = das.Anexo(strings.TrimSpace(f.AnexoSimples))
 		if v := strings.TrimSpace(f.PercentualTributosSN); v != "" {
 			n, err := formato.LerCentesimos(v)
 			if err != nil {

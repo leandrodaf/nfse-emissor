@@ -10,6 +10,7 @@ import (
 
 	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/das"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 )
 
@@ -39,11 +40,11 @@ func (s *Store) SalvarCliente(ctx context.Context, c *clientes.Cliente) error {
 	if c.ID == 0 {
 		res, err := tx.ExecContext(ctx, `INSERT INTO clientes (cnpj, razao_social, inscricao_municipal, email,
 			telefone, municipio, regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite,
-			iss_retido, aliquota_iss, salao_parceiro, criado_em, atualizado_em)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			iss_retido, aliquota_iss, salao_parceiro, anexo_simples, criado_em, atualizado_em)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c.CNPJ, c.RazaoSocial, c.InscricaoMunicipal, c.Email, c.Telefone, c.Municipio, int(c.Regime),
 			int(c.Apuracao), pct, c.Serie, int(c.Ambiente), int64(c.LimiteAnual), c.AlertaLimite,
-			boolInt(c.ISSRetido), int(c.AliquotaISS), boolInt(c.SalaoParceiro), agora, agora)
+			boolInt(c.ISSRetido), int(c.AliquotaISS), boolInt(c.SalaoParceiro), anexoDoCliente(c), agora, agora)
 		if err != nil {
 			return traduzirUnico(err)
 		}
@@ -74,16 +75,26 @@ func (s *Store) SalvarCliente(ctx context.Context, c *clientes.Cliente) error {
 	// conferências da troca). Antes, salvar o cadastro voltava o cliente para testes.
 	if _, err := tx.ExecContext(ctx, `UPDATE clientes SET cnpj = ?, razao_social = ?, inscricao_municipal = ?,
 		email = ?, telefone = ?, municipio = ?, regime = ?, apuracao = ?, percentual_sn = ?, serie = ?,
-		limite_anual = ?, alerta_limite = ?, iss_retido = ?, aliquota_iss = ?, salao_parceiro = ?, atualizado_em = ? WHERE id = ?`,
+		limite_anual = ?, alerta_limite = ?, iss_retido = ?, aliquota_iss = ?, salao_parceiro = ?, anexo_simples = ?,
+		atualizado_em = ? WHERE id = ?`,
 		c.CNPJ, c.RazaoSocial, c.InscricaoMunicipal, c.Email, c.Telefone, c.Municipio, int(c.Regime),
-		int(c.Apuracao), pct, c.Serie, int64(c.LimiteAnual), c.AlertaLimite, boolInt(c.ISSRetido), int(c.AliquotaISS), boolInt(c.SalaoParceiro), agora, c.ID); err != nil {
+		int(c.Apuracao), pct, c.Serie, int64(c.LimiteAnual), c.AlertaLimite, boolInt(c.ISSRetido), int(c.AliquotaISS), boolInt(c.SalaoParceiro), anexoDoCliente(c), agora, c.ID); err != nil {
 		return traduzirUnico(err)
 	}
 	return tx.Commit()
 }
 
+// anexoDoCliente: o anexo gravado (vazio vira o padrão, III).
+func anexoDoCliente(c *clientes.Cliente) string {
+	if c.AnexoSimples == "" {
+		return string(das.AnexoIII)
+	}
+	return string(c.AnexoSimples)
+}
+
 const colunasCliente = `id, cnpj, razao_social, inscricao_municipal, email, telefone, municipio,
-	regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite, iss_retido, aliquota_iss, salao_parceiro`
+	regime, apuracao, percentual_sn, serie, ambiente, limite_anual, alerta_limite, iss_retido, aliquota_iss, salao_parceiro,
+	anexo_simples`
 
 func lerCliente(row interface{ Scan(...any) error }) (*clientes.Cliente, error) {
 	var (
@@ -93,9 +104,10 @@ func lerCliente(row interface{ Scan(...any) error }) (*clientes.Cliente, error) 
 		limite                int64
 		issRetido, aliquota   int
 		salao                 int
+		anexo                 string
 	)
 	if err := row.Scan(&c.ID, &c.CNPJ, &c.RazaoSocial, &c.InscricaoMunicipal, &c.Email, &c.Telefone,
-		&c.Municipio, &regime, &apuracao, &pct, &c.Serie, &amb, &limite, &c.AlertaLimite, &issRetido, &aliquota, &salao); err != nil {
+		&c.Municipio, &regime, &apuracao, &pct, &c.Serie, &amb, &limite, &c.AlertaLimite, &issRetido, &aliquota, &salao, &anexo); err != nil {
 		return nil, err
 	}
 	c.Regime = dps.Regime(regime)
@@ -104,6 +116,7 @@ func lerCliente(row interface{ Scan(...any) error }) (*clientes.Cliente, error) 
 	c.LimiteAnual = dps.Centavos(limite)
 	c.ISSRetido, c.AliquotaISS = issRetido == 1, dps.Percentual(aliquota)
 	c.SalaoParceiro = salao == 1
+	c.AnexoSimples = das.Anexo(anexo)
 	if pct.Valid {
 		p := dps.Percentual(pct.Int64)
 		c.PercentualTributosSN = &p
