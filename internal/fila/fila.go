@@ -216,6 +216,42 @@ func (f *Fila) Retomar(ctx context.Context) error {
 	return nil
 }
 
+// TentarAgora antecipa para já as notas que esperam nova tentativa
+// (clienteID 0 = todos) e acorda a fila. Clientes com nota sendo enviada
+// neste momento ficam de fora (a nota em andamento termina antes). Também
+// esquece a espera de "governo fora do ar". Não duplica: cada cliente envia
+// uma nota por vez e o reenvio usa a mesma DPS, conferida no governo antes.
+//
+// Contra corrida: o mutex da fila fica preso durante a atualização. Só o laço
+// principal despacha notas, e ele marca o cliente em andamento com esse mesmo
+// mutex; então nenhuma nota é despachada entre a lista de ocupados e a
+// atualização, e quem está sendo enviado não é tocado. A fila continua sendo
+// o único caminho de envio (tela, assistente e repetições caem no mesmo laço).
+func (f *Fila) TentarAgora(ctx context.Context, clienteID int64) (int, error) {
+	f.mu.Lock()
+	if f.pausada {
+		f.mu.Unlock()
+		return 0, ErrFilaPausada
+	}
+	ocupados := make([]int64, 0, len(f.emAndamento))
+	for c := range f.emAndamento {
+		ocupados = append(ocupados, c)
+	}
+	n, err := f.cfg.Banco.AnteciparFila(ctx, clienteID, f.cfg.Agora(), ocupados)
+	if err == nil && n > 0 {
+		f.governoForaAte = time.Time{} // quem pediu quer tentar já, mesmo com o governo instável
+	}
+	f.mu.Unlock()
+	if err != nil {
+		return 0, err
+	}
+	f.Acordar()
+	return n, nil
+}
+
+// ErrFilaPausada: com a fila pausada nada sai; retome antes de tentar agora.
+var ErrFilaPausada = errors.New("a fila está pausada: retome os envios antes de tentar agora")
+
 // Situacao da fila para a tela.
 type Situacao struct {
 	Pausada     bool `json:"pausada"`

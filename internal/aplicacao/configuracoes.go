@@ -162,8 +162,9 @@ func (a *App) podeMudarAmbiente(ctx context.Context, cli *clientes.Cliente, para
 	if !paraProducao {
 		return "As próximas notas voltam a ser de teste, sem valor fiscal.", true
 	}
-	if notasTeste == 0 {
-		return "Para passar para produção, emita antes ao menos uma nota de teste com sucesso para este cliente.", false
+	if notasTeste == 0 && !a.producaoTestadaRecente(cli.ID) {
+		return "Para passar para produção, emita antes ao menos uma nota de teste com sucesso para este cliente " +
+			"(ou, se a produção restrita do município estiver fora do ar, faça um teste de conexão em produção).", false
 	}
 	_, servicos, cert, err := a.dadosCliente(ctx, cli.ID)
 	if err != nil {

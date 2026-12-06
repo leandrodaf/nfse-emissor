@@ -57,7 +57,12 @@ export function DialogEmail({ id, fechar, aoMudar }: { id: number; fechar: () =>
                 <AlertDescription>{d.mensagem}</AlertDescription>
               </Alert>
             )}
-            <pre className="bg-muted/40 max-h-80 overflow-auto rounded-md border p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{d.corpo}</pre>
+            {d.corpoHtml ? (
+              // A prévia como o cliente vai ver. sandbox sem permissões: só mostra.
+              <iframe title="Prévia do e-mail" sandbox="" srcDoc={d.corpoHtml} className="h-96 w-full rounded-md border bg-white" />
+            ) : (
+              <pre className="bg-muted/40 max-h-80 overflow-auto rounded-md border p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">{d.corpo}</pre>
+            )}
             {d.anexos.length > 0 && (
               <div className="text-muted-foreground flex flex-wrap gap-3 text-xs">
                 {d.anexos.map((a) => (

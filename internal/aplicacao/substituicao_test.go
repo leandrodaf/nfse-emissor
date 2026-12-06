@@ -59,7 +59,7 @@ func TestSubstituirNotaRecusas(t *testing.T) {
 	}
 
 	// Cancelamento sem resposta do governo (incerto).
-	c.gov.RoteiroEventos = []sefinteste.Comportamento{sefinteste.Falhar}
+	c.gov.DefinirRoteiroEventos(sefinteste.Falhar)
 	if r := c.app.CancelarNota(incerta, "1", "Valor digitado errado na emissão", "escritorio"); r.OK {
 		t.Fatal("deveria ficar incerto")
 	}

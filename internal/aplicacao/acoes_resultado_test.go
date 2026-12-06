@@ -42,7 +42,7 @@ func TestTirarDaFilaETentarDeNovo(t *testing.T) {
 	if !res.Itens[0].PodeVoltar || !strings.Contains(res.Itens[0].Estado, "atenção") {
 		t.Fatalf("atenção: %+v", res.Itens[0])
 	}
-	c.gov.Roteiro = nil
+	c.gov.LimparRoteiro()
 	if r := c.app.VoltarParaFila(id, []int64{res.Itens[0].Nota.ID}); !r.OK {
 		t.Fatalf("tentar de novo: %+v", r)
 	}

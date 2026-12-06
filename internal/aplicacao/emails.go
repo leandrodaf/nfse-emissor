@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/leandrodaf/nfse-emissor/internal/acesso"
+	"maps"
 	"runtime"
 	"strconv"
 	"strings"
@@ -198,16 +199,47 @@ func (a *App) criarResumo(ctx context.Context, cli *clientes.Cliente, p *store.P
 	if ja, err := a.banco.ExisteEmail(ctx, chave); err != nil || ja {
 		return 0, err
 	}
+	c, err := a.conteudoResumo(ctx, cli, p, tipo, ref)
+	if err != nil || c == nil {
+		return 0, err
+	}
+	e := &store.Email{Chave: chave, ClienteID: cli.ID, Tipo: tipo, Referencia: ref, Estado: store.EmailPrevia, Teste: c.teste,
+		Para: p.Destinos, Assunto: c.assunto, Corpo: c.texto, CorpoHTML: c.html, Anexos: p.Anexos, XMLs: p.XMLs && tipo != resumo.Fechamento}
+	if p.Automatico && !c.teste {
+		e.Estado = store.EmailNaFila
+	}
+	if err := a.banco.CriarEmail(ctx, e); err != nil {
+		if errors.Is(err, store.ErrEmailJaExiste) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return 1, nil
+}
+
+// conteudoEmail: assunto e corpos (texto e HTML) de um resumo.
+type conteudoEmail struct {
+	assunto, texto, html string
+	teste                bool
+}
+
+// conteudoResumo monta o resumo a partir das notas e do modelo (nil = nada a mandar).
+func (a *App) conteudoResumo(ctx context.Context, cli *clientes.Cliente, p *store.PreferenciasEmail, tipo, ref string) (*conteudoEmail, error) {
 	conta, _, err := a.contaEmail(ctx)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	modelo, err := a.modeloEmail(ctx, tipo)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	campos := map[string]string{"cliente": cli.RazaoSocial, "escritorio": conta.Nome}
-	teste := false
+	cab := resumo.Cabecalho{Titulo: "Notas fiscais emitidas", Rodape: conta.Nome}
+	var (
+		emitidas []resumo.LinhaNota
+		pend     []resumo.Pendencia
+		teste    bool
+	)
 	switch tipo {
 	case resumo.Lote, resumo.Diario:
 		var lista []store.NotaComDPS
@@ -219,54 +251,101 @@ func (a *App) criarResumo(ctx context.Context, cli *clientes.Cliente, p *store.P
 			campos["dia"] = dia.Format("02/01/2006")
 		}
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
-		emitidas, pend, testeNotas, err := a.linhasResumo(ctx, cli.ID, lista)
+		emitidas, pend, teste, err = a.linhasResumo(ctx, cli.ID, lista)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		if len(emitidas) == 0 {
-			return 0, nil
+			return nil, nil
 		}
-		teste = testeNotas
 		var total int64
 		for _, n := range lista {
 			if n.Estado == notas.Emitida {
 				total += int64(n.Valor)
 			}
 		}
-		mes := a.cfg.Agora()
-		if t, err := time.Parse(time.RFC3339Nano, ref); err == nil {
-			mes = t
-		} else if d, err := time.ParseInLocation("2006-01-02", ref, dps.FusoBrasilia); err == nil {
-			mes = d
-		}
-		campos["mes"] = nomeMesAno(mes.In(dps.FusoBrasilia))
+		campos["mes"] = competenciaDas(lista, a.cfg.Agora())
 		campos["quantidade"] = plural(len(emitidas), "nota", "notas")
 		campos["total"] = formato.Reais(total)
 		campos["tabela"] = resumo.Tabela(emitidas)
 		campos["pendencias"] = resumo.Pendencias(pend)
+		cab.Subtitulo = cli.RazaoSocial + " · competência " + campos["mes"]
+		if tipo == resumo.Diario {
+			cab.Subtitulo = cli.RazaoSocial + " · emitidas em " + campos["dia"]
+		}
+		cab.Total, cab.Detalhe = campos["total"], campos["quantidade"]
 	case resumo.Fechamento:
 		if err := a.camposFechamento(ctx, cli, p, ref, campos); err != nil {
-			return 0, err
+			return nil, err
 		}
+		cab.Titulo = "Fechamento de " + campos["mes"]
+		cab.Subtitulo = cli.RazaoSocial
+		cab.Total, cab.Detalhe = campos["total"], campos["quantidade"]
 	}
-	e := &store.Email{Chave: chave, ClienteID: cli.ID, Tipo: tipo, Referencia: ref, Estado: store.EmailPrevia, Teste: teste,
-		Para: p.Destinos, Assunto: strings.TrimSpace(resumo.Preencher(modelo.Assunto, campos)),
-		Corpo: strings.TrimSpace(resumo.Preencher(modelo.Corpo, campos)) + "\n", Anexos: p.Anexos, XMLs: p.XMLs && tipo != resumo.Fechamento}
+	c := &conteudoEmail{teste: teste,
+		assunto: strings.TrimSpace(resumo.Preencher(modelo.Assunto, campos)),
+		texto:   strings.TrimSpace(resumo.Preencher(modelo.Corpo, campos)) + "\n"}
 	if teste {
-		e.Assunto = "[TESTE — sem valor fiscal] " + e.Assunto
+		c.assunto = "[TESTE — sem valor fiscal] " + c.assunto
 	}
-	if p.Automatico && !teste {
-		e.Estado = store.EmailNaFila
-	}
-	if err := a.banco.CriarEmail(ctx, e); err != nil {
-		if errors.Is(err, store.ErrEmailJaExiste) {
-			return 0, nil
+	// HTML: o mesmo modelo, com a tabela e as pendências como blocos e o
+	// escritório no rodapé.
+	camposHTML := maps.Clone(campos)
+	camposHTML["tabela"], camposHTML["pendencias"], camposHTML["escritorio"] = resumo.MarcaTabela, resumo.MarcaPendencias, ""
+	cab.Teste = teste
+	c.html = resumo.HTML(cab, resumo.Preencher(modelo.Corpo, camposHTML), emitidas, campos["total"], pend)
+	return c, nil
+}
+
+// competenciaDas: o mês (ou os meses) do serviço das notas emitidas, como
+// "novembro/2026". É a competência, não o dia em que a nota saiu.
+func competenciaDas(lista []store.NotaComDPS, agora time.Time) string {
+	var meses []string
+	vistos := map[string]bool{}
+	for _, n := range lista {
+		if n.Estado != notas.Emitida || n.DataServico.IsZero() {
+			continue
 		}
-		return 0, err
+		m := nomeMesAno(n.DataServico.In(dps.FusoBrasilia))
+		if !vistos[m] {
+			vistos[m] = true
+			meses = append(meses, m)
+		}
 	}
-	return 1, nil
+	if len(meses) == 0 {
+		return nomeMesAno(agora.In(dps.FusoBrasilia))
+	}
+	if len(meses) == 1 {
+		return meses[0]
+	}
+	return strings.Join(meses[:len(meses)-1], ", ") + " e " + meses[len(meses)-1]
+}
+
+// refazerPrevia atualiza uma prévia antiga (sem HTML) para o formato atual,
+// com as mesmas notas.
+func (a *App) refazerPrevia(ctx context.Context, e *store.Email) error {
+	if e.Estado != store.EmailPrevia || e.CorpoHTML != "" {
+		return nil
+	}
+	cli, err := a.banco.BuscarCliente(ctx, e.ClienteID)
+	if err != nil {
+		return err
+	}
+	p, err := a.banco.PreferenciasDoCliente(ctx, e.ClienteID)
+	if err != nil {
+		return err
+	}
+	c, err := a.conteudoResumo(ctx, cli, p, e.Tipo, e.Referencia)
+	if err != nil || c == nil {
+		return err
+	}
+	if err := a.banco.RefazerPrevia(ctx, e.ID, c.assunto, c.texto, c.html); err != nil {
+		return err
+	}
+	e.Assunto, e.Corpo, e.CorpoHTML = c.assunto, c.texto, c.html
+	return nil
 }
 
 // linhasResumo separa as notas emitidas (tabela) e as que ficaram com pendência.
@@ -284,6 +363,9 @@ func (a *App) linhasResumo(ctx context.Context, clienteID int64, lista []store.N
 		tomador := n.TomadorNome
 		if tomador == "" && n.TomadorDoc != "" {
 			tomador = formatarDocumento(n.TomadorDoc)
+		}
+		if tomador == "" && n.Estado == notas.Emitida {
+			tomador = resumo.SemTomador
 		}
 		switch n.Estado {
 		case notas.Emitida:
@@ -371,7 +453,7 @@ func (a *App) montarEmail(ctx context.Context, e *store.Email) (email.Conta, ema
 	if err != nil || len(para) == 0 {
 		return conta, email.Mensagem{}, fmt.Errorf("%w: destinatário inválido (%s)", carteiro.ErrPermanente, e.Para)
 	}
-	m := email.Mensagem{Para: para, Assunto: e.Assunto, Texto: e.Corpo, Chave: e.Chave}
+	m := email.Mensagem{Para: para, Assunto: e.Assunto, Texto: e.Corpo, HTML: e.CorpoHTML, Chave: e.Chave}
 	if e.Anexos {
 		if m.Anexos, err = a.anexosDoEmail(ctx, e); err != nil {
 			return conta, m, err
@@ -752,6 +834,7 @@ func textoEstadoEmail(e store.EstadoEmail) (string, string) {
 type DetalheEmail struct {
 	LinhaEmail
 	Corpo         string   `json:"corpo"`
+	CorpoHTML     string   `json:"corpoHtml"` // a versão que o cliente vê
 	Anexos        []string `json:"anexos"`
 	PodeEnviar    bool     `json:"podeEnviar"`
 	PodeReenviar  bool     `json:"podeReenviar"`
@@ -774,7 +857,10 @@ func (a *App) VerEmail(id int64) (*DetalheEmail, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &DetalheEmail{Corpo: e.Corpo, Anexos: nomesAnexos(e), Teste: e.Teste}
+	if err := a.refazerPrevia(a.ctx, e); err != nil {
+		return nil, err
+	}
+	d := &DetalheEmail{Corpo: e.Corpo, CorpoHTML: e.CorpoHTML, Anexos: nomesAnexos(e), Teste: e.Teste}
 	for _, x := range l {
 		if x.ID == id {
 			d.LinhaEmail = x
@@ -796,6 +882,15 @@ func (a *App) VerEmail(id int64) (*DetalheEmail, error) {
 func (a *App) EnviarEmail(id int64) Resultado {
 	if err := a.exigir(acesso.Comunicacao); err != nil {
 		return falha(err)
+	}
+	if err := a.pronto(); err != nil {
+		return falha(err)
+	}
+	// Prévia de uma versão antiga: sai no formato atual (texto e HTML).
+	if e, err := a.banco.BuscarEmail(a.ctx, id); err == nil {
+		if err := a.refazerPrevia(a.ctx, e); err != nil {
+			return falha(err)
+		}
 	}
 	return a.mudarEmail(id, []store.EstadoEmail{store.EmailPrevia}, store.EmailNaFila, "E-mail enviado para a fila")
 }

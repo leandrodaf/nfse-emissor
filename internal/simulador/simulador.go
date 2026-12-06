@@ -117,6 +117,20 @@ func (g *Governo) Programar(c ...Comportamento) {
 	g.Roteiro = append(g.Roteiro, c...)
 }
 
+// LimparRoteiro descarta o que ainda falta do roteiro (os próximos POSTs emitem).
+func (g *Governo) LimparRoteiro() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.Roteiro = nil
+}
+
+// DefinirRoteiroEventos troca o roteiro dos próximos POSTs de evento.
+func (g *Governo) DefinirRoteiroEventos(c ...Comportamento) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.RoteiroEventos = append([]Comportamento(nil), c...)
+}
+
 // Copia devolve uma foto segura dos registros.
 func (g *Governo) Copia() (recebidos [][]byte, emitidas map[string]string, ordem []string, maxEmCurso, maxPorCNPJ, consultas int) {
 	g.mu.Lock()

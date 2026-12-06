@@ -3,8 +3,11 @@ package fila
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 	"github.com/leandrodaf/nfse-emissor/internal/sefin/sefinteste"
@@ -50,5 +53,79 @@ func TestTentativaGuardaXMLEResposta(t *testing.T) {
 	}
 	if bytes.Equal(rej.XMLEnviado, ok.XMLEnviado) || !bytes.Contains(ok.XMLEnviado, []byte("<vServ>43.21</vServ>")) {
 		t.Fatal("o XML da rejeitada fica guardado como foi; o da correção é outro")
+	}
+}
+
+// Tentar agora: a nota que espera nova tentativa sai na hora, com a mesma
+// DPS e o mesmo número, e o governo recebe uma nota só (não duplica).
+func TestTentarAgoraAntecipaSemDuplicar(t *testing.T) {
+	c := novoCenario(t, func(cfg *Config) { cfg.Esperas = []time.Duration{time.Hour, time.Hour} })
+	cli := c.cliente("11222333000181")
+	c.gov.Programar(sefinteste.Falhar)
+	c.iniciar()
+	id := c.lancar(cli, 1)[0]
+	c.esperar("esperando nova tentativa", func() bool {
+		n := c.nota(id)
+		return n.Estado == notas.NaFila && n.Tentativas == 1
+	})
+	if k, err := c.fila.TentarAgora(context.Background(), 0); err != nil || k != 1 {
+		t.Fatalf("antecipar: %d %v", k, err)
+	}
+	c.esperar("emitida", c.estado(id, notas.Emitida))
+	_, emitidas, _, _, _, _ := c.gov.Copia()
+	if len(emitidas) != 1 || c.nota(id).DPSNumero != 1 {
+		t.Fatalf("uma nota só, mesmo número: %d notas, número %d", len(emitidas), c.nota(id).DPSNumero)
+	}
+	// Nada esperando: não antecipa nada.
+	if k, err := c.fila.TentarAgora(context.Background(), cli); err != nil || k != 0 {
+		t.Fatalf("sem nada esperando: %d %v", k, err)
+	}
+}
+
+// Corrida: muitos "tentar agora" ao mesmo tempo (tela e assistente), enquanto
+// a nota falha e é reenviada, não geram nota a mais nem envio paralelo.
+func TestTentarAgoraConcorrenteNaoDuplica(t *testing.T) {
+	c := novoCenario(t, func(cfg *Config) { cfg.Esperas = []time.Duration{time.Hour, time.Hour, time.Hour} })
+	cli := c.cliente("11222333000181")
+	c.gov.Programar(sefinteste.Falhar, sefinteste.GerarEPerder)
+	c.iniciar()
+	id := c.lancar(cli, 1)[0]
+	var wg sync.WaitGroup
+	parar := make(chan struct{})
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-parar:
+					return
+				default:
+					_, _ = c.fila.TentarAgora(context.Background(), 0)
+				}
+			}
+		}()
+	}
+	c.esperar("emitida", c.estado(id, notas.Emitida))
+	close(parar)
+	wg.Wait()
+	_, emitidas, _, _, _, _ := c.gov.Copia()
+	if len(emitidas) != 1 || c.nota(id).DPSNumero != 1 {
+		t.Fatalf("uma nota só, mesmo número: %d notas, número %d", len(emitidas), c.nota(id).DPSNumero)
+	}
+	if c.nota(id).UltimaTentativa.IsZero() {
+		t.Fatal("a hora da última tentativa fica registrada")
+	}
+}
+
+// Com a fila pausada, tentar agora avisa em vez de antecipar.
+func TestTentarAgoraComFilaPausada(t *testing.T) {
+	c := novoCenario(t, nil)
+	c.iniciar()
+	if err := c.fila.Pausar(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.fila.TentarAgora(context.Background(), 0); !errors.Is(err, ErrFilaPausada) {
+		t.Fatalf("pausada: %v", err)
 	}
 }

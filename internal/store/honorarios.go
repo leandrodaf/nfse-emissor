@@ -178,6 +178,20 @@ func (s *Store) NotasDoMes(ctx context.Context, clienteID int64, mes string) ([]
 	return l, rows.Err()
 }
 
+// EmitidasNoMes conta as notas emitidas no mês (pela data de emissão), de
+// todos os clientes.
+func (s *Store) EmitidasNoMes(ctx context.Context, mes string) (int, error) {
+	ini, fim, err := honorario.IntervaloDoMes(mes, dps.FusoBrasilia)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	err = s.db.QueryRowContext(ctx, `SELECT count(*) FROM notas n WHERE n.estado = 'emitida' AND n.emitida_em IS NOT NULL
+		AND julianday(n.emitida_em) >= julianday(?) AND julianday(n.emitida_em) < julianday(?)`,
+		ini.Format(time.RFC3339), fim.Format(time.RFC3339)).Scan(&n)
+	return n, err
+}
+
 // CancelamentosEmAndamento conta, no mês, notas do cliente com cancelamento
 // enviado e sem resposta definitiva (o fechamento espera por elas).
 func (s *Store) CancelamentosEmAndamento(ctx context.Context, clienteID int64, mes string) (int, error) {

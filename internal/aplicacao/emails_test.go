@@ -106,6 +106,11 @@ func TestResumosParaODono(t *testing.T) {
 		!strings.Contains(d.Corpo, "Escritório da Ana") || len(d.Anexos) != 1 {
 		t.Fatalf("detalhe: %+v %v", d, err)
 	}
+	// Versão HTML: tabela, competência e o aviso de teste.
+	if !strings.Contains(d.CorpoHTML, "<table") || !strings.Contains(d.CorpoHTML, "Maria Souza") ||
+		!strings.Contains(d.CorpoHTML, "competência ") || !strings.Contains(d.CorpoHTML, "não têm valor fiscal") {
+		t.Fatalf("HTML do resumo: %s", d.CorpoHTML)
+	}
 	if n, _ := c.app.prepararResumos(context.Background()); n != 0 {
 		t.Fatalf("preparar de novo não duplica: %d", n)
 	}

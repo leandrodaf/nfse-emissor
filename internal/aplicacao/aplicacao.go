@@ -162,6 +162,12 @@ type App struct {
 
 	google *google.Google // nil = build sem login do Google
 
+	// producaoTestada: hora do último teste de conexão OK em produção, por
+	// cliente. Substitui a nota de teste na troca para produção quando a
+	// produção restrita do município está fora do ar. Só na memória.
+	producaoTestadaMu sync.Mutex
+	producaoTestada   map[int64]time.Time
+
 	conexao *conexao.Monitor // nil = sem monitor
 
 	// Assistente de IA (MCP): servidor local, pedidos de emissão e painel.

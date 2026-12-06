@@ -44,7 +44,7 @@ func TestRegistrarEConsultarEvento(t *testing.T) {
 	if !errors.As(err, &rej) || !rej.Tem("E0830") {
 		t.Fatalf("segundo cancelamento: %v", err)
 	}
-	gov.RoteiroEventos = []simulador.Comportamento{simulador.Falhar}
+	gov.DefinirRoteiroEventos(simulador.Falhar)
 	outra := simulador.ChaveDe("DPS351380121122233300018100001000000000000002")
 	gov.MarcarEmitida("DPS351380121122233300018100001000000000000002")
 	if _, err := cli.RegistrarEvento(ctx, outra, []byte("<x/>")); !errors.As(err, new(*sefin.ErroServidor)) {

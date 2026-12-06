@@ -20,6 +20,7 @@ import (
 	"github.com/leandrodaf/nfse-emissor/internal/formato"
 	"github.com/leandrodaf/nfse-emissor/internal/notas"
 	"github.com/leandrodaf/nfse-emissor/internal/revisao"
+	"github.com/leandrodaf/nfse-emissor/internal/store"
 )
 
 // instrucoesMCP vão para o assistente ao conectar. São a "regra da casa".
@@ -93,8 +94,8 @@ func novoServidorMCP(a *App) *servidorMCP {
 
 // Ferramentas por nível (o assistente só enxerga as do seu nível).
 var (
-	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes", "estimativa_das"}
-	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "gerar_recorrentes"}
+	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes", "emails_do_cliente", "buscar_notas_recebidas", "estimativa_das"}
+	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "tentar_agora", "enviar_email", "gerar_recorrentes"}
 	ferramentasEmitir   = []string{"emitir_notas", "acompanhar_pedido"}
 )
 
@@ -255,6 +256,11 @@ type servicoIA struct {
 	Descricao   string `json:"descricao"`
 	ValorPadrao string `json:"valor_padrao,omitempty"`
 	Padrao      bool   `json:"padrao"`
+}
+
+type entradaEnviarEmail struct {
+	EmailID  int64  `json:"email_id" jsonschema:"id do e-mail em prévia, de emails_do_cliente"`
+	Palavras string `json:"palavras_da_contadora" jsonschema:"o que a contadora escreveu autorizando o envio (ex.: 'pode enviar o resumo')"`
 }
 
 type entradaCliente struct {
@@ -422,11 +428,72 @@ func (s *servidorMCP) registrarConsulta() {
 			fila, _ := a.SituacaoDaFila()
 			itens := make([]map[string]any, 0, len(t.Itens))
 			for _, it := range t.Itens {
-				itens = append(itens, map[string]any{"nota_id": it.Nota.ID, "data": it.Nota.DataServico, "tomador": it.Nota.TomadorNome,
-					"valor": it.Nota.ValorExibicao, "estado": it.Estado, "numero": it.Numero, "mensagem": it.Nota.Mensagem})
+				item := map[string]any{"nota_id": it.Nota.ID, "data": it.Nota.DataServico, "tomador": it.Nota.TomadorNome,
+					"valor": it.Nota.ValorExibicao, "estado": it.Estado, "numero": it.Numero, "mensagem": it.Nota.Mensagem}
+				if it.UltimaTentativa != "" {
+					item["ultima_tentativa"] = it.UltimaTentativa
+				}
+				if it.ProximaTentativa != "" {
+					item["proxima_tentativa"] = it.ProximaTentativa
+				}
+				if it.ChaveAcesso != "" {
+					item["chave_acesso"] = it.ChaveAcesso
+				}
+				itens = append(itens, item)
 			}
 			s.registrar(req, "Viu o andamento", t.Resumo, true)
 			return nil, map[string]any{"cliente": t.RazaoSocial, "resumo": t.Resumo, "fila": fila.Texto, "notas": itens}, nil
+		})
+
+	mcp.AddTool(s.srv, &mcp.Tool{Name: "emails_do_cliente", Title: "E-mails do cliente", Annotations: leitura,
+		Description: "Lista os e-mails para o dono da empresa (resumos de lote, diário e fechamento): prévias a conferir, enviados e falhas, " +
+			"com o assunto, o destinatário e o texto. Use antes de enviar_email para mostrar à contadora o que vai sair."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
+			if err := s.conferir(NivelConsultar, false); err != nil {
+				return nil, nil, err
+			}
+			l, err := a.linhasEmail(a.ctx, store.FiltroEmails{ClienteID: in.ClienteID, Limite: 20})
+			if err != nil {
+				return nil, nil, err
+			}
+			itens := make([]map[string]any, 0, len(l))
+			for _, x := range l {
+				it := map[string]any{"email_id": x.ID, "tipo": x.Tipo, "quando": x.Quando, "para": x.Para, "assunto": x.Assunto,
+					"estado": x.EstadoTexto}
+				if x.Mensagem != "" {
+					it["mensagem"] = x.Mensagem
+				}
+				if x.Estado == string(store.EmailPrevia) {
+					if d, err := a.VerEmail(x.ID); err == nil {
+						it["assunto"], it["texto"], it["anexos"] = d.Assunto, d.Corpo, d.Anexos
+					}
+				}
+				itens = append(itens, it)
+			}
+			s.registrar(req, "Viu os e-mails do cliente", fmt.Sprintf("%d e-mail(s)", len(itens)), true)
+			return nil, map[string]any{"emails": itens,
+				"proximo_passo": "Mostre a prévia à contadora; com o ok dela, chame enviar_email com email_id e as palavras dela."}, nil
+		})
+
+	mcp.AddTool(s.srv, &mcp.Tool{Name: "buscar_notas_recebidas", Title: "Buscar notas recebidas agora", Annotations: leitura,
+		Description: "Busca agora, no Ambiente Nacional (ADN), as notas que o cliente recebeu (o botão \"Buscar agora\"). " +
+			"Também mostra como está a busca automática. Não emite nem muda nada no governo."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
+			if err := s.conferir(NivelConsultar, true); err != nil {
+				return nil, nil, err
+			}
+			r := a.BuscarNotasRecebidas(in.ClienteID)
+			out := map[string]any{"ok": r.OK}
+			if r.OK {
+				out["mensagem"] = r.Mensagem
+			} else {
+				out["erro"] = r.Erro
+			}
+			if cli, err := a.banco.BuscarCliente(a.ctx, in.ClienteID); err == nil {
+				out["busca_automatica"] = a.situacaoCaptura(a.ctx, cli).Texto
+			}
+			s.registrar(req, "Buscou notas recebidas", r.Mensagem+r.Erro, r.OK)
+			return nil, out, nil
 		})
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "historico_notas", Title: "Histórico de notas", Annotations: leitura,
@@ -861,6 +928,49 @@ func (s *servidorMCP) registrarLancamento() {
 			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "Fila retomada pelo assistente de IA", 0, 0, "")
 			s.registrar(req, "Retomou a fila", "", true)
 			return nil, map[string]any{"ok": true}, nil
+		})
+
+	mcp.AddTool(s.srv, &mcp.Tool{Name: "enviar_email", Title: "Enviar e-mail ao dono da empresa", Annotations: escrita,
+		Description: "Envia um e-mail em prévia (resumo de notas ou fechamento) ao dono da empresa, depois que a contadora viu " +
+			"o conteúdo (emails_do_cliente) e autorizou. Só prévias: e-mail já enviado não sai de novo."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaEnviarEmail) (*mcp.CallToolResult, any, error) {
+			if err := s.conferir(NivelLancar, true); err != nil {
+				return nil, nil, err
+			}
+			if strings.TrimSpace(in.Palavras) == "" {
+				return nil, nil, errors.New("mostre a prévia à contadora e cite em palavras_da_contadora o que ela respondeu")
+			}
+			e, err := a.banco.BuscarEmail(a.ctx, in.EmailID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if e.Estado != store.EmailPrevia {
+				return nil, nil, fmt.Errorf("este e-mail não está em prévia (%s): nada foi enviado", e.Estado)
+			}
+			if r := a.EnviarEmail(in.EmailID); !r.OK {
+				return nil, nil, errors.New(r.Erro)
+			}
+			_ = a.auditar(a.ctx, a.usuarioAuditoria(req), "E-mail enviado pelo assistente de IA", e.ClienteID, 0,
+				fmt.Sprintf("%s · palavras: %q", e.Assunto, in.Palavras))
+			s.registrar(req, "Enviou e-mail ao dono da empresa", e.Assunto, true)
+			return nil, map[string]any{"ok": true, "para": e.Para, "assunto": e.Assunto,
+				"proximo_passo": "O e-mail entrou na fila de envio. Confira com emails_do_cliente em alguns segundos."}, nil
+		})
+
+	mcp.AddTool(s.srv, &mcp.Tool{Name: "tentar_agora", Title: "Tentar agora", Annotations: escrita,
+		Description: "Antecipa para agora as notas que esperam nova tentativa de envio (cliente_id 0 = todos). " +
+			"Não duplica: a nota que está sendo enviada termina antes e o reenvio usa a mesma DPS, conferida no governo."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
+			if err := s.conferir(NivelLancar, true); err != nil {
+				return nil, nil, err
+			}
+			r := a.TentarAgora(in.ClienteID)
+			if !r.OK {
+				return nil, nil, errors.New(r.Erro)
+			}
+			s.registrar(req, "Pediu nova tentativa agora", fmt.Sprintf("%d nota(s)", r.Antecipadas), true)
+			return nil, map[string]any{"ok": true, "antecipadas": r.Antecipadas,
+				"proximo_passo": "Use andamento_envio em alguns segundos para ver o resultado."}, nil
 		})
 }
 

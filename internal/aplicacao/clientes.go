@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leandrodaf/nfse-emissor/internal/ambiente"
 	"github.com/leandrodaf/nfse-emissor/internal/cert"
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
 	"github.com/leandrodaf/nfse-emissor/internal/das"
@@ -406,6 +407,14 @@ type ResultadoConexao struct {
 // TestarConexao conecta no ambiente do cliente com o certificado dele e
 // consulta o convênio do município. Não emite nada.
 func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
+	return a.testarConexaoEm(clienteID, 0)
+}
+
+// testarConexaoEm faz o teste num ambiente escolhido (0 = o ambiente atual
+// do cliente), sem trocar o ambiente gravado no cadastro. Serve para conferir
+// a produção quando a produção restrita do município está fora do ar. Não
+// emite nada.
+func (a *App) testarConexaoEm(clienteID int64, amb ambiente.Ambiente) ResultadoConexao {
 	if err := a.pronto(); err != nil {
 		return ResultadoConexao{Titulo: err.Error()}
 	}
@@ -415,6 +424,15 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 	cli, err := a.banco.BuscarCliente(ctx, clienteID)
 	if err != nil {
 		return ResultadoConexao{Titulo: err.Error()}
+	}
+	if amb != 0 && !amb.Valido() {
+		return ResultadoConexao{Titulo: "ambiente desconhecido"}
+	}
+	if amb != 0 && amb != cli.Ambiente {
+		// Cópia: o cadastro do cliente continua no ambiente dele.
+		copia := *cli
+		copia.Ambiente = amb
+		cli = &copia
 	}
 	ac, err := a.banco.AcessoGoverno(ctx, clienteID)
 	if err != nil {
@@ -464,7 +482,32 @@ func (a *App) TestarConexao(clienteID int64) ResultadoConexao {
 			r.OK, r.Titulo = false, "A conexão abriu, mas a procuração não funcionou ("+a.infoAmbiente(cli.Ambiente).Rotulo+")"
 		}
 	}
+	if r.OK && cli.Ambiente == ambiente.Producao {
+		a.marcarProducaoTestada(cli.ID)
+	}
 	return r
+}
+
+// validadeTesteProducao: por quanto tempo um teste de conexão OK em produção
+// vale no lugar da nota de teste para passar o cliente para produção.
+const validadeTesteProducao = 24 * time.Hour
+
+func (a *App) marcarProducaoTestada(clienteID int64) {
+	a.producaoTestadaMu.Lock()
+	defer a.producaoTestadaMu.Unlock()
+	if a.producaoTestada == nil {
+		a.producaoTestada = map[int64]time.Time{}
+	}
+	a.producaoTestada[clienteID] = a.cfg.Agora()
+}
+
+// producaoTestadaRecente diz se houve teste de conexão OK em produção para o
+// cliente dentro da validade.
+func (a *App) producaoTestadaRecente(clienteID int64) bool {
+	a.producaoTestadaMu.Lock()
+	defer a.producaoTestadaMu.Unlock()
+	quando, ok := a.producaoTestada[clienteID]
+	return ok && a.cfg.Agora().Sub(quando) < validadeTesteProducao
 }
 
 // avisoEmissorNacional explica a regra E0039 quando o município não aderiu ao

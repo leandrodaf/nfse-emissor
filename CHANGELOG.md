@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.8.2 — 2026-12-05
+
+### Outros
+- Versão 1.8.2
+- Notas recebidas: depois de uma busca que falhou, a automática tenta de novo em 30 minutos (não espera as 4 horas); assistente ganha buscar_notas_recebidas
+
+
+## v1.8.1 — 2026-12-05
+
+### Outros
+- Versão 1.8.1
+- E-mails: resumo em HTML com tabela e total, competência certa no {mes}, "Consumidor não identificado" e envio pelo assistente (emails_do_cliente, enviar_email)
+- Notas recebidas: sempre manda o cnpjConsulta ao ADN (a busca automática falhava com REJEICAO sem código desde 03/11/2026)
+- Honorários: a tela abre no mês em andamento quando o anterior não tem notas, e explica que as notas contam no mês da emissão (inclusive as retroativas)
+
+
+## v1.8.0 — 2026-12-05
+
+### Outros
+- Versão 1.8.0
+- Fila: "Tentar agora" (tela e assistente) sem corrida nem duplicidade, e hora da última e da próxima tentativa no resultado (9af741c, c6efe42)
+- sefin: só HTTP/1.1 e com a renegociação TLS da Sefin de produção, que pede o certificado do cliente na rota /dps (d0b6955, 44ea2b1)
+- Produção: testar_conexao com ambiente=producao sem trocar o ambiente do cliente; teste OK em produção vale no lugar da nota de teste para liberar a produção (c56797b, f6b6484)
+- Teste TestCompetenciaNoTopo independente da data real (ca108da)
+
+
 ## v1.7.0 — 2026-12-04
 
 ### Outros

@@ -235,7 +235,7 @@ func TestTentativasEsgotadasViramAtencao(t *testing.T) {
 	if !strings.Contains(c.nota(id).Mensagem, "Sem resposta do governo") {
 		t.Fatalf("mensagem: %s", c.nota(id).Mensagem)
 	}
-	c.gov.Roteiro = nil
+	c.gov.LimparRoteiro()
 	if k, _ := c.banco.Enfileirar(context.Background(), cli, []int64{id}); k != 1 {
 		t.Fatal("voltar para a fila")
 	}

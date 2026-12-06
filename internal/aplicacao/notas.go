@@ -170,6 +170,32 @@ func (a *App) RetomarFila() Resultado {
 	return a.comFila(func(f *fila.Fila) error { return f.Retomar(a.ctx) })
 }
 
+// TentarAgora antecipa as notas que esperam nova tentativa (clienteID 0 =
+// todos os clientes). Devolve quantas foram antecipadas.
+func (a *App) TentarAgora(clienteID int64) ResultadoTentarAgora {
+	if err := a.exigir(acesso.Emitir); err != nil {
+		return ResultadoTentarAgora{Erro: err.Error()}
+	}
+	var n int
+	r := a.comFila(func(f *fila.Fila) error {
+		var err error
+		n, err = f.TentarAgora(a.ctx, clienteID)
+		return err
+	})
+	if !r.OK {
+		return ResultadoTentarAgora{Erro: r.Erro}
+	}
+	_ = a.auditar(a.ctx, a.nomeDeQuem(), fmt.Sprintf("Nova tentativa pedida agora (%d nota(s))", n), clienteID, 0, "")
+	return ResultadoTentarAgora{OK: true, Antecipadas: n}
+}
+
+// ResultadoTentarAgora do botão "Tentar agora".
+type ResultadoTentarAgora struct {
+	OK          bool   `json:"ok"`
+	Erro        string `json:"erro,omitempty"`
+	Antecipadas int    `json:"antecipadas"`
+}
+
 func (a *App) comFila(fn func(*fila.Fila) error) Resultado {
 	if err := a.pronto(); err != nil {
 		return falha(err)
@@ -850,6 +876,18 @@ type ItemResultado struct {
 	PodeTirar   bool      `json:"podeTirar"`  // na fila e ainda sem número
 	// PodeEnviarTomador: emitida (o PDF pode ir ao tomador por e-mail).
 	PodeEnviarTomador bool `json:"podeEnviarTomador"`
+	// UltimaTentativa e ProximaTentativa: dd/mm hh:mm:ss (vazio = nenhuma).
+	UltimaTentativa  string `json:"ultimaTentativa"`
+	ProximaTentativa string `json:"proximaTentativa"`
+	// PodeTentarAgora: na fila esperando nova tentativa.
+	PodeTentarAgora bool `json:"podeTentarAgora"`
+}
+
+func horaTentativa(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.In(dps.FusoBrasilia).Format("02/01 15:04:05")
 }
 
 // TelaResultado é o andamento das notas enviadas recentemente.
@@ -880,7 +918,8 @@ func (a *App) ResultadoLote(clienteID int64) (*TelaResultado, error) {
 	}
 	t := &TelaResultado{ClienteID: clienteID, RazaoSocial: cli.RazaoSocial, Itens: []ItemResultado{}}
 	for _, n := range lista {
-		it := ItemResultado{Nota: paraLinha(n, servicos), ChaveAcesso: n.ChaveAcesso}
+		it := ItemResultado{Nota: paraLinha(n, servicos), ChaveAcesso: n.ChaveAcesso,
+			UltimaTentativa: horaTentativa(n.UltimaTentativa)}
 		if n.DPSNumero > 0 {
 			it.Numero = strconv.FormatInt(n.DPSNumero, 10)
 		}
@@ -897,6 +936,9 @@ func (a *App) ResultadoLote(clienteID int64) (*TelaResultado, error) {
 		case n.Estado == notas.NaFila:
 			it.Estado, it.Cor = textoNaFila(n), "amarelo"
 			it.PodeTirar = n.DPSID == ""
+			if n.ProximaTentativa.After(a.cfg.Agora()) {
+				it.ProximaTentativa, it.PodeTentarAgora = horaTentativa(n.ProximaTentativa), true
+			}
 			t.NaFila++
 		default:
 			continue

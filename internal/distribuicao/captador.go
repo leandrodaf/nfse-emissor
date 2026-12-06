@@ -14,6 +14,9 @@ const (
 	// IntervaloPadrao entre capturas de um mesmo cliente. O ADN pede para não
 	// perguntar o tempo todo; as notas recebidas não têm pressa de minutos.
 	IntervaloPadrao = 4 * time.Hour
+	// IntervaloAposErroPadrao: depois de uma busca que falhou, tenta de novo
+	// mais cedo (o ADN costuma voltar; e uma correção do app vale logo).
+	IntervaloAposErroPadrao = 30 * time.Minute
 	// OciosoPadrao: de quanto em quanto tempo o captador confere quem venceu.
 	OciosoPadrao = 10 * time.Minute
 	// EsperaGovernoForaPadrao: governo fora do ar, tenta de novo depois disso.
@@ -62,6 +65,7 @@ type Config struct {
 	Notificar   func(Evento)
 	// Tempos (zero = padrão).
 	Intervalo         time.Duration
+	IntervaloAposErro time.Duration
 	Ocioso            time.Duration
 	EsperaGovernoFora time.Duration
 	// Inicio: espera antes da primeira rodada (o app acabou de abrir).
@@ -105,6 +109,9 @@ func Novo(cfg Config) *Captador {
 	}
 	if cfg.Intervalo == 0 {
 		cfg.Intervalo = IntervaloPadrao
+	}
+	if cfg.IntervaloAposErro == 0 {
+		cfg.IntervaloAposErro = min(IntervaloAposErroPadrao, cfg.Intervalo)
 	}
 	if cfg.Ocioso == 0 {
 		cfg.Ocioso = OciosoPadrao
@@ -202,7 +209,11 @@ func (c *Captador) rodada(ctx context.Context) time.Duration {
 			continue
 		}
 		est, err := c.cfg.Repositorio.EstadoCaptura(ctx, alvo.ClienteID, alvo.Ambiente)
-		if err != nil || c.cfg.Agora().Sub(est.UltimaTentativa) < c.cfg.Intervalo {
+		intervalo := c.cfg.Intervalo
+		if est.Erro != "" {
+			intervalo = c.cfg.IntervaloAposErro
+		}
+		if err != nil || c.cfg.Agora().Sub(est.UltimaTentativa) < intervalo {
 			trava.Unlock()
 			continue
 		}
