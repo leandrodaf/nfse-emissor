@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/leandrodaf/nfse-emissor/internal/documento"
 )
 
 // Notas recorrentes pelo assistente de IA: consultar os modelos (nível
@@ -14,9 +16,9 @@ import (
 // os rascunhos seguem o fluxo de sempre (revisar_lote → contadora → emissão).
 
 type entradaGerarRecorrentes struct {
-	ClienteID   int64  `json:"cliente_id" jsonschema:"id do cliente (prestador), de listar_clientes"`
-	Competencia string `json:"competencia,omitempty" jsonschema:"mês de competência em AAAA-MM (o atual ou um dos dois anteriores); se a contadora não disse, PERGUNTE"`
-	Motivo      string `json:"motivo,omitempty" jsonschema:"o pedido da contadora, nas palavras dela (fica no registro de uso)"`
+	ClienteID   int64  `json:"cliente_id" jsonschema:"de listar_clientes"`
+	Competencia string `json:"competencia,omitempty" jsonschema:"AAAA-MM (o atual ou um dos dois anteriores); se a contadora não disse, PERGUNTE"`
+	Motivo      string `json:"motivo,omitempty" jsonschema:"o pedido dela, nas palavras dela"`
 }
 
 func (s *servidorMCP) registrarRecorrentesConsulta() {
@@ -24,7 +26,7 @@ func (s *servidorMCP) registrarRecorrentesConsulta() {
 	leitura := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: bool_(false)}
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "listar_recorrentes", Title: "Listar notas recorrentes", Annotations: leitura,
-		Description: "Mostra os modelos de notas recorrentes do cliente (tomador, valor, serviço, dia do mês, vigência, pausado ou ativo) e como está o mês atual (gerado, falta gerar, vence dia X)."},
+		Description: "Modelos de notas recorrentes do cliente (tomador, valor, dia, vigência, situação) e como está o mês atual."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaCliente) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelConsultar, false); err != nil {
 				return nil, nil, err
@@ -35,9 +37,9 @@ func (s *servidorMCP) registrarRecorrentesConsulta() {
 			}
 			modelos := make([]map[string]any, 0, len(t.Modelos))
 			for _, m := range t.Modelos {
-				modelos = append(modelos, map[string]any{"modelo_id": m.Form.ID, "nome": m.Form.Nome, "resumo": m.Resumo,
-					"tomador": m.Tomador, "valor": m.Form.Valor, "descricao": m.Form.Descricao, "descricao_mes_atual": m.DescricaoMes,
-					"vigencia": m.Vigencia, "situacao": m.Situacao, "mes_atual": m.MesAtual})
+				modelos = append(modelos, enxugar(map[string]any{"modelo_id": m.Form.ID, "nome": m.Form.Nome, "resumo": m.Resumo,
+					"tomador": documento.MascararCPFsNoTexto(m.Tomador), "valor": m.Form.Valor, "descricao": m.Form.Descricao,
+					"descricao_mes_atual": m.DescricaoMes, "vigencia": m.Vigencia, "situacao": m.Situacao, "mes_atual": m.MesAtual}))
 			}
 			comps := make([]string, 0, 3)
 			for _, c := range a.competencias() {
@@ -54,7 +56,7 @@ func (s *servidorMCP) registrarRecorrentesLancar() {
 	escrita := &mcp.ToolAnnotations{OpenWorldHint: bool_(false), DestructiveHint: bool_(false), IdempotentHint: true}
 
 	mcp.AddTool(s.srv, &mcp.Tool{Name: "gerar_recorrentes", Title: "Gerar notas recorrentes (rascunho)", Annotations: escrita,
-		Description: "Cria os rascunhos dos modelos recorrentes do cliente para um mês de competência. Nada é emitido. Repetir não duplica; rascunho que a contadora apagou no mês não volta. Devolve a revisão do lote."},
+		Description: "Cria os rascunhos dos recorrentes do cliente num mês (não emite). Repetir não duplica; rascunho apagado no mês não volta. Devolve a revisão."},
 		func(_ context.Context, req *mcp.CallToolRequest, in entradaGerarRecorrentes) (*mcp.CallToolResult, any, error) {
 			if err := s.conferir(NivelLancar, true); err != nil {
 				return nil, nil, err
