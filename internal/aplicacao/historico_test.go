@@ -130,7 +130,7 @@ func TestCancelamento(t *testing.T) {
 
 	// Resposta perdida: o governo registrou mas não respondeu. Na nova
 	// tentativa o app confere e só registra, sem mandar outro pedido.
-	c.gov.RoteiroEventos = []sefinteste.Comportamento{sefinteste.GerarEPerder}
+	c.gov.DefinirRoteiroEventos(sefinteste.GerarEPerder)
 	if r := c.app.CancelarNota(b, "2", "Serviço não foi prestado ao cliente", "cliente"); r.OK || !strings.Contains(r.Erro, "pode ter sido registrado") {
 		t.Fatalf("sem resposta: %+v", r)
 	}
@@ -142,7 +142,7 @@ func TestCancelamento(t *testing.T) {
 	}
 
 	// Recusa do governo (prazo): explicada; dá para tentar de novo.
-	c.gov.RoteiroEventos = []sefinteste.Comportamento{sefinteste.Rejeitar}
+	c.gov.DefinirRoteiroEventos(sefinteste.Rejeitar)
 	if r := c.app.CancelarNota(d, "9", "Cliente pediu para cancelar a nota", "cliente"); r.OK || !strings.Contains(r.Erro, "E0840") || !strings.Contains(r.Erro, "prazo") {
 		t.Fatalf("recusa: %+v", r)
 	}
