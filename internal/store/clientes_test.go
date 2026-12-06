@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/leandrodaf/nfse-emissor/internal/clientes"
+	"github.com/leandrodaf/nfse-emissor/internal/das"
 	"github.com/leandrodaf/nfse-emissor/internal/dps"
 )
 
@@ -172,5 +173,31 @@ func TestAjustarProximoNumeroSoAvanca(t *testing.T) {
 	}
 	if n, _ := s.ProximoNumero(ctx, cnpj, municipio, 1); n != 900 {
 		t.Fatalf("próximo = %d", n)
+	}
+}
+
+// O anexo do Simples é gravado e lido (padrão III; o banco recusa outro valor).
+func TestClienteGuardaAnexoSimples(t *testing.T) {
+	s := abrir(t, filepath.Join(t.TempDir(), "nfse.db"))
+	ctx := context.Background()
+	c := &clientes.Cliente{CNPJ: "12ABC34501DE35", RazaoSocial: "Studio B LTDA", Regime: dps.MEEPP, Apuracao: dps.ApuracaoTudoPeloSN}
+	if erros := c.Normalizar(); erros != nil {
+		t.Fatal(erros)
+	}
+	if err := s.SalvarCliente(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if lido, _ := s.BuscarCliente(ctx, c.ID); lido.AnexoSimples != das.AnexoIII {
+		t.Fatalf("padrão: %q", lido.AnexoSimples)
+	}
+	c.AnexoSimples = das.AnexoV
+	if err := s.SalvarCliente(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.ListarClientes(ctx); len(l) != 1 || l[0].AnexoSimples != das.AnexoV {
+		t.Fatalf("lista: %+v", l)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE clientes SET anexo_simples = 'IV' WHERE id = ?`, c.ID); err == nil {
+		t.Fatal("o banco aceitou um anexo inválido")
 	}
 }

@@ -344,6 +344,11 @@ func (a *App) camposFechamento(ctx context.Context, cli *clientes.Cliente, p *st
 	campos["canceladas"] = plural(canceladas, "cancelada", "canceladas")
 	campos["total"] = formato.Reais(total)
 	campos["acumulado"] = formato.Reais(acumulado)
+	estimativa, err := a.estimarDAS(ctx, cli, mes)
+	if err != nil {
+		return err
+	}
+	campos["das"] = linhaDAS(estimativa)
 	campos["honorario"] = formato.Reais(f.Calculo.Total)
 	campos["demonstrativo"] = dem.String()
 	if p.Pix != "" {

@@ -93,7 +93,7 @@ func novoServidorMCP(a *App) *servidorMCP {
 
 // Ferramentas por nível (o assistente só enxerga as do seu nível).
 var (
-	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes"}
+	ferramentasConsulta = []string{"estado_notefy", "listar_clientes", "buscar_tomadores", "ver_rascunhos", "revisar_lote", "andamento_envio", "historico_notas", "listar_recorrentes", "estimativa_das"}
 	ferramentasLancar   = []string{"lancar_notas", "corrigir_rascunho", "remover_rascunho", "confirmar_pergunta", "pausar_fila", "retomar_fila", "gerar_recorrentes"}
 	ferramentasEmitir   = []string{"emitir_notas", "acompanhar_pedido"}
 )
@@ -282,6 +282,11 @@ type entradaHistorico struct {
 	Situacao  string `json:"situacao,omitempty" jsonschema:"emitida | cancelada | vazio"`
 }
 
+type entradaDAS struct {
+	ClienteID int64  `json:"cliente_id" jsonschema:"id do cliente (prestador), de listar_clientes"`
+	Mes       string `json:"mes,omitempty" jsonschema:"mês de apuração em AAAA-MM; se a contadora não disse, PERGUNTE"`
+}
+
 func (s *servidorMCP) registrarConsulta() {
 	a := s.app
 	leitura := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: bool_(false)}
@@ -446,6 +451,32 @@ func (s *servidorMCP) registrarConsulta() {
 			s.registrar(req, "Consultou o histórico", in.Mes+" "+in.Tomador, true)
 			return nil, map[string]any{"quantidade": t.Quantidade, "total_emitido": t.TotalEmitido, "canceladas": t.Canceladas,
 				"total_cancelado": t.TotalCancelado, "notas": lista, "mostrando": len(lista)}, nil
+		})
+
+	s.registrarDAS(leitura)
+}
+
+func (s *servidorMCP) registrarDAS(leitura *mcp.ToolAnnotations) {
+	a := s.app
+	mcp.AddTool(s.srv, &mcp.Tool{Name: "estimativa_das", Title: "Estimativa do DAS", Annotations: leitura,
+		Description: "Estima o DAS do Simples Nacional do cliente num mês, a partir das notas emitidas pelo Notefy em produção " +
+			"(MEI: valor fixo; ME/EPP: alíquota efetiva do Anexo III ou V pelo RBT12). É só ESTIMATIVA: diga sempre que o valor " +
+			"oficial sai do PGDAS-D/PGMEI e que notas emitidas fora do app não entram."},
+		func(_ context.Context, req *mcp.CallToolRequest, in entradaDAS) (*mcp.CallToolResult, any, error) {
+			if err := s.conferir(NivelConsultar, false); err != nil {
+				return nil, nil, err
+			}
+			if strings.TrimSpace(in.Mes) == "" {
+				return nil, nil, errors.New("falta o mês (AAAA-MM): pergunte à contadora qual mês estimar")
+			}
+			d, err := a.EstimativaDAS(in.ClienteID, in.Mes)
+			if err != nil {
+				return nil, nil, err
+			}
+			s.registrar(req, "Estimou o DAS", fmt.Sprintf("cliente %d, %s: %s", in.ClienteID, d.Mes, d.Valor), true)
+			return nil, map[string]any{"titulo": d.Titulo, "mes": d.Mes, "regime": d.Regime, "estimado": d.Estimado,
+				"valor": d.Valor, "aliquota_efetiva": d.AliquotaEfetiva, "anexo": d.Anexo, "faixa": d.Faixa, "rbt12": d.RBT12,
+				"receita_do_mes": d.ReceitaMes, "observacoes": d.Observacoes, "aviso": d.Aviso}, nil
 		})
 }
 

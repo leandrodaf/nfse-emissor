@@ -1,6 +1,7 @@
 package resumo
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,24 @@ func TestPendencias(t *testing.T) {
 	s := Pendencias([]Pendencia{{Valor: "R$ 85,00", Motivo: "CPF do tomador inválido"}})
 	if !strings.Contains(s, "(1)") || !strings.Contains(s, "sem tomador — CPF do tomador inválido") {
 		t.Fatal(s)
+	}
+}
+
+// O fechamento de fábrica traz a estimativa do DAS logo depois do acumulado do ano.
+func TestFechamentoPadraoTemDAS(t *testing.T) {
+	m := Padrao(Fechamento)
+	if !strings.Contains(m.Corpo, "Acumulado do ano: {acumulado}\n{das}\n") {
+		t.Fatalf("corpo do fechamento:\n%s", m.Corpo)
+	}
+	if !slices.Contains(Campos(Fechamento), "das") || slices.Contains(Campos(Lote), "das") || slices.Contains(Campos(Diario), "das") {
+		t.Fatal("{das} é só do fechamento")
+	}
+	corpo := Preencher(m.Corpo, map[string]string{"acumulado": "R$ 1.000,00", "das": "DAS do MEI: R$ 86,05"})
+	if !strings.Contains(corpo, "Acumulado do ano: R$ 1.000,00\nDAS do MEI: R$ 86,05\n\n") {
+		t.Fatalf("preenchido:\n%s", corpo)
+	}
+	// Sem valor, a linha some sem deixar buraco duplo.
+	if corpo := Preencher(m.Corpo, map[string]string{"acumulado": "R$ 1,00"}); strings.Contains(corpo, "\n\n\n") {
+		t.Fatalf("sem das:\n%s", corpo)
 	}
 }
