@@ -52,7 +52,21 @@ func TestHistoricoDetalhePDFEExportacoes(t *testing.T) {
 		t.Fatalf("item: %+v", h.Itens[0])
 	}
 
-	d, err := c.app.DetalheDaNota(itens[0].NotaID)
+	// A fila marca a nota como emitida e grava o registro de uso logo depois:
+	// espera o registro aparecer na linha do tempo antes de conferir.
+	var d *DetalheNota
+	esperar(t, "registro da emissão na linha do tempo", func() bool {
+		d, err = c.app.DetalheDaNota(itens[0].NotaID)
+		if err != nil || d == nil {
+			return false
+		}
+		for _, p := range d.LinhaDoTempo {
+			if strings.HasPrefix(p.Texto, "Nota emitida") {
+				return true
+			}
+		}
+		return false
+	})
 	if err != nil || !d.PodeCancelar || d.ChaveAcesso == "" || len(d.Motivos) != 3 || d.Descricao != "Corte de cabelo" {
 		t.Fatalf("detalhe: %+v %v", d, err)
 	}
