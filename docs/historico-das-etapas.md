@@ -193,4 +193,10 @@ Em desenvolvimento.
   vazios omitidos, resposta sem a cópia estruturada duplicada do go-sdk, CPF
   do tomador e e-mail mascarados nos relatórios, e um teste de orçamento que
   falha se as instruções ou a lista de ferramentas crescerem além do teto.
+- Página para o cliente: arquivo HTML autocontido (sem script nem recurso
+  externo) com as notas do ano, resumo com uso do limite, tabela mês a mês,
+  DAS do último mês, link de consulta pública de cada nota e o passo a passo
+  para ver tudo no portal nacional com a conta gov.br; CPF do tomador
+  mascarado e texto escapado. Botão em Notas emitidas e anexo opcional no
+  e-mail de fechamento (migração 0023).
 - Falta o primeiro envio real na produção restrita com um certificado de cliente.
